@@ -1,0 +1,31 @@
+{
+  "name": "server-chart",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "紫微斗数排盘服务 —— M1 抽取自 ziwei-doushu 的 lib/ziwei（上游 MIT）；M2 提供 HTTP 接口与解读",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "demo": "tsx scripts/demo.ts",
+    "gen:harmony-sample": "tsx scripts/gen-harmony-sample.ts",
+    "validate:harmony": "tsx scripts/validate-harmony.ts",
+    "build:harmony": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-harmony.ps1",
+    "test": "node scripts/run-tests.mjs",
+    "typecheck": "tsc --noEmit",
+    "smoke": "tsx scripts/chart-smoke.ts"
+  },
+  "dependencies": {
+    "fastify": "^5.12.8",
+    "iztro": "^2.5.8",
+    "lunar-javascript": "^1.7.3",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/pg": "^8.23.1",
+    "json5": "^2.2.3",
+    "tsx": "^4.19.0",
+    "typescript": "^5"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "meiriyisuan-harmony",
+  "version": "0.1.0",
+  "ohos": {
+    "org": "example",
+    "buildTool": "hvigor",
+    "directoryLevel": "project"
+  },
+  "description": "每日一算 —— HarmonyOS 命盘 Demo（M3 雏形）",
+  "license": "UNLICENSED",
+  "dependencies": {}
+}

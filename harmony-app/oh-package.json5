@@ -1,0 +1,6 @@
+{
+  "modelVersion": "5.0.0",
+  "description": "每日一算 —— HarmonyOS 命盘 Demo（M3 雏形）。UI 与 server-chart 接口联调的起点工程。",
+  "dependencies": {},
+  "devDependencies": {}
+}

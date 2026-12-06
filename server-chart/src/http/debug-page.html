@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>server-chart 调试台</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, "Microsoft YaHei", sans-serif; margin: 24px auto; max-width: 1080px; padding: 0 16px; line-height: 1.5; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .hint { color: #888; font-size: 13px; margin: 0 0 16px; }
+  fieldset { border: 1px solid #ccc4; border-radius: 8px; margin: 0 0 16px; padding: 12px; }
+  legend { font-size: 13px; color: #666; padding: 0 6px; }
+  form { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+  label { font-size: 13px; display: inline-flex; align-items: center; gap: 4px; }
+  input, select, button { font: inherit; font-size: 13px; padding: 4px 6px; border-radius: 6px; border: 1px solid #9994; background: transparent; }
+  button { cursor: pointer; padding: 5px 14px; }
+  button:disabled { opacity: .5; cursor: default; }
+  #meta { font-size: 13px; margin-bottom: 12px; white-space: pre-wrap; }
+  .palaces { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .palace { border: 1px solid #ccc4; border-radius: 8px; padding: 8px; font-size: 12px; }
+  .palace.ming { border-color: #d4a017; box-shadow: inset 0 0 0 1px #d4a017; }
+  .palace h3 { margin: 0 0 4px; font-size: 13px; }
+  .palace .stars { color: #555; word-break: break-all; }
+  .palace .hl { color: #c0392b; font-weight: 600; }
+  #interpret { white-space: pre-wrap; font-size: 13px; border: 1px solid #ccc4; border-radius: 8px; padding: 12px; background: #8881; min-height: 80px; }
+  .err { color: #c0392b; white-space: pre-wrap; font-size: 13px; }
+  .row { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>server-chart 调试台</h1>
+<p class="hint">开发联调用的最小页面，不是产品界面。提交后调用本服务真实的 <code>/api/chart</code> 与 <code>/api/chart/interpret</code>。</p>
+
+<fieldset>
+  <legend>出生信息</legend>
+  <form id="chart-form">
+    <label>姓名 <input name="name" value="示例" size="6" /></label>
+    <label>性别
+      <select name="gender">
+        <option value="male">男</option>
+        <option value="female">女</option>
+      </select>
+    </label>
+    <label>出生日期 <input type="date" name="date" value="1990-06-15" /></label>
+    <label>时间 <input type="time" name="time" value="14:30" /></label>
+    <label><input type="checkbox" name="unknownTime" /> 时辰不详</label>
+    <label>经度 <input name="longitude" value="116.4" size="7" /></label>
+    <label>或城市 <input name="city" placeholder="杭州市" size="8" /></label>
+    <button type="submit">排盘</button>
+  </form>
+</fieldset>
+
+<div id="meta"></div>
+<div id="chart" class="palaces"></div>
+
+<fieldset id="interpret-box" style="display:none">
+  <legend>解读</legend>
+  <div class="row">
+    <select id="topic"></select>
+    <button id="btn-interpret" type="button">生成解读</button>
+    <span id="interpret-status" class="hint"></span>
+  </div>
+  <pre id="interpret"></pre>
+</fieldset>
+
+<script>
+const BRANCH = ['子','丑','寅','卯','辰','巳','午','未','申','酉','戌','亥'];
+const TOPICS = [
+  ['overview','命格总览'],['personality','性格特质'],['love','感情婚姻'],['career','事业职业'],
+  ['wealth','财富运势'],['health','健康状况'],['family','兄弟合伙'],['children','子女缘分'],
+  ['move','迁移外出'],['friends','人际贵人'],['home','田宅不动产'],['spirit','精神福德'],['parents','父母长辈'],
+];
+let currentChart = null;
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+TOPICS.forEach(([v, label]) => {
+  const o = document.createElement('option');
+  o.value = v; o.textContent = label;
+  $('topic').appendChild(o);
+});
+
+async function postJson(url, body) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error((data.error && (data.error.code + '：' + data.error.message)) || ('HTTP ' + res.status));
+  return data;
+}
+
+$('chart-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const date = f.date.value;
+  if (!date) { showError('请选择出生日期'); return; }
+  const [year, month, day] = date.split('-').map(Number);
+  const [clockHour, clockMinute] = (f.time.value || '12:00').split(':').map(Number);
+  const body = {
+    name: f.name.value || undefined,
+    gender: f.gender.value,
+    year, month, day,
+    clockHour, clockMinute,
+    unknownTime: f.unknownTime.checked,
+    longitude: f.longitude.value.trim() === '' ? null : Number(f.longitude.value),
+    city: f.city.value.trim() || undefined,
+  };
+  const btn = f.querySelector('button');
+  btn.disabled = true;
+  $('meta').innerHTML = '排盘中…';
+  try {
+    const data = await postJson('/api/chart', body);
+    currentChart = data.chart;
+    renderMeta(data);
+    renderChart(data.chart);
+    $('interpret-box').style.display = 'block';
+    $('interpret').textContent = '';
+    $('interpret-status').textContent = '';
+  } catch (err) {
+    showError(err.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+function showError(msg) {
+  $('meta').innerHTML = '<span class="err">' + esc(msg) + '</span>';
+}
+
+function renderMeta(data) {
+  const m = data.meta;
+  const lines = [
+    'chartId：' + (data.chartId || '（未落库）'),
+    '排盘日：' + data.chart.birthInfo.year + '-' + data.chart.birthInfo.month + '-' + data.chart.birthInfo.day +
+      '　' + BRANCH[data.chart.birthInfo.hour] + '时（时辰索引 ' + data.chart.birthInfo.hour + '）',
+    '真太阳时校正：' + (m.trueSolarUsed ? '已应用' : '未应用') +
+      '（经度 ' + m.longitude + '°，经度修正 ' + m.longitudeCorrectionMinutes.toFixed(1) + ' 分，均时差 ' + m.equationOfTimeMinutes.toFixed(1) + ' 分）',
+    '命宫：' + BRANCH[data.chart.mingGongBranch] + '　身宫：' + BRANCH[data.chart.shenGongBranch] + '　五行局：' + data.chart.wuxingJuName,
+  ];
+  if (m.warnings && m.warnings.length) lines.push('提示：\n- ' + m.warnings.join('\n- '));
+  $('meta').textContent = lines.join('\n');
+}
+
+function renderChart(chart) {
+  const palaces = [...chart.palaces].sort((a, b) => a.branch - b.branch);
+  $('chart').innerHTML = palaces.map((p) => {
+    const stars = p.stars.map((s) => {
+      const label = s.name + (s.brightnessRaw ? '(' + s.brightnessRaw + ')' : '') + (s.siHua ? '[' + s.siHua + ']' : '');
+      return s.type === 'major' || s.siHua ? '<span class="hl">' + esc(label) + '</span>' : esc(label);
+    }).join(' ');
+    return '<div class="palace' + (p.branch === chart.mingGongBranch ? ' ming' : '') + '">' +
+      '<h3>' + esc(BRANCH[p.branch]) + '宫 · ' + esc(p.name) + '</h3>' +
+      '<div class="stars">' + (stars || '无星') + '</div></div>';
+  }).join('');
+}
+
+$('btn-interpret').addEventListener('click', async () => {
+  if (!currentChart) return;
+  const btn = $('btn-interpret');
+  btn.disabled = true;
+  $('interpret-status').textContent = '生成中…';
+  try {
+    const data = await postJson('/api/chart/interpret', { chart: currentChart, topic: $('topic').value });
+    $('interpret').textContent = data.text;
+    $('interpret-status').textContent = (data.cached ? '（来自缓存）' : '（新生成）') + '　模型：' + data.model;
+  } catch (err) {
+    $('interpret').textContent = '';
+    $('interpret-status').textContent = '失败：' + err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>

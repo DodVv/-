@@ -1,0 +1,94 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+export type LlmMode = 'mock' | 'deepseek';
+
+/**
+ * 读取工作目录下的 .env（不存在就跳过）。
+ * 只补未设置的键，不覆盖进程环境变量；不引入 dotenv 依赖。
+ */
+function loadDotEnv(file = resolve('.env')): void {
+  if (!existsSync(file)) return;
+  const text = readFileSync(file, 'utf8');
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const eq = line.indexOf('=');
+    if (eq <= 0) continue;
+    const key = line.slice(0, eq).trim();
+    let value = line.slice(eq + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    if (!(key in process.env)) process.env[key] = value;
+  }
+}
+
+loadDotEnv();
+
+export interface LlmConfig {
+  mode: LlmMode;
+  apiKey?: string;
+  baseUrl: string;
+  model: string;
+  maxTokens: number;
+  temperature: number;
+  timeoutMs: number;
+}
+
+export interface AppConfig {
+  host: string;
+  port: number;
+  /** 记录归属的用户标识请求头；M2 未做登录，缺省为 anonymous */
+  userIdHeader: string;
+  /** sqlite 文件路径（DATABASE_URL 未配置时的开发默认） */
+  sqlitePath: string;
+  /** 生产库；配置后优先使用 PostgreSQL */
+  databaseUrl?: string;
+  /** 解读结果缓存开关 */
+  interpretCache: boolean;
+  llm: LlmConfig;
+  /** 请求体上限（字节） */
+  bodyLimit: number;
+}
+
+function intFromEnv(value: string | undefined, fallback: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.trunc(n) : fallback;
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  const explicitMode = env.LLM_MODE;
+  const mode: LlmMode =
+    explicitMode === 'deepseek' || explicitMode === 'mock'
+      ? explicitMode
+      : env.DEEPSEEK_API_KEY
+        ? 'deepseek'
+        : 'mock';
+
+  if (mode === 'deepseek' && !env.DEEPSEEK_API_KEY) {
+    throw new Error('LLM_MODE=deepseek 时必须配置 DEEPSEEK_API_KEY');
+  }
+
+  return {
+    host: env.HOST || '127.0.0.1',
+    port: intFromEnv(env.PORT, 8787),
+    userIdHeader: 'x-user-id',
+    sqlitePath: resolve(env.SQLITE_PATH || 'data/server-chart.db'),
+    databaseUrl: env.DATABASE_URL || undefined,
+    interpretCache: env.INTERPRET_CACHE !== '0',
+    bodyLimit: intFromEnv(env.BODY_LIMIT, 512 * 1024),
+    llm: {
+      mode,
+      apiKey: env.DEEPSEEK_API_KEY,
+      baseUrl: env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com',
+      model: env.DEEPSEEK_MODEL || 'deepseek-chat',
+      maxTokens: intFromEnv(env.LLM_MAX_TOKENS, 900),
+      temperature: Number.isFinite(Number(env.LLM_TEMPERATURE)) ? Number(env.LLM_TEMPERATURE) : 0.7,
+      timeoutMs: intFromEnv(env.LLM_TIMEOUT_MS, 60_000),
+    },
+  };
+}
