@@ -1,0 +1,32 @@
+# 依赖与构建产物
+node_modules/
+oh_modules/
+build/
+.hvigor/
+.cxx/
+dist/
+
+# 本地数据与测试库
+server-chart/data/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# 环境变量
+.env
+.env.local
+
+# 签名材料（各自在本机 ~/.ohos 下，不入库）
+*.p12
+*.cer
+*.p7b
+local.properties
+
+# 日志与系统文件
+*.log
+.DS_Store
+Thumbs.db
+
+# 第三方上游仓库：只作抽取来源与对照，不入库
+# 需要时：git clone https://github.com/Renhuai123/ziwei-doushu.git ziwei-doushu
+ziwei-doushu/
