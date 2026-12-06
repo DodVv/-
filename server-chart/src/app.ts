@@ -16,6 +16,7 @@ import {
   TOPICS,
 } from './services/interpret-service';
 import type { LlmClient } from './services/llm';
+import { guideRoutes } from './guide-routes';
 
 export interface AppDeps {
   config: AppConfig;
@@ -292,6 +293,8 @@ export function buildApp({ config, repo, llm, logger = false }: AppDeps): Fastif
 
     return { topic: body.topic, label: TOPIC_LABEL[body.topic], ...buildChartPrompt(chart, body.topic) };
   });
+
+  guideRoutes(app, { config, repo, llm, userIdOf });
 
   return app;
 }
