@@ -4,8 +4,12 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import type {
   ApiErrorEnvelope,
   ChartData,
+  ChartDetailResponse,
+  ChartListResponse,
   ChartRequest,
   ChartResponse,
+  HealthzResponse,
+  InterpretRequest,
   InterpretResponse
 } from '../model/ChartData';
 
@@ -17,31 +21,77 @@ const TAG: string = 'ChartApi';
  * 注意：模拟器访问宿主机用 10.0.2.2，真机要换成电脑的局域网 IP。
  */
 export class ChartApi {
+  static async healthz(baseUrl: string): Promise<HealthzResponse> {
+    const text: string = await ChartApi.requestJson(baseUrl + '/healthz', http.RequestMethod.GET);
+    return JSON.parse(text) as HealthzResponse;
+  }
+
   static async fetchChart(baseUrl: string, req: ChartRequest): Promise<ChartResponse> {
-    const text: string = await ChartApi.postJson(baseUrl + '/api/chart', JSON.stringify(req));
+    const text: string = await ChartApi.requestJson(baseUrl + '/api/chart', http.RequestMethod.POST, JSON.stringify(req));
     return JSON.parse(text) as ChartResponse;
   }
 
-  static async interpret(baseUrl: string, chart: ChartData, topic: string): Promise<InterpretResponse> {
-    const body: string = JSON.stringify({ chart: chart, topic: topic });
-    const text: string = await ChartApi.postJson(baseUrl + '/api/chart/interpret', body);
+  static async listCharts(baseUrl: string, limit: number = 10): Promise<ChartListResponse> {
+    const text: string = await ChartApi.requestJson(
+      baseUrl + '/api/charts?limit=' + limit.toString(),
+      http.RequestMethod.GET
+    );
+    return JSON.parse(text) as ChartListResponse;
+  }
+
+  static async getChartDetail(baseUrl: string, id: string): Promise<ChartDetailResponse> {
+    const text: string = await ChartApi.requestJson(baseUrl + '/api/charts/' + id, http.RequestMethod.GET);
+    return JSON.parse(text) as ChartDetailResponse;
+  }
+
+  static async interpret(
+    baseUrl: string,
+    chart: ChartData,
+    topic: string,
+    targetYear?: number,
+    question?: string,
+    refresh: boolean = false
+  ): Promise<InterpretResponse> {
+    const req: InterpretRequest = {
+      chart: chart,
+      topic: topic,
+      refresh: refresh
+    };
+    if (targetYear !== undefined) {
+      req.targetYear = targetYear;
+    }
+    if (question !== undefined && question.trim().length > 0) {
+      req.question = question.trim();
+    }
+    const text: string = await ChartApi.requestJson(
+      baseUrl + '/api/chart/interpret',
+      http.RequestMethod.POST,
+      JSON.stringify(req)
+    );
     return JSON.parse(text) as InterpretResponse;
   }
 
-  private static async postJson(url: string, body: string): Promise<string> {
+  private static async requestJson(
+    url: string,
+    method: http.RequestMethod,
+    body?: string
+  ): Promise<string> {
     const client: http.HttpRequest = http.createHttp();
     try {
-      const response: http.HttpResponse = await client.request(url, {
-        method: http.RequestMethod.POST,
+      const options: http.HttpRequestOptions = {
+        method: method,
         header: {
           'Content-Type': 'application/json',
           'x-user-id': 'harmony-demo'
         },
-        extraData: body,
         expectDataType: http.HttpDataType.STRING,
         connectTimeout: 8000,
-        readTimeout: 60000
-      });
+        readTimeout: 70000
+      };
+      if (body !== undefined) {
+        options.extraData = body;
+      }
+      const response: http.HttpResponse = await client.request(url, options);
       const text: string = response.result as string;
       if (response.responseCode !== 200) {
         throw new Error(ChartApi.describeError(response.responseCode, text));
@@ -66,7 +116,9 @@ export class ChartApi {
    */
   private static describeNetworkError(url: string, be: BusinessError): string {
     const idx: number = url.indexOf('/api/');
-    const base: string = idx > 0 ? url.slice(0, idx) : url;
+    const healthIdx: number = url.indexOf('/healthz');
+    const cut: number = idx > 0 ? idx : healthIdx;
+    const base: string = cut > 0 ? url.slice(0, cut) : url;
     if (be.code === 2300007 || be.code === 2300028 || be.code === 2300006) {
       return '连不上服务端 ' + base + '（' + be.code.toString() + '）。先在电脑上起后端：' +
         'cd server-chart 然后 npm run dev；模拟器用 10.0.2.2，真机用电脑局域网 IP';

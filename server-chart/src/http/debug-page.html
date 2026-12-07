@@ -52,15 +52,20 @@
 </fieldset>
 
 <div id="meta"></div>
+<div id="analysis" style="margin-bottom:12px;font-size:13px;"></div>
 <div id="chart" class="palaces"></div>
 
 <fieldset id="interpret-box" style="display:none">
-  <legend>解读</legend>
+  <legend>大模型分析</legend>
   <div class="row">
     <select id="topic"></select>
-    <button id="btn-interpret" type="button">生成解读</button>
+    <label>流年年份 <input id="targetYear" type="number" min="1900" max="2100" placeholder="可选，如2026" style="width:96px" /></label>
+    <label>关注问题 <input id="question" type="text" maxlength="200" placeholder="可选：如近期工作方向" style="width:220px" /></label>
+    <button id="btn-interpret" type="button">生成分析</button>
+    <button id="btn-refresh" type="button">刷新重算</button>
     <span id="interpret-status" class="hint"></span>
   </div>
+  <div id="interpret-basis" class="hint" style="margin-bottom:8px;white-space:pre-wrap"></div>
   <pre id="interpret"></pre>
 </fieldset>
 
@@ -143,6 +148,12 @@ function renderMeta(data) {
   ];
   if (m.warnings && m.warnings.length) lines.push('提示：\n- ' + m.warnings.join('\n- '));
   $('meta').textContent = lines.join('\n');
+  const a = data.analysis;
+  if (a) {
+    const pats = (a.patterns || []).map((p) => p.name + '(' + p.level + ')').join('、') || '无';
+    const dx = a.currentDaXian ? (a.currentDaXian.startAge + '–' + a.currentDaXian.endAge + '岁 · ' + BRANCH[a.currentDaXian.palaceBranch] + '宫') : '童限/范围外';
+    $('analysis').textContent = '虚岁：' + a.currentAge + '　当前大限：' + dx + '\n命中格局：' + pats;
+  }
 }
 
 function renderChart(chart) {
@@ -158,22 +169,39 @@ function renderChart(chart) {
   }).join('');
 }
 
-$('btn-interpret').addEventListener('click', async () => {
+async function runInterpret(refresh) {
   if (!currentChart) return;
   const btn = $('btn-interpret');
-  btn.disabled = true;
-  $('interpret-status').textContent = '生成中…';
+  const btnR = $('btn-refresh');
+  btn.disabled = true; btnR.disabled = true;
+  $('interpret-status').textContent = '分析生成中…';
   try {
-    const data = await postJson('/api/chart/interpret', { chart: currentChart, topic: $('topic').value });
+    const yearRaw = $('targetYear').value.trim();
+    const payload = {
+      chart: currentChart,
+      topic: $('topic').value,
+      refresh: Boolean(refresh),
+    };
+    if (yearRaw) payload.targetYear = Number(yearRaw);
+    const q = $('question').value.trim();
+    if (q) payload.question = q;
+    const data = await postJson('/api/chart/interpret', payload);
     $('interpret').textContent = data.text;
+    const patNames = (data.basis && data.basis.patterns || []).map((p) => p.name).join('、') || '无特殊格局';
+    $('interpret-basis').textContent = data.basis
+      ? '依据：命宫' + data.basis.mingPalace + ' · ' + data.basis.wuxingJu + ' · 大限 ' + data.basis.daXianText + ' · 格局[' + patNames + ']'
+      : '';
     $('interpret-status').textContent = (data.cached ? '（来自缓存）' : '（新生成）') + '　模型：' + data.model;
   } catch (err) {
     $('interpret').textContent = '';
+    $('interpret-basis').textContent = '';
     $('interpret-status').textContent = '失败：' + err.message;
   } finally {
-    btn.disabled = false;
+    btn.disabled = false; btnR.disabled = false;
   }
-});
+}
+$('btn-interpret').addEventListener('click', () => runInterpret(false));
+$('btn-refresh').addEventListener('click', () => runInterpret(true));
 </script>
 </body>
 </html>

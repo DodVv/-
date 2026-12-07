@@ -152,6 +152,7 @@ const sample = join(appRoot, 'entry', 'src', 'main', 'ets', 'data', 'SampleChart
 const sampleText = existsSync(sample) ? readFileSync(sample, 'utf8') : '';
 check('SampleChart 导出 SAMPLE_CHART', sampleText.includes('export const SAMPLE_CHART'));
 check('SampleChart 导出 SAMPLE_META', sampleText.includes('export const SAMPLE_META'));
+check('SampleChart 导出 SAMPLE_ANALYSIS', sampleText.includes('export const SAMPLE_ANALYSIS'));
 check('SampleChart 至少有 12 个宫', (sampleText.match(/"branch":/g)?.length ?? 0) >= 12);
 
 const fileCount = files.length;

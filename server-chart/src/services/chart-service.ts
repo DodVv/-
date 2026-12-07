@@ -1,8 +1,61 @@
 import { generateChart, type LunarMonthPolicy } from '../../lib/ziwei/algorithm';
 import { PROVINCES } from '../../lib/ziwei/cities';
+import { detectPatterns, getMingGongSummary, type Pattern } from '../../lib/ziwei/patterns';
 import { formToBirthInfo, formToTrueSolarTime } from '../../lib/ziwei/share';
-import type { BirthFormState, BirthInfo, ZiweiChart } from '../../lib/ziwei/types';
+import type { BirthFormState, BirthInfo, DaXian, ZiweiChart } from '../../lib/ziwei/types';
 import { BadRequestError } from '../errors';
+
+export interface ChartAnalysisSiHua {
+  palaceName: string;
+  palaceBranch: number;
+  starName: string;
+  siHua: string;
+}
+
+export interface ChartAnalysis {
+  mingSummary: {
+    stars: string[];
+    keywords: string[];
+    nature: string;
+  };
+  patterns: Pattern[];
+  siHua: ChartAnalysisSiHua[];
+  currentAge: number;
+  currentDaXian: DaXian | null;
+}
+
+/**
+ * 提取命盘的客观分析骨架（格局、命宫特征、四化、当前大限），
+ * 供排盘结果直接展示及后续大模型分析复用。
+ */
+export function analyzeChart(chart: ZiweiChart): ChartAnalysis {
+  const mingSummary = getMingGongSummary(chart);
+  const patterns = detectPatterns(chart);
+  const siHua: ChartAnalysisSiHua[] = [...chart.palaces]
+    .sort((a, b) => a.branch - b.branch)
+    .flatMap((p) =>
+      p.stars
+        .filter((s) => Boolean(s.siHua))
+        .map((s) => ({
+          palaceName: p.name,
+          palaceBranch: p.branch,
+          starName: s.name,
+          siHua: s.siHua as string,
+        })),
+    );
+  const currentDaXian =
+    chart.currentDaXianIndex >= 0 && chart.currentDaXianIndex < chart.daXians.length
+      ? chart.daXians[chart.currentDaXianIndex]
+      : null;
+
+  return {
+    mingSummary,
+    patterns,
+    siHua,
+    currentAge: chart.currentAge,
+    currentDaXian,
+  };
+}
 
 export interface ChartInput {
   name?: string;
@@ -39,6 +92,7 @@ export interface ChartResult {
   birthInfo: BirthInfo;
   chart: ZiweiChart;
   meta: ChartMeta;
+  analysis: ChartAnalysis;
 }
 
 function lookupCityLongitude(city: string | undefined): { longitude: number; matched: string; ambiguous: boolean } | undefined {
@@ -156,6 +210,7 @@ export function buildChart(input: ChartInput): ChartResult {
   return {
     birthInfo,
     chart,
+    analysis: analyzeChart(chart),
     meta: {
       trueSolarUsed,
       longitude: longitude ?? 120,

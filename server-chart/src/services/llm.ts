@@ -82,7 +82,7 @@ class DeepSeekClient implements LlmClient {
   }
 }
 
-/** 没配 API Key 时的兜底：不联网，返回可辨认的占位文本，用于本地开发与测试。 */
+/** 没配 API Key 时的兜底：不联网，按命盘真实字段生成可辨认的模拟解读，用于本地开发与测试。 */
 class MockLlmClient implements LlmClient {
   readonly mode = 'mock' as const;
   readonly model = 'mock-model';
@@ -91,24 +91,45 @@ class MockLlmClient implements LlmClient {
     const user = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
     const topic = /主题：(.+)/.exec(user)?.[1]?.trim() ?? '命理';
     const mingPalace = /命宫[：:]\s*(.+)/.exec(user)?.[1]?.trim() ?? '（未解析）';
+    const questionBlock = /【用户重点关注问题】\r?\n([\s\S]*?)\r?\n\r?\n【命盘数据】/.exec(user)?.[1]?.trim();
+    const siHuaLine = /【生年四化】\r?\n([^\r\n]+)/.exec(user)?.[1]?.trim() ?? '（无）';
+    const daXianBlock = /【(?:当前大限|目标流年与所属大限[^】]*)】\r?\n([^\r\n]+)/.exec(user)?.[1]?.trim() ?? '（未计算）';
+    const patternsBlock = /【已识别格局】\r?\n([\s\S]*?)\r?\n\r?\n【任务】/.exec(user)?.[1]?.trim() ?? '';
+    const firstPatterns = patternsBlock
+      .split(/\r?\n/)
+      .filter((l) => l.startsWith('- '))
+      .slice(0, 3)
+      .map((l) => l.slice(2).split('（')[0].trim());
+
+    const lines = [
+      '【模拟解读】当前 LLM_MODE=mock，未调用真实模型（配置 DEEPSEEK_API_KEY 后将自动切换真实大模型分析）。',
+      '',
+      `主题：${topic}` + (questionBlock ? `｜关注问题：${questionBlock}` : ''),
+      `基础坐标：${mingPalace}`,
+      '',
+      '一、核心结论',
+      questionBlock
+        ? `针对你关心的「${questionBlock}」，结合「${topic}」维度与所处运限（${daXianBlock}）来看，整体呈稳中求进之势，宜依托自身核心优势推进，保持节奏不过度冒进。（模拟输出）`
+        : `围绕「${topic}」维度，此命盘核心结构重心明确，配合当前运限（${daXianBlock}），倾向先稳固基础、循序渐进地发挥长处。（模拟输出）`,
+      '',
+      '二、盘面依据',
+      `1. 命身基调：${mingPalace}。`,
+      `2. 生年四化：${siHuaLine}，提示能量重心所在。`,
+      firstPatterns.length
+        ? `3. 命中格局：已识别「${firstPatterns.join('」「')}」等规则格局（详见上方格局列表与古籍出处）。`
+        : '3. 命中格局：本盘暂无特殊极端格局，以三方四正星曜组合的常态推演为主。',
+      `4. 运限参考：${daXianBlock}。`,
+      '',
+      '三、运限与行动建议',
+      '1. 做重要决定前多做信息核验与长期规划，发挥三方四正的协同优势。',
+      '2. 保持规律作息与稳定心态，避免受短期情绪波动影响判断。（模拟输出）',
+      '',
+      '四、免责声明',
+      '本解读仅供传统文化科普参考，不构成任何决策依据。',
+    ];
+
     return {
-      text: [
-        '【模拟解读】当前 LLM_MODE=mock，未调用真实模型。本段用于验证接口链路、缓存与前端渲染。',
-        '',
-        `主题：${topic}`,
-        `命宫信息：${mingPalace}`,
-        '',
-        '一、总览',
-        '此命盘的整体结构偏稳，主导星曜落在命宫与三方四正，做事有章法，遇事倾向先观察再行动。（占位文本）',
-        '',
-        '二、依据',
-        '以上判断仅来自给出的命盘字段，未引入盘外星曜。真实模型的解读会在同一结构下展开，并逐条引用命盘依据。（占位文本）',
-        '',
-        '三、提示',
-        '命理属于传统文化范畴，宜作自我观察的参考，不宜作为医疗、投资、婚恋等决策依据。（占位文本）',
-        '',
-        '本解读仅供文化参考，不具备预测效力。',
-      ].join('\n'),
+      text: lines.join('\n'),
       model: 'mock-model',
       usage: { promptTokens: 0, completionTokens: 0 },
     };

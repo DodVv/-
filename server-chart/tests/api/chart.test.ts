@@ -27,6 +27,10 @@ let chartId = '';
   assert.equal(body.meta.dayOffset, 0);
   assert.equal(body.saved, true);
   assert.ok(body.chartId, '默认应落库并返回 chartId');
+  assert.ok(body.analysis, '排盘结果应附带客观 analysis');
+  assert.ok(Array.isArray(body.analysis.patterns), 'analysis.patterns 应为数组');
+  assert.ok(Array.isArray(body.analysis.siHua), 'analysis.siHua 应为数组');
+  assert.equal(typeof body.analysis.currentAge, 'number');
   chartId = body.chartId;
 }
 
@@ -119,6 +123,7 @@ let chartId = '';
   const detail = await app.inject({ method: 'GET', url: `/api/charts/${chartId}` });
   assert.equal(detail.statusCode, 200);
   assert.equal(detail.json().chart.palaces.length, 12);
+  assert.ok(detail.json().analysis, '详情接口也应包含 analysis');
 
   const otherUser = await app.inject({ method: 'GET', url: `/api/charts/${chartId}`, headers: { 'x-user-id': 'other' } });
   assert.equal(otherUser.statusCode, 404, '不同用户不应对他人记录可见');

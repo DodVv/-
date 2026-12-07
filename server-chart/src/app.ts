@@ -6,7 +6,7 @@ import type { ZiweiChart } from '../lib/ziwei/types';
 import type { AppConfig } from './config';
 import { BadRequestError, HttpError, NotFoundError } from './errors';
 import type { ChartRecord, Repo } from './repo/types';
-import { buildChart, type ChartInput } from './services/chart-service';
+import { analyzeChart, buildChart, type ChartInput } from './services/chart-service';
 import {
   buildChartPrompt,
   chartHash,
@@ -53,6 +53,8 @@ const interpretBodySchema = {
     chartId: { type: 'string', maxLength: 64 },
     chart: { type: 'object', additionalProperties: true },
     topic: { type: 'string', enum: TOPICS },
+    targetYear: { type: 'integer', minimum: 1900, maximum: 2100 },
+    question: { type: 'string', maxLength: 200 },
     refresh: { type: 'boolean' },
   },
 } as const;
@@ -156,6 +158,7 @@ export function buildApp({ config, repo, llm, logger = false }: AppDeps): Fastif
     ok: true,
     repo: repo.kind,
     llm: llm.mode,
+    llmReady: llm.mode === 'deepseek',
     model: llm.model,
     promptVersion: PROMPT_VERSION,
     topics: TOPICS.length,
@@ -191,6 +194,7 @@ export function buildApp({ config, repo, llm, logger = false }: AppDeps): Fastif
       birthInfo: result.birthInfo,
       chart: result.chart,
       meta: result.meta,
+      analysis: result.analysis,
     };
   });
 
@@ -217,6 +221,7 @@ export function buildApp({ config, repo, llm, logger = false }: AppDeps): Fastif
       createdAt: record.createdAt,
       birthInput: record.birthInput,
       chart: record.chart,
+      analysis: analyzeChart(record.chart),
     };
   });
 
@@ -230,7 +235,14 @@ export function buildApp({ config, repo, llm, logger = false }: AppDeps): Fastif
 
   app.post('/api/chart/interpret', { schema: { body: interpretBodySchema } }, async (request) => {
     const userId = userIdOf(request, config.userIdHeader);
-    const body = request.body as { chartId?: string; chart?: unknown; topic: string; refresh?: boolean };
+    const body = request.body as {
+      chartId?: string;
+      chart?: unknown;
+      topic: string;
+      targetYear?: number;
+      question?: string;
+      refresh?: boolean;
+    };
 
     if (!body.chartId && !body.chart) {
       throw new BadRequestError('CHART_REQUIRED', 'chartId 与 chart 至少提供一个');
@@ -251,10 +263,13 @@ export function buildApp({ config, repo, llm, logger = false }: AppDeps): Fastif
       chart = body.chart;
     }
 
+    const cleanQuestion = body.question?.trim() || undefined;
     const result = await interpretChart(chart, body.topic, {
       repo,
       llm,
       config,
+      targetYear: body.targetYear,
+      question: cleanQuestion,
       refresh: body.refresh === true,
     });
 
@@ -262,17 +277,27 @@ export function buildApp({ config, repo, llm, logger = false }: AppDeps): Fastif
       chartHash: chartHash(chart),
       topic: body.topic,
       label: result.label,
+      targetYear: body.targetYear ?? null,
+      question: cleanQuestion ?? null,
       text: result.record.text,
+      basis: result.basis,
       cached: result.cached,
       model: result.record.model,
       promptVersion: result.record.promptVersion,
+      usage: result.usage ?? null,
       createdAt: result.record.createdAt,
     };
   });
 
   // 调试用：只返回拼好的 prompt，不调模型、不落库。方便核对「解读依据」。
   app.post('/api/chart/prompt', { schema: { body: interpretBodySchema } }, async (request) => {
-    const body = request.body as { chartId?: string; chart?: unknown; topic: string };
+    const body = request.body as {
+      chartId?: string;
+      chart?: unknown;
+      topic: string;
+      targetYear?: number;
+      question?: string;
+    };
     if (!isTopic(body.topic)) {
       throw new BadRequestError('INVALID_TOPIC', `topic 必须是：${TOPICS.join(' / ')}`);
     }
@@ -290,7 +315,12 @@ export function buildApp({ config, repo, llm, logger = false }: AppDeps): Fastif
       chart = body.chart;
     }
 
-    return { topic: body.topic, label: TOPIC_LABEL[body.topic], ...buildChartPrompt(chart, body.topic) };
+    const cleanQuestion = body.question?.trim() || undefined;
+    return {
+      topic: body.topic,
+      label: TOPIC_LABEL[body.topic],
+      ...buildChartPrompt(chart, body.topic, { targetYear: body.targetYear, question: cleanQuestion }),
+    };
   });
 
   return app;
