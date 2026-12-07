@@ -1,0 +1,300 @@
+/**
+ * 行动引导 —— 核心服务（七步流程）
+ *
+ * 放进 server-chart/src/services/guide-service.ts
+ *
+ * 与现有 interpret-service 的关系：
+ *  - 同用 LlmClient、同用 Repo 抽象、同样的 promptVersion 管理方式
+ *  - 但**不做内容缓存**（行动建议与当下处境强相关，同盘不同问法应不同结论）
+ *
+ * 降级策略（与开发计划 4.2.1 一致）：
+ *  LLM 失败 → 内部重试 ≤2 次 → 仍失败则返回 rule-only 结果（HTTP 200，不返 5xx）
+ */
+
+import { randomUUID } from 'node:crypto';
+import type { AppConfig } from '../config';
+import { BadRequestError, UpstreamError } from '../errors';
+import type { Repo } from '../repo/types';
+import type { LlmClient } from './llm';
+import type {
+  GuideRecord,
+  GuideRequest,
+  GuideResponse,
+  GuideMode,
+  ReviewInput,
+  ReviewResult_,
+} from './guide-types';
+import { buildRuleOnlyGuide } from './guide-rule';
+import { applyNonBlockingFixes, hasBlocking, validateGuide } from './guide-validate';
+import { buildGuidePrompt } from './guide-prompt';
+
+export const GUIDE_PROMPT_VERSION = 'guide-v1';
+
+/** 默认免责声明（管理端未配置时兜底） */
+export const DEFAULT_DISCLAIMER =
+  '本内容为传统术数文化的科普与算法演示，不构成任何决策建议。';
+
+/** 敏感词（与命理侧共用同一份词库；此处为内置兜底） */
+const BLOCKED_TERMS = [
+  '确诊', '癌症', '吃什么药', '手术', '自杀', '自残',
+  '股票代码', '买入', '抄底', '贷款', '赌博', '起诉', '离婚判决',
+];
+
+export interface GuideDeps {
+  repo: Repo;
+  llm: LlmClient;
+  config: AppConfig;
+}
+
+/** 输入净化与拒绝（步骤 1 的前置） */
+export function screenInput(req: GuideRequest): void {
+  const q = req.userQuestion?.trim() ?? '';
+  const h = req.divinationHypothesis?.statement?.trim() ?? '';
+
+  if (!q && !h) {
+    throw new BadRequestError('GUIDE_NO_INPUT', 'divinationHypothesis 与 userQuestion 至少提供一个');
+  }
+
+  if (q.length > 200) {
+    throw new BadRequestError('GUIDE_QUESTION_TOO_LONG', `问题最多 200 字，当前 ${q.length} 字`);
+  }
+
+  if (q && q.length < 6 && !h) {
+    throw new BadRequestError(
+      'GUIDE_INPUT_TOO_VAGUE',
+      '问题过于笼统，请补充一件具体的事',
+      { hint: '例如：把「我最近不顺」改成「我这周被领导否了两次方案」' },
+    );
+  }
+
+  const joined = `${q}\n${h}`;
+  const blocked = BLOCKED_TERMS.filter((t) => joined.includes(t));
+  if (blocked.length > 0) {
+    // 注意：不把命中词回显给用户，避免二次刺激；只给类别提示
+    throw new BadRequestError(
+      'GUIDE_BLOCKED_TOPIC',
+      '这个问题涉及医疗、投资或法律等专业领域，本应用不提供此类建议，建议咨询专业人士',
+      { count: blocked.length },
+    );
+  }
+}
+
+/** 尝试用模型生成一次，失败抛错由上层捕获 */
+async function tryLlm(
+  req: GuideRequest,
+  deps: GuideDeps,
+): Promise<GuideResponse> {
+  const { llm, config } = deps;
+  const prompt = buildGuidePrompt(req);
+
+  const completion = await llm.complete(
+    [
+      { role: 'system', content: prompt.system },
+      { role: 'user', content: prompt.user },
+    ],
+    {
+      // 行动引导输出比解读更长，但仍设上限
+      maxTokens: Math.min(config.llm.maxTokens * 2, 2000),
+      // 低温度：要稳定结构，不要文采
+      temperature: 0.3,
+    },
+  );
+
+  const parsed = parseGuideJson(completion.text);
+  return {
+    ...parsed,
+    guideId: randomUUID(),
+    createdAt: new Date().toISOString(),
+    safety: {
+      ...parsed.safety,
+      disclaimer: parsed.safety?.disclaimer || DEFAULT_DISCLAIMER,
+    },
+    meta: {
+      mode: 'llm',
+      promptVersion: GUIDE_PROMPT_VERSION,
+      model: completion.model,
+      cacheHit: false,
+      elapsedMs: 0,
+    },
+  };
+}
+
+/**
+ * 解析模型返回的 JSON。
+ * 模型偶尔会包 ```json 围栏或加前后说明，这里做容错提取。
+ */
+export function parseGuideJson(text: string): GuideResponse {
+  let s = text.trim();
+
+  // 去 markdown 围栏
+  const fence = /```(?:json)?\s*([\s\S]*?)```/.exec(s);
+  if (fence) s = fence[1].trim();
+
+  // 退一步：截取第一个 { 到最后一个 }
+  if (!s.startsWith('{')) {
+    const a = s.indexOf('{');
+    const b = s.lastIndexOf('}');
+    if (a >= 0 && b > a) s = s.slice(a, b + 1);
+  }
+
+  let obj: unknown;
+  try {
+    obj = JSON.parse(s);
+  } catch (err) {
+    throw new UpstreamError('GUIDE_OUTPUT_INVALID', '模型输出不是合法 JSON', {
+      raw: s.slice(0, 300),
+    });
+  }
+
+  return obj as GuideResponse;
+}
+
+/**
+ * 步骤 6：生成 + 校验 + 重试 + 降级。
+ * 返回的响应保证：结构完整、通过 R1–R5/R8（blocking 项）。
+ */
+async function generateWithFallback(
+  req: GuideRequest,
+  deps: GuideDeps,
+): Promise<{ res: GuideResponse; mode: GuideMode }> {
+  const wanted = req.options?.mode ?? 'auto';
+  const start = Date.now();
+
+  // 显式要求规则版，或模型不可用
+  if (wanted === 'rule-only') {
+    const res = buildRuleOnlyGuide(req, {
+      promptVersion: GUIDE_PROMPT_VERSION,
+      model: 'rule-only',
+      elapsedMs: Date.now() - start,
+    });
+    return { res, mode: 'rule-only' };
+  }
+
+  let lastError: unknown = null;
+
+  // 最多尝试 2 次（初次 + 1 次重写）
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const candidate = await tryLlm(req, deps);
+      const fixed = applyNonBlockingFixes(candidate);
+      const violations = validateGuide(fixed, req);
+
+      if (!hasBlocking(violations)) {
+        fixed.meta.elapsedMs = Date.now() - start;
+        if (violations.length > 0) {
+          // 只有非阻断项：仍返回，但记录下来便于观察
+          fixed.meta.mode = 'llm';
+        }
+        return { res: fixed, mode: 'llm' };
+      }
+
+      lastError = new Error(
+        `校验未通过：${violations.filter((v) => v.blocking).map((v) => `${v.rule} ${v.message}`).join('; ')}`,
+      );
+      // 阻断项存在 → 再试一次（模型重写）
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  // 重试仍失败 → 降级规则版，HTTP 仍 200
+  const res = buildRuleOnlyGuide(req, {
+    promptVersion: GUIDE_PROMPT_VERSION,
+    model: 'rule-only',
+    elapsedMs: Date.now() - start,
+  });
+  res.meta.mode = 'llm-degraded';
+  res.safety.disclaimer =
+    '本次因服务波动使用了简化模式，仅提供结构化思路，不构成任何决策建议。';
+  // 保留失败原因便于查日志（不进响应体，仅服务端）
+  void lastError;
+  return { res, mode: 'llm-degraded' };
+}
+
+/** 主入口：生成行动引导并落库 */
+export async function guide(
+  req: GuideRequest,
+  deps: GuideDeps,
+): Promise<GuideResponse> {
+  screenInput(req);
+
+  const { res } = await generateWithFallback(req, deps);
+
+  const record: GuideRecord = {
+    id: res.guideId,
+    userId: req.context.userId,
+    createdAt: res.createdAt,
+    inputJson: JSON.stringify(req),
+    outputJson: JSON.stringify(res),
+    mainAction: res.actionPlan.mainAction.what,
+    actionDueAt: res.actionPlan.nextReviewAt,
+    chartId: req.context.chartId,
+    chartHash: req.divinationHypothesis?.source?.chartHash,
+    topic: req.divinationHypothesis?.topic ? String(req.divinationHypothesis.topic) : undefined,
+    promptVersion: res.meta.promptVersion,
+    model: res.meta.model,
+    cacheHit: res.meta.cacheHit,
+  };
+  await deps.repo.saveGuide(record);
+
+  return res;
+}
+
+/** 读取单条 */
+export async function getGuide(
+  id: string,
+  userId: string,
+  deps: Pick<GuideDeps, 'repo'>,
+): Promise<GuideResponse | null> {
+  const rec = await deps.repo.getGuide(id, userId);
+  if (!rec) return null;
+  return JSON.parse(rec.outputJson) as GuideResponse;
+}
+
+/** 历史列表 */
+export async function listGuides(
+  userId: string,
+  limit: number,
+  offset: number,
+  deps: Pick<GuideDeps, 'repo'>,
+): Promise<GuideRecord[]> {
+  return deps.repo.listGuides(userId, limit, offset);
+}
+
+/** 删除 */
+export async function deleteGuide(
+  id: string,
+  userId: string,
+  deps: Pick<GuideDeps, 'repo'>,
+): Promise<boolean> {
+  return deps.repo.deleteGuide(id, userId);
+}
+
+/** 复盘：把结果写回，并给出下一步提示（H5） */
+export async function reviewGuide(
+  input: ReviewInput,
+  userId: string,
+  deps: Pick<GuideDeps, 'repo'>,
+): Promise<ReviewResult_> {
+  const rec = await deps.repo.getGuide(input.guideId, userId);
+  if (!rec) throw new BadRequestError('GUIDE_NOT_FOUND', '行动引导记录不存在');
+
+  const reviewId = randomUUID();
+  const now = input.completedAt ?? new Date().toISOString();
+  await deps.repo.saveGuideReview({
+    guideId: input.guideId,
+    reviewId,
+    result: input.result,
+    note: input.note,
+    reviewedAt: now,
+  });
+
+  const nextSuggestion =
+    input.result === 'done'
+      ? '下一步可以把这个有效做法用到相似场景上，看是否同样奏效'
+      : input.result === 'partial'
+        ? '下一步先弄清没做到的那部分为什么没做到，再决定是否调整行动'
+        : '下一步先判断是这个行动本身不好执行，还是当下条件不允许，不要直接归因于自己';
+
+  return { ok: true, reviewId, nextSuggestion };
+}

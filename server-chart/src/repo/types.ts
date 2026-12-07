@@ -21,6 +21,32 @@ export interface InterpretationRecord {
   createdAt: string;
 }
 
+export interface ReviewRecord {
+  guideId: string;
+  reviewId: string;
+  result: 'done' | 'partial' | 'not-done';
+  note?: string;
+  reviewedAt: string;
+}
+
+export interface GuideRecord {
+  id: string;
+  userId: string;
+  createdAt: string;
+  inputJson: string;
+  outputJson: string;
+  mainAction?: string;
+  actionDueAt?: string;
+  reviewedAt?: string;
+  reviewResult?: 'done' | 'partial' | 'not-done';
+  chartId?: string;
+  chartHash?: string;
+  topic?: string;
+  promptVersion: string;
+  model: string;
+  cacheHit: boolean;
+}
+
 export type RepoKind = 'memory' | 'sqlite' | 'pg';
 
 export interface Repo {
@@ -37,5 +63,12 @@ export interface Repo {
     promptVersion: string,
   ): Promise<InterpretationRecord | null>;
   saveInterpretation(record: InterpretationRecord): Promise<void>;
+  // ---- 行动引导（guide_records）----
+  saveGuide(record: GuideRecord): Promise<void>;
+  getGuide(id: string, userId: string): Promise<GuideRecord | null>;
+  listGuides(userId: string, limit: number, offset: number): Promise<GuideRecord[]>;
+  deleteGuide(id: string, userId: string): Promise<boolean>;
+  saveGuideReview(record: ReviewRecord): Promise<void>;
+  listDueGuides(userId: string, before: string, limit: number): Promise<GuideRecord[]>;
   close(): Promise<void>;
 }

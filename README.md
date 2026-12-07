@@ -10,7 +10,7 @@
 | [server-chart/](server-chart/README.md) | 排盘后端（Node.js + Fastify）：排盘、规则分析、大模型解读、记录 API，sqlite/PostgreSQL 双存储 | ✅ M2 完成 + M3 分析升级（DeepSeek 实测通过） |
 | [harmony-app/](harmony-app/README.md) | 鸿蒙 App（ArkTS + ArkUI）：出生录入、十二宫与格局展示、历史切换、大模型流年/提问分析 | ✅ M3 基础可视化与分析闭环跑通（真机待验） |
 | [ziwei-doushu](https://github.com/Renhuai123/ziwei-doushu) | 上游排盘引擎仓库（MIT），仅作抽取来源与对照参考 | 参考（未入库，需要时自行 clone） |
-| [开发计划-鸿蒙双端算命应用.md](开发计划-鸿蒙双端算命应用.md) | 开发计划书 v0.8（含 M1–M3 执行记录附录与真模型实测） | 持续更新 |
+| [开发计划-鸿蒙双端算命应用.md](开发计划-鸿蒙双端算命应用.md) | 开发计划书 v0.9（含 M1–M3 执行记录、行动引导分支与真模型实测） | 持续更新 |
 
 ## 快速开始
 
@@ -42,4 +42,5 @@ npm run build:harmony       # 自动找 DevEco → 产出 entry-default-unsigned
 - **M3（核心闭环完成）**：
   - 后端升级：排盘直接输出格局与四化分析骨架；修复大限计算，新增流年（`targetYear`）与关注问题（`question`）分析、结构化依据 `basis` 返回；接入 DeepSeek API 端到端实测通过
   - 鸿蒙端 `harmony-app/`：出生录入（含常用城市快捷经度）→ 十二宫（命/身/限标记 + 单宫详情）→ 命中格局展示 → 历史记录切换 → 大模型分析与依据展示，内置离线示例盘；DevEco 6.1（SDK API 23）编译通过并在模拟器 `Pura 90` 重装拉起
+- **M6.5（先行）**：行动引导分支后端（唯物主义侧，6 接口 + 规则版 + 校验测试）已合入 `server-chart`
 - **待办**：真机签名验证、多案例大模型解读质量抽检、Web 管理端极简版（M4）、问卦分支（M5+）
