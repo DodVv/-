@@ -206,8 +206,9 @@ async function generateWithFallback(
   res.meta.mode = 'llm-degraded';
   res.safety.disclaimer =
     '本次因服务波动使用了简化模式，仅提供结构化思路，不构成任何决策建议。';
-  // 保留失败原因便于查日志（不进响应体，仅服务端）
-  void lastError;
+  // 失败原因写服务端日志，不进响应体（避免把内部错误暴露给用户）
+  const reason = lastError instanceof Error ? lastError.message : String(lastError ?? 'unknown');
+  console.warn(`[guide] LLM 降级为规则版：${reason.slice(0, 500)}`);
   return { res, mode: 'llm-degraded' };
 }
 
