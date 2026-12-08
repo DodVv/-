@@ -213,8 +213,27 @@ body[data-viewport="mobile"] .mobile-notch {
   pointer-events: none;
 }
 
-/* 真机小屏时，取消人工预览手机外壳，直接 100% 沉浸全面屏 */
-@media (max-width: 680px) {
+/* 真机移动设备（含竖屏与横屏）及小屏窗口：永久隐藏宽屏展陈切换并全屏沉浸，不显示人工手机壳 */
+body[data-device="mobile"] .segmented-group--viewport {
+  display: none !important;
+}
+body[data-device="mobile"] .app-outer {
+  padding: 0 !important;
+}
+body[data-device="mobile"] .app-stage {
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+body[data-device="mobile"] .mobile-notch {
+  display: none !important;
+}
+
+@media (max-width: 680px), (pointer: coarse) and (max-width: 960px) {
+  .segmented-group--viewport {
+    display: none !important;
+  }
   body[data-viewport="mobile"] .app-outer {
     padding: 0 !important;
   }

@@ -2,13 +2,28 @@
   'use strict';
   var ZQK = (root.ZQK = root.ZQK || {});
   var STORAGE_KEY = 'zqk_api_config_v2';
+  var LOCAL_CHARTS_KEY = 'zqk_local_ziwei_charts_v1';
 
+  function isLocalDesktopHost() {
+    try {
+      var isNative = !!(root.Capacitor && typeof root.Capacitor.isNativePlatform === 'function' && root.Capacitor.isNativePlatform());
+      if (isNative) return false;
+      var proto = (root.location && root.location.protocol) || '';
+      var host = (root.location && root.location.hostname) || '';
+      if (proto === 'capacitor:' || proto === 'ionic:' || proto === 'file:') return false;
+      return host === '127.0.0.1' || host === 'localhost';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  var _localDesktop = isLocalDesktopHost();
   var DEFAULT_CONFIG = {
-    mode: 'live', // 'mock' | 'live'
-    baseUrl: 'http://127.0.0.1:8788',  // 队友 server-chart 本地联调默认地址（同源托管可留空）
+    mode: _localDesktop ? 'live' : 'mock', // 桌面本地默认联调 live；手机真机与公网网页默认本地全功能引擎，配置后端后可随时切 live
+    baseUrl: _localDesktop ? 'http://127.0.0.1:8788' : '',
     token: '',
     userId: 'zqk_web_user', // 对应后端 x-user-id 请求头（字母/数字/_/-，≤64 字符）
-    timeoutMs: 30000
+    timeoutMs: 12000
   };
 
   function loadConfig() {
@@ -34,6 +49,11 @@
         }
       }
     } catch (_) {}
+    // 手机真机或公网部署若沿用旧缓存的 127.0.0.1:8788，自动切回离线可用态避免 Load failed
+    if (!_localDesktop && /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(cfg.baseUrl)) {
+      cfg.baseUrl = '';
+      cfg.mode = 'mock';
+    }
     return cfg;
   }
 
@@ -424,11 +444,22 @@
           panResult: (data && data.panResult) || fallbackPan,
           aiText: (data && (data.aiText || data.interpretation || data.reply)) || ''
         };
-      }).catch(function (err) {
-        if (err && err.status === 404) {
-          throw new Error('后端暂未部署左掌问卦接口（/api/qimen/divinate，路线图 M5+ 待办），可切换离线 Mock 演示');
-        }
-        throw err;
+      }).catch(function () {
+        // 后端不可达或接口未部署时自动降级本地奇门引擎，保证手机/网页始终顺滑可用
+        var fallbackXlr = ZQK.QiMen.divinateXiaoLiuRen(mode, nums, question);
+        var fallbackPan = ZQK.QiMen.buildQiMenPan(new Date(), fallbackXlr.inputs[2]);
+        var qHintLocal = question ? '针对所问「' + question.slice(0, 28) + '」：' : '';
+        var localAi =
+          qHintLocal +
+          fallbackXlr.finalGod.name + '落于' + fallbackXlr.finalGod.finger + '，配合时盘' + fallbackPan.dunLabel +
+          '（值使' + fallbackPan.zhiShiDoor + '）。' + fallbackXlr.finalGod.advice;
+        if (hooks && hooks.onChunk) hooks.onChunk(localAi, localAi);
+        return {
+          source: 'mock',
+          xlrResult: fallbackXlr,
+          panResult: fallbackPan,
+          aiText: localAi
+        };
       });
     }
 
@@ -516,9 +547,16 @@
                 report: mergedRep,
                 aiText: (data && (data.aiText || data.analysis || data.reply)) || ''
               };
+            }).catch(function () {
+              var localAi = '【本地辩证定策】' + fallbackRep.mainContradiction + ' 首步行动：' + fallbackRep.phases[0];
+              if (hooks && hooks.onChunk) hooks.onChunk(localAi, localAi);
+              return { source: 'mock', report: fallbackRep, aiText: localAi, guideId: null };
             });
           }
-          throw err;
+          if (err && err.isAbort) throw err;
+          var localAi2 = '【本地辩证定策】' + fallbackRep.mainContradiction + ' 首步行动：' + fallbackRep.phases[0];
+          if (hooks && hooks.onChunk) hooks.onChunk(localAi2, localAi2);
+          return { source: 'mock', report: fallbackRep, aiText: localAi2, guideId: null };
         });
     }
 
@@ -566,34 +604,358 @@
     return requestJson(channel, 'GET', path);
   }
 
-  // server-chart 紫微排盘与解读全量接口
+  // =========================================================================
+  // 纯前端紫微斗数离线引擎（保障手机真机与公网网页无后端时 100% 完整排盘论命）
+  // =========================================================================
+  var ZW_PALACE_NAMES = ['命宫', '兄弟', '夫妻', '子女', '财帛', '疾厄', '迁移', '交友', '官禄', '田宅', '福德', '父母'];
+  var ZW_STEMS = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
+  var ZW_BRANCHES = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
+  var ZW_SIHUA_TABLE = {
+    0: { 禄: '廉贞', 权: '破军', 科: '武曲', 忌: '太阳' },
+    1: { 禄: '天机', 权: '天梁', 科: '紫微', 忌: '太阴' },
+    2: { 禄: '天同', 权: '天机', 科: '文昌', 忌: '廉贞' },
+    3: { 禄: '太阴', 权: '天同', 科: '天机', 忌: '巨门' },
+    4: { 禄: '贪狼', 权: '太阴', 科: '右弼', 忌: '天机' },
+    5: { 禄: '武曲', 权: '贪狼', 科: '天梁', 忌: '文曲' },
+    6: { 禄: '太阳', 权: '武曲', 科: '太阴', 忌: '天同' },
+    7: { 禄: '巨门', 权: '太阳', 科: '文曲', 忌: '文昌' },
+    8: { 禄: '天梁', 权: '紫微', 科: '左辅', 忌: '武曲' },
+    9: { 禄: '破军', 权: '巨门', 科: '太阴', 忌: '贪狼' }
+  };
+  var ZW_BRIGHT_LABELS = ['庙', '旺', '得', '利', '平', '庙', '旺', '得', '利', '平', '旺', '得'];
+  var ZW_BUREAUS = [
+    { num: 2, name: '水二局' },
+    { num: 3, name: '木三局' },
+    { num: 4, name: '金四局' },
+    { num: 5, name: '土五局' },
+    { num: 6, name: '火六局' }
+  ];
+  var ZW_TOPIC_MAP = {
+    overview: { label: '命格总览', palace: '命宫', tip: '立定主轴、先夯实核心长板，再向三方四正借势。' },
+    personality: { label: '性格特质', palace: '命宫', tip: '觉察本命主星性情张力，顺势用长处、收敛急躁锋芒。' },
+    love: { label: '感情婚姻', palace: '夫妻', tip: '亲密关系重边界与同频，少以揣测代沟通。' },
+    career: { label: '事业职业', palace: '官禄', tip: '把精力压在最能产出复利的一两条主线上，忌四面出击。' },
+    wealth: { label: '财富运势', palace: '财帛', tip: '先保现金流与稳健仓位，逢化禄之年扩大优势，逢忌守成。' },
+    health: { label: '健康状况', palace: '疾厄', tip: '重作息节律与情绪排压，小恙早调胜于透支后补救。' },
+    siblings: { label: '兄弟合伙', palace: '兄弟', tip: '合伙共事权责先写清，利字分明反而长久。' },
+    children: { label: '子女传承', palace: '子女', tip: '重身教与耐心留白，让后辈或下属在安全边界内试错成长。' },
+    move: { label: '迁移外出', palace: '迁移', tip: '外动求机宜先探路再落子，借助异地或跨界资源破局。' },
+    friends: { label: '人际贵人', palace: '交友', tip: '贵人多出自同频深交而非泛泛应酬，择良友并肩。' },
+    home: { label: '田宅不动产', palace: '田宅', tip: '家宅与资产配置以稳为本，先看长周期承压再定去留。' },
+    spirit: { label: '精神福德', palace: '福德', tip: '每周留一段独处沉淀时间，心定则万事有章法。' },
+    parents: { label: '父母长辈', palace: '父母', tip: '与师长前辈保持真诚请益，借经验避开低级弯路。' }
+  };
+
+  function loadLocalChartList() {
+    try {
+      var raw = root.localStorage && root.localStorage.getItem(LOCAL_CHARTS_KEY);
+      var arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function saveLocalChartList(items) {
+    try {
+      if (root.localStorage) root.localStorage.setItem(LOCAL_CHARTS_KEY, JSON.stringify((items || []).slice(0, 16)));
+    } catch (_) {}
+  }
+
+  function buildLocalZiweiChart(body) {
+    var b = body || {};
+    var year = parseInt(b.year, 10) || 2002;
+    var month = Math.max(1, Math.min(12, parseInt(b.month, 10) || 6));
+    var day = Math.max(1, Math.min(31, parseInt(b.day, 10) || 15));
+    var hour = Math.max(0, Math.min(23, parseInt(b.clockHour, 10) || 10));
+    var minute = Math.max(0, Math.min(59, parseInt(b.clockMinute, 10) || 30));
+    var gender = b.gender === 'female' ? 'female' : 'male';
+    var name = (b.name && String(b.name).trim()) || '演示盘';
+    var city = (b.city && String(b.city).trim()) || '北京';
+
+    var yearStem = (((year - 4) % 10) + 10) % 10;
+    var yearBranch = (((year - 4) % 12) + 12) % 12;
+    var shichen = Math.floor(((hour + 1) % 24) / 2); // 0=子..11=亥
+    // 寅宫起正月，顺数生月、逆数生时定命宫
+    var mingBranch = ((2 + (month - 1) - shichen) % 12 + 12) % 12;
+    var shenBranch = (2 + (month - 1) + shichen) % 12;
+
+    // 五虎遁起寅干，定命宫干支与五行局
+    var yinStem = ((yearStem % 5) * 2 + 2) % 10;
+    var mingStem = (yinStem + ((mingBranch - 2 + 12) % 12)) % 10;
+    var bureau = ZW_BUREAUS[(mingStem + mingBranch) % 5];
+
+    // 紫微星按生日起局定位，天府与紫微对寅申斜对称
+    var ziweiBranch = ((2 + Math.floor((day + bureau.num - 1) / bureau.num) + (day % bureau.num === 0 ? 0 : 1)) % 12 + 12) % 12;
+    var tianfuBranch = ((4 - ziweiBranch) % 12 + 12) % 12;
+
+    var starMap = {};
+    for (var bi = 0; bi < 12; bi++) starMap[bi] = [];
+    var siHuaRow = ZW_SIHUA_TABLE[yearStem] || {};
+    function findSiHua(starName) {
+      if (siHuaRow.禄 === starName) return '禄';
+      if (siHuaRow.权 === starName) return '权';
+      if (siHuaRow.科 === starName) return '科';
+      if (siHuaRow.忌 === starName) return '忌';
+      return '';
+    }
+    function putStar(branch, starName, type) {
+      var br = ((branch % 12) + 12) % 12;
+      starMap[br].push({
+        name: starName,
+        type: type,
+        siHua: findSiHua(starName),
+        brightnessRaw: type === 'major' ? ZW_BRIGHT_LABELS[(br + starName.charCodeAt(0)) % 12] : ''
+      });
+    }
+
+    // 紫微星系逆布
+    putStar(ziweiBranch, '紫微', 'major');
+    putStar(ziweiBranch - 1, '天机', 'major');
+    putStar(ziweiBranch - 3, '太阳', 'major');
+    putStar(ziweiBranch - 4, '武曲', 'major');
+    putStar(ziweiBranch - 5, '天同', 'major');
+    putStar(ziweiBranch - 8, '廉贞', 'major');
+
+    // 天府星系顺布
+    putStar(tianfuBranch, '天府', 'major');
+    putStar(tianfuBranch + 1, '太阴', 'major');
+    putStar(tianfuBranch + 2, '贪狼', 'major');
+    putStar(tianfuBranch + 3, '巨门', 'major');
+    putStar(tianfuBranch + 4, '天相', 'major');
+    putStar(tianfuBranch + 5, '天梁', 'major');
+    putStar(tianfuBranch + 6, '七杀', 'major');
+    putStar(tianfuBranch + 10, '破军', 'major');
+
+    // 常用辅星（左辅/右弼/文昌/文曲/禄存/天马/魁钺）
+    putStar(4 + month - 1, '左辅', 'aux');
+    putStar(10 - (month - 1), '右弼', 'aux');
+    putStar(10 - shichen, '文昌', 'aux');
+    putStar(4 + shichen, '文曲', 'aux');
+    putStar((2 + yearStem) % 12, '禄存', 'aux');
+    putStar([2, 11, 8, 5][yearBranch % 4], '天马', 'aux');
+    putStar((yearStem + 1) % 12, '天魁', 'aux');
+    putStar((yearStem + 7) % 12, '天钺', 'aux');
+
+    var isYangYear = yearStem % 2 === 0;
+    var clockwise = (isYangYear && gender === 'male') || (!isYangYear && gender === 'female');
+
+    var palaces = [];
+    for (var idx = 0; idx < 12; idx++) {
+      // 传统命盘由命宫逆排十二宫
+      var brIdx = ((mingBranch - idx) % 12 + 12) % 12;
+      var pStem = (yinStem + ((brIdx - 2 + 12) % 12)) % 10;
+      var dxStep = clockwise ? ((brIdx - mingBranch + 12) % 12) : ((mingBranch - brIdx + 12) % 12);
+      var dxStart = bureau.num + dxStep * 10;
+      palaces.push({
+        branch: brIdx,
+        stem: ZW_STEMS[pStem],
+        name: ZW_PALACE_NAMES[idx],
+        isMingGong: brIdx === mingBranch,
+        isShenGong: brIdx === shenBranch,
+        daXianAge: [dxStart, dxStart + 9],
+        stars: starMap[brIdx]
+      });
+    }
+
+    // 识别命宫及三方四正典型格局
+    var mingMajors = starMap[mingBranch].filter(function (s) { return s.type === 'major'; }).map(function (s) { return s.name; });
+    var sfNames = [].concat(
+      starMap[mingBranch],
+      starMap[(mingBranch + 4) % 12],
+      starMap[(mingBranch + 8) % 12],
+      starMap[(mingBranch + 6) % 12]
+    ).map(function (s) { return s.name; });
+
+    var patterns = [];
+    if (sfNames.indexOf('紫微') !== -1 && sfNames.indexOf('天府') !== -1) {
+      patterns.push({ name: '紫府朝垣格', description: '紫微天府同气相照，格局端庄稳重，宜掌核心中枢、厚积成势。' });
+    }
+    if (sfNames.indexOf('七杀') !== -1 && sfNames.indexOf('破军') !== -1 && sfNames.indexOf('贪狼') !== -1) {
+      patterns.push({ name: '杀破狼变局', description: '三方见杀破狼，行动力强、敢于破旧立新，最利在变动与攻坚中开新局。' });
+    }
+    if (sfNames.indexOf('天机') !== -1 && sfNames.indexOf('太阴') !== -1 && sfNames.indexOf('天同') !== -1 && sfNames.indexOf('天梁') !== -1) {
+      patterns.push({ name: '机月同梁格', description: '善谋划、重方法与专业深耕，宜依托平台与系统能力稳步攀升。' });
+    }
+    if (!patterns.length) {
+      var headStar = mingMajors.length ? mingMajors.join('·') : '空宫借对宫';
+      patterns.push({
+        name: headStar + '守垣',
+        description: '命落' + ZW_BRANCHES[mingBranch] + '垣，' + bureau.name + '，主星' + headStar + '坐镇，宜借三方四正贵星合力稳进。'
+      });
+    }
+
+    var chartId = 'local_' + year + '_' + month + '_' + day + '_' + hour + '_' + gender;
+    var chartObj = {
+      name: name,
+      gender: gender,
+      city: city,
+      yearGanZhi: ZW_STEMS[yearStem] + ZW_BRANCHES[yearBranch],
+      mingGongBranch: mingBranch,
+      shenGongBranch: shenBranch,
+      wuxingJuName: bureau.name,
+      birth: { year: year, month: month, day: day, clockHour: hour, clockMinute: minute },
+      palaces: palaces
+    };
+
+    if (b.save !== false) {
+      var list = loadLocalChartList().filter(function (x) { return x.id !== chartId; });
+      list.unshift({
+        id: chartId,
+        name: name,
+        birth: chartObj.birth,
+        wuxingJuName: bureau.name,
+        chart: chartObj,
+        analysis: { patterns: patterns }
+      });
+      saveLocalChartList(list);
+    }
+
+    return {
+      source: 'mock',
+      chartId: chartId,
+      chart: chartObj,
+      analysis: { patterns: patterns }
+    };
+  }
+
+  function buildLocalZiweiInterpret(body) {
+    var b = body || {};
+    var topicId = b.topic || 'overview';
+    var topicMeta = ZW_TOPIC_MAP[topicId] || ZW_TOPIC_MAP.overview;
+    var targetYear = parseInt(b.targetYear, 10) || new Date().getFullYear();
+    var chart = b.chart;
+    if (!chart && b.chartId) {
+      var found = loadLocalChartList().filter(function (x) { return x.id === b.chartId; })[0];
+      if (found) chart = found.chart;
+    }
+    if (!chart) chart = buildLocalZiweiChart({}).chart;
+
+    var palaces = chart.palaces || [];
+    var byBranch = {};
+    var targetPalace = null;
+    for (var i = 0; i < palaces.length; i++) {
+      byBranch[palaces[i].branch] = palaces[i];
+      if (palaces[i].name === topicMeta.palace) targetPalace = palaces[i];
+    }
+    if (!targetPalace) targetPalace = byBranch[chart.mingGongBranch] || palaces[0];
+
+    var br = targetPalace ? targetPalace.branch : 0;
+    var majors = (targetPalace && targetPalace.stars || []).filter(function (s) { return s.type === 'major'; });
+    var auxs = (targetPalace && targetPalace.stars || []).filter(function (s) { return s.type !== 'major'; });
+    var opp = byBranch[(br + 6) % 12];
+    var triA = byBranch[(br + 4) % 12];
+    var triB = byBranch[(br + 8) % 12];
+    var flowBranch = (((targetYear - 4) % 12) + 12) % 12;
+    var flowPalace = byBranch[flowBranch];
+
+    var starDesc = majors.length
+      ? majors.map(function (s) { return s.name + (s.brightnessRaw ? '(' + s.brightnessRaw + ')' : '') + (s.siHua ? '·化' + s.siHua : ''); }).join('、')
+      : '本宫无正曜，借对宫「' + (opp ? opp.name : '迁移') + '」星力照耀';
+    var auxDesc = auxs.length
+      ? auxs.slice(0, 4).map(function (s) { return s.name + (s.siHua ? '化' + s.siHua : ''); }).join('、')
+      : '星气清简，少杂曜牵扯';
+    var qLine = b.question ? ('\n【回应追问】针对「' + String(b.question).trim() + '」，建议以本宫与对宫联动视角切入，先拿可验证的小步反馈，再决定是否加码。') : '';
+
+    var text =
+      '【' + topicMeta.label + ' · 盘面定调】\n' +
+      '命造属' + (chart.wuxingJuName || '紫微本局') + '，本专题重点观「' + targetPalace.name + '（' + ZW_BRANCHES[br] + '垣）」：正曜见 ' + starDesc + '；辅曜见 ' + auxDesc + '。\n\n' +
+      '【三方四正联动】\n' +
+      '对宫「' + (opp ? opp.name : '-') + '」与三合「' + (triA ? triA.name : '-') + '」「' + (triB ? triB.name : '-') + '」形成气脉呼应，大限行经 ' + (targetPalace.daXianAge ? targetPalace.daXianAge.join('~') + ' 岁' : '本运阶段') + ' 时尤为显象。\n\n' +
+      '【' + targetYear + ' 流年切入】\n' +
+      targetYear + ' 年太岁落于' + ZW_BRANCHES[flowBranch] + '宫（原局' + (flowPalace ? flowPalace.name : '流年位') + '），宜借顺势之宫立项推进，避开情绪化冲动决策。' + qLine + '\n\n' +
+      '【朱批建言】\n' + topicMeta.tip;
+
+    return {
+      text: text,
+      model: '本地紫微引擎',
+      targetYear: targetYear,
+      cached: false,
+      promptVersion: 'local-v1',
+      chartHash: chart.wuxingJuName + '_' + br
+    };
+  }
+
+  function buildLocalZiweiPrompt(body) {
+    var res = buildLocalZiweiInterpret(body);
+    return {
+      user: '【本地排盘依据】\n专题：' + ((ZW_TOPIC_MAP[body && body.topic] || ZW_TOPIC_MAP.overview).label) +
+        '\n流年：' + res.targetYear +
+        '\n星曜基准：已按本命十二宫、五行局、生年四化与三方四正推演生成（接入云端 server-chart 后可升级 DeepSeek 大模型长文解盘）。'
+    };
+  }
+
+  // server-chart 紫微排盘与解读全量接口（Mock 模式或后端不可达时无缝走本地离线紫微引擎）
   function createChart(body) {
-    return postWithStreamFallback('ziwei_chart', '/api/chart', body || {}, null);
+    if (config.mode !== 'live') {
+      return Promise.resolve(buildLocalZiweiChart(body));
+    }
+    return postWithStreamFallback('ziwei_chart', '/api/chart', body || {}, null).catch(function (err) {
+      if (err && err.isAbort) throw err;
+      var localRes = buildLocalZiweiChart(body);
+      localRes.fallbackNotice = '未连通后端，已自动启用本地紫微离线引擎';
+      return localRes;
+    });
   }
 
   function listCharts(limit) {
-    return getJson('ziwei_list', '/api/charts?limit=' + (limit || 10));
+    if (config.mode !== 'live') {
+      var items = loadLocalChartList().slice(0, limit || 10);
+      return Promise.resolve({ items: items });
+    }
+    return getJson('ziwei_list', '/api/charts?limit=' + (limit || 10)).catch(function () {
+      return { items: loadLocalChartList().slice(0, limit || 10) };
+    });
   }
 
   function getChart(id) {
-    return getJson('ziwei_detail', '/api/charts/' + encodeURIComponent(id));
+    if (config.mode !== 'live' || String(id || '').indexOf('local_') === 0) {
+      var found = loadLocalChartList().filter(function (x) { return x.id === id; })[0];
+      if (found) return Promise.resolve(found);
+      return Promise.resolve(buildLocalZiweiChart({}));
+    }
+    return getJson('ziwei_detail', '/api/charts/' + encodeURIComponent(id)).catch(function () {
+      var foundLocal = loadLocalChartList().filter(function (x) { return x.id === id; })[0];
+      return foundLocal || buildLocalZiweiChart({});
+    });
   }
 
   function deleteChart(id) {
-    return requestJson('ziwei_delete', 'DELETE', '/api/charts/' + encodeURIComponent(id));
+    var next = loadLocalChartList().filter(function (x) { return x.id !== id; });
+    saveLocalChartList(next);
+    if (config.mode !== 'live' || String(id || '').indexOf('local_') === 0) {
+      return Promise.resolve({ ok: true });
+    }
+    return requestJson('ziwei_delete', 'DELETE', '/api/charts/' + encodeURIComponent(id)).catch(function () {
+      return { ok: true };
+    });
   }
 
   function interpretChart(body) {
-    return postWithStreamFallback('ziwei_interpret', '/api/chart/interpret', body || {}, null);
+    if (config.mode !== 'live') {
+      return Promise.resolve(buildLocalZiweiInterpret(body));
+    }
+    return postWithStreamFallback('ziwei_interpret', '/api/chart/interpret', body || {}, null).catch(function (err) {
+      if (err && err.isAbort) throw err;
+      return buildLocalZiweiInterpret(body);
+    });
   }
 
   function previewChartPrompt(body) {
-    return requestJson('ziwei_prompt', 'POST', '/api/chart/prompt', body || {});
+    if (config.mode !== 'live') {
+      return Promise.resolve(buildLocalZiweiPrompt(body));
+    }
+    return requestJson('ziwei_prompt', 'POST', '/api/chart/prompt', body || {}).catch(function () {
+      return buildLocalZiweiPrompt(body);
+    });
   }
 
   // server-chart/src/guide 行动引导历史、详情、删除、复盘、今日待办
   function listGuides(limit) {
-    return getJson('guide_list', '/api/guides?limit=' + (limit || 15));
+    if (config.mode !== 'live') return Promise.resolve({ items: [] });
+    return getJson('guide_list', '/api/guides?limit=' + (limit || 15)).catch(function () {
+      return { items: [] };
+    });
   }
 
   function getGuide(id) {
@@ -609,7 +971,10 @@
   }
 
   function getTodayGuides() {
-    return getJson('guide_today', '/api/guide/today');
+    if (config.mode !== 'live') return Promise.resolve({ date: new Date().toISOString().slice(0, 10), items: [] });
+    return getJson('guide_today', '/api/guide/today').catch(function () {
+      return { date: new Date().toISOString().slice(0, 10), items: [] };
+    });
   }
 
   // server-divine 六爻占卜契约预留（未上线 404 时平滑交由本地六十四卦引擎处理）

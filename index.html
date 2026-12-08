@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>掌中乾坤 · 双掌玄仪</title>
-  <link rel="stylesheet" href="css/base.css" />
-  <link rel="stylesheet" href="css/v1-jinshi.css" />
-  <link rel="stylesheet" href="css/workspace.css" />
+  <link rel="stylesheet" href="css/base.css?v=103" />
+  <link rel="stylesheet" href="css/v1-jinshi.css?v=103" />
+  <link rel="stylesheet" href="css/workspace.css?v=103" />
 </head>
 <body data-theme="v1" data-color-mode="day" data-viewport="wide">
 
@@ -222,7 +222,7 @@
       <div class="ota-card" id="otaPanel">
         <div class="ota-card-head">
           <span class="ota-card-title">前端一键热更新（OTA）</span>
-          <span class="ota-ver-pill" id="otaCurrentVer">v1.0.0</span>
+          <span class="ota-ver-pill" id="otaCurrentVer">v1.0.3</span>
         </div>
         <div class="ota-card-desc" id="otaStatusText">连接 GitHub Releases，后续修改前端样式无需重装 APK / IPA。</div>
         <div class="ota-progress-bar" id="otaProgressWrap" style="display:none;">
@@ -243,8 +243,8 @@
       </div>
 
       <div class="api-form-group">
-        <label class="api-form-label" for="apiBaseUrlInput">后端服务地址（Base URL，同源托管可留空）</label>
-        <input class="ws-input" id="apiBaseUrlInput" placeholder="例如 http://127.0.0.1:8788（server-chart 本地联调端口，同源可留空）" />
+        <label class="api-form-label" for="apiBaseUrlInput">后端服务地址（Base URL，手机端请填局域网 IP 或公网域名）</label>
+        <input class="ws-input" id="apiBaseUrlInput" placeholder="例如 http://192.168.1.10:8788 或公网 HTTPS 域名（不可填 127.0.0.1）" />
       </div>
 
       <div class="api-form-group">
@@ -279,19 +279,19 @@
   </aside>
 
   <!-- 离线 3D 物理引擎（Three.js + cannon-es）与经典脚本按依赖顺序加载 -->
-  <script defer src="js/vendor/three-cannon.js"></script>
-  <script defer src="js/core/state.js"></script>
-  <script defer src="js/core/otaUpdater.js"></script>
-  <script defer src="js/core/motionController.js"></script>
-  <script defer src="js/core/qimen.js"></script>
-  <script defer src="js/core/liuyao.js"></script>
-  <script defer src="js/core/liuyao3d.js"></script>
-  <script defer src="js/core/maoEngine.js"></script>
-  <script defer src="js/core/apiClient.js"></script>
-  <script defer src="js/core/clenchController.js"></script>
-  <script defer src="js/v1/fontsV1.js"></script>
-  <script defer src="js/v1/handTrack.js"></script>
-  <script defer src="js/v1/handArtV1.js"></script>
-  <script defer src="js/app.js"></script>
+  <script defer src="js/vendor/three-cannon.js?v=103"></script>
+  <script defer src="js/core/state.js?v=103"></script>
+  <script defer src="js/core/otaUpdater.js?v=103"></script>
+  <script defer src="js/core/motionController.js?v=103"></script>
+  <script defer src="js/core/qimen.js?v=103"></script>
+  <script defer src="js/core/liuyao.js?v=103"></script>
+  <script defer src="js/core/liuyao3d.js?v=103"></script>
+  <script defer src="js/core/maoEngine.js?v=103"></script>
+  <script defer src="js/core/apiClient.js?v=103"></script>
+  <script defer src="js/core/clenchController.js?v=103"></script>
+  <script defer src="js/v1/fontsV1.js?v=103"></script>
+  <script defer src="js/v1/handTrack.js?v=103"></script>
+  <script defer src="js/v1/handArtV1.js?v=103"></script>
+  <script defer src="js/app.js?v=103"></script>
 </body>
 </html>

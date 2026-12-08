@@ -1193,35 +1193,74 @@ body[data-color-mode="night"] .ly-overlay-hex-title {
   color: var(--ws-ink-mid);
 }
 
-/* ==================== 8. 奇门九宫（9.7 分标杆 · 宣纸暗格洛书手稿） ==================== */
+.zw-section-kicker .ws-badge {
+  max-width: 52%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ==================== 8. 奇门九宫（宣纸暗格洛书手稿 + 高清白描掌上小六壬） ==================== */
 .qm-paper-stage {
   position: relative;
-  padding: 8px 24px 18px;
+  padding: 6px 20px 22px;
+}
+
+.qm-stage-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 0.75px solid var(--ws-gold-faint);
+}
+
+.qm-stage-kicker {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.qm-stage-dun {
+  font-family: var(--ws-font-kai);
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  color: var(--ws-ink);
+  font-weight: 600;
+}
+
+.qm-stage-sub {
+  font-family: var(--ws-font-kai);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  color: var(--ws-ink-muted);
 }
 
 .qm-luoshu-wrap {
   position: relative;
-  width: min(318px, 100%);
+  width: min(322px, 100%);
   aspect-ratio: 1 / 1;
-  margin: 8px auto 18px;
+  margin: 14px auto 20px;
+  padding: 6px;
 }
 
 .qm-compass-bg {
   position: absolute;
-  inset: -14%;
-  width: 128%;
-  height: 128%;
+  inset: -13%;
+  width: 126%;
+  height: 126%;
   pointer-events: none;
-  opacity: 0.62;
+  opacity: 0.66;
   color: var(--ws-gold);
 }
 .qm-compass-outer {
   transform-origin: 100px 100px;
-  animation: qmSpinCW 92s linear infinite;
+  animation: qmSpinCW 108s linear infinite;
 }
 .qm-compass-inner {
   transform-origin: 100px 100px;
-  animation: qmSpinCCW 64s linear infinite;
+  animation: qmSpinCCW 74s linear infinite;
 }
 .qm-compass-needle {
   transform-origin: 100px 100px;
@@ -1250,7 +1289,12 @@ body[data-color-mode="night"] .ly-overlay-hex-title {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   grid-template-rows: repeat(3, 1fr);
-  border: 0.85px dashed var(--ws-gold-line);
+  background: rgba(250, 247, 239, 0.58);
+  border: 0.9px solid var(--ws-gold-line);
+  box-shadow: 0 0 0 3px transparent, 0 0 0 3.7px rgba(176, 141, 87, 0.24);
+}
+body[data-color-mode="night"] .qm-luoshu-grid {
+  background: rgba(12, 15, 22, 0.48);
 }
 
 .qm-cell {
@@ -1262,22 +1306,55 @@ body[data-color-mode="night"] .ly-overlay-hex-title {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 6px 4px;
+  justify-content: space-between;
+  padding: 7px 6px 6px;
   color: var(--ws-ink);
-  border-right: 0.85px solid var(--ws-gold-line);
-  border-bottom: 0.85px solid var(--ws-gold-line);
-  transition: transform 0.18s ease;
+  border-right: 0.8px solid var(--ws-gold-line);
+  border-bottom: 0.8px solid var(--ws-gold-line);
+  transition: background 0.22s ease, transform 0.16s ease;
 }
 .qm-cell:nth-child(3n) { border-right: none; }
 .qm-cell:nth-child(n+7) { border-bottom: none; }
+.qm-cell.is-selected {
+  background: rgba(184, 56, 47, 0.045);
+}
+.qm-cell:active {
+  transform: scale(0.97);
+}
+
+.qm-cell-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+}
 
 .qm-cell-god {
   font-family: var(--ws-font-kai);
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
+  font-size: 10px;
+  letter-spacing: 0.06em;
   color: var(--ws-ink-muted);
+}
+
+.qm-cell-stems {
+  font-family: var(--ws-font-kai);
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  color: var(--ws-gold);
+  opacity: 0.92;
+}
+
+.qm-cell-tag {
+  display: inline-block;
+  margin-left: 2px;
+  padding: 0 3px;
+  font-size: 8.5px;
+  line-height: 1.35;
+  border-radius: 2px;
+  border: 0.7px solid rgba(184, 56, 47, 0.62);
+  color: var(--ws-cinnabar);
+  background: rgba(184, 56, 47, 0.06);
 }
 
 .qm-cell-door {
@@ -1285,26 +1362,31 @@ body[data-color-mode="night"] .ly-overlay-hex-title {
   font-size: 22px;
   letter-spacing: 0.08em;
   color: var(--ws-ink);
-  line-height: 1.08;
+  line-height: 1.06;
+  margin: 2px 0;
 }
 
 .qm-cell-sub {
   font-family: var(--ws-font-kai);
-  font-size: 10.5px;
+  font-size: 10px;
+  letter-spacing: 0.04em;
   color: var(--ws-ink-mid);
-  opacity: 0.82;
+  opacity: 0.84;
 }
 
-.qm-cell.is-selected .qm-cell-god { color: var(--ws-cinnabar); }
+.qm-cell.is-selected .qm-cell-god { color: var(--ws-cinnabar); font-weight: 600; }
 .qm-cell.is-selected .qm-cell-door { color: var(--ws-cinnabar); font-size: 24px; }
 .qm-cell.is-selected .qm-cell-sub { color: var(--ws-qimen); opacity: 1; }
 
-/* 实时手绘朱笔红圈动画 */
+/* 实时手绘朱笔红圈动画（精准环绕中央八门，不压顶底小字） */
 .qm-brush-circle {
   position: absolute;
-  inset: 4px;
-  width: calc(100% - 8px);
-  height: calc(100% - 8px);
+  left: 11px;
+  right: 11px;
+  top: 13px;
+  bottom: 15px;
+  width: calc(100% - 22px);
+  height: calc(100% - 28px);
   pointer-events: none;
   color: var(--ws-cinnabar);
 }
@@ -1319,59 +1401,157 @@ body[data-color-mode="night"] .ly-overlay-hex-title {
 }
 
 .qm-note-folio {
-  padding-top: 14px;
+  position: relative;
+  padding: 13px 0 4px 13px;
   border-top: 0.85px solid var(--ws-gold-line);
+}
+.qm-note-folio::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 14px;
+  bottom: 6px;
+  width: 1.5px;
+  background: linear-gradient(to bottom, var(--ws-cinnabar), rgba(184, 56, 47, 0.14));
 }
 
 .qm-note-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
 
 .qm-note-title {
   font-family: var(--ws-font-brush);
-  font-size: 25px;
+  font-size: 24px;
   color: var(--ws-cinnabar);
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
 }
 
 .qm-note-meta {
+  display: block;
+  margin-top: 2px;
   font-family: var(--ws-font-kai);
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--ws-qimen);
-  letter-spacing: 0.1em;
-  margin-left: 8px;
+  letter-spacing: 0.08em;
 }
 
 .qm-note-prose {
   margin-top: 8px;
   font-family: var(--ws-font-serif);
   font-size: 13.5px;
-  line-height: 1.88;
+  line-height: 1.85;
   color: var(--ws-ink-mid);
 }
 
-/* 附卷：掌上小六壬 */
+.qm-note-foot {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 0.7px dashed var(--ws-gold-faint);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.qm-note-hint {
+  flex: 1;
+  min-width: 150px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ws-ink-muted);
+}
+
+/* 附卷：高清素宣白描 · 掌上小六壬 */
 .qm-xlr-folio {
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 0.85px dashed var(--ws-gold-line);
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 0.9px solid var(--ws-gold-line);
+}
+
+.xlr-mode-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 8px 0 12px;
+}
+.xlr-mode-bar .ws-pill-btn {
+  text-align: center;
+  padding: 6px 6px;
 }
 
 .xlr-num-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
+}
+
+.xlr-hd-palm-card {
+  position: relative;
+  margin: 6px 0 12px;
+  padding: 12px 10px 8px;
+  border-radius: 14px;
+  border: 0.85px solid var(--ws-gold-line);
+  background:
+    radial-gradient(circle at 50% 48%, rgba(212, 184, 128, 0.13) 0%, rgba(245, 242, 232, 0.25) 62%, transparent 100%);
+  overflow: hidden;
+}
+body[data-color-mode="night"] .xlr-hd-palm-card {
+  background:
+    radial-gradient(circle at 50% 48%, rgba(217, 179, 108, 0.10) 0%, rgba(12, 16, 25, 0.42) 66%, transparent 100%);
+}
+
+.xlr-palm-stage {
+  position: relative;
+  width: min(296px, 100%);
+  aspect-ratio: 330 / 356;
+  margin: 0 auto;
+}
+
+.xlr-palm-canvas,
+.xlr-palm-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.xlr-palm-canvas {
+  pointer-events: none;
+}
+
+.xlr-palm-overlay {
+  z-index: 3;
+  overflow: visible;
+}
+
+.xlr-palm-node {
+  cursor: pointer;
+  transition: transform 0.2s ease;
+}
+.xlr-palm-node:hover .xlr-node-disc {
+  stroke-width: 1.5;
+}
+
+.xlr-palm-caption {
+  margin-top: 2px;
+  text-align: center;
+  font-family: var(--ws-font-kai);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  color: var(--ws-ink-muted);
 }
 
 .xlr-god-hero {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 0;
+  padding: 8px 2px 10px;
   border-bottom: 0.8px solid var(--ws-gold-faint);
 }
 
@@ -1379,31 +1559,32 @@ body[data-color-mode="night"] .ly-overlay-hex-title {
   font-family: var(--ws-font-brush);
   font-size: 32px;
   letter-spacing: 0.12em;
+  line-height: 1.1;
 }
 
 .xlr-steps {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
-  margin: 10px 0;
+  margin: 10px 0 12px;
 }
 
 .xlr-step {
-  padding: 7px 8px;
-  border-radius: 10px;
+  position: relative;
+  padding: 7px 6px;
+  border-radius: 9px;
   border: 0.8px solid var(--ws-gold-line);
   background: var(--ws-paper-soft);
   text-align: center;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
 }
-.xlr-step-label { font-family: var(--ws-font-kai); font-size: 10.5px; color: var(--ws-ink-muted); }
+.xlr-step.is-active {
+  border-color: var(--ws-cinnabar-line);
+  background: rgba(184, 56, 47, 0.055);
+}
+.xlr-step-label { font-family: var(--ws-font-kai); font-size: 10px; color: var(--ws-ink-muted); letter-spacing: 0.06em; }
 .xlr-step-name { font-family: var(--ws-font-brush); font-size: 19px; margin-top: 2px; }
-
-.mini-palm-wrap {
-  display: flex;
-  justify-content: center;
-  margin: 6px 0;
-  opacity: 0.85;
-}
 
 /* ==================== 9. 右掌 · 实事问策（宣纸朱批策论手卷） ==================== */
 .mao-paper-stage {

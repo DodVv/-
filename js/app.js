@@ -369,10 +369,10 @@
     if (nextView === 'qimen') {
       setPalmOrigin(viewQimen, fromHand || 'left');
       renderQimenWorkspace();
-      if (qimenUi.tab === 'ziwei' && !ziweiUi.chartData && !ziweiUi.loadingChart && ApiClient && ApiClient.getConfig().mode === 'live') {
+      if (qimenUi.tab === 'ziwei' && !ziweiUi.chartData && !ziweiUi.loadingChart && ApiClient) {
         runZiweiChart(false);
         loadZiweiHistory();
-      } else if (qimenUi.tab === 'ziwei' && ApiClient && ApiClient.getConfig().mode === 'live') {
+      } else if (qimenUi.tab === 'ziwei' && ApiClient) {
         loadZiweiHistory();
       }
     } else if (nextView === 'strategy') {
@@ -472,40 +472,232 @@
     return (god && map[god.name]) || '#F2D28B';
   }
 
-  function buildMiniPalmSvg(activeFingerId) {
-    var nodes = [
-      { id: 'index-base', label: '大安', x: 74, y: 118 },
-      { id: 'index-tip', label: '留连', x: 72, y: 56 },
-      { id: 'middle-tip', label: '速喜', x: 110, y: 42 },
-      { id: 'ring-tip', label: '赤口', x: 148, y: 54 },
-      { id: 'ring-base', label: '小吉', x: 146, y: 118 },
-      { id: 'middle-base', label: '空亡', x: 110, y: 120 }
-    ];
+  // 2K 素宣白描左掌资源缓存（与首页同源高清手稿，零额外包体开销）
+  var xlrPalmCache = {
+    ink: null,
+    mask: null,
+    loading: false,
+    dayCanvas: null,
+    nightCanvas: null,
+    callbacks: []
+  };
 
+  function ensureXlrPalmAssets(onReady) {
+    if (xlrPalmCache.ink && xlrPalmCache.mask && xlrPalmCache.ink.complete && xlrPalmCache.mask.complete && xlrPalmCache.ink.naturalWidth > 0) {
+      if (onReady) onReady();
+      return;
+    }
+    if (onReady) xlrPalmCache.callbacks.push(onReady);
+    if (xlrPalmCache.loading) return;
+    xlrPalmCache.loading = true;
+    var loaded = 0;
+    function done() {
+      loaded += 1;
+      if (loaded >= 2) {
+        xlrPalmCache.loading = false;
+        var cbs = xlrPalmCache.callbacks.splice(0);
+        for (var i = 0; i < cbs.length; i++) cbs[i]();
+      }
+    }
+    xlrPalmCache.ink = new Image();
+    xlrPalmCache.ink.onload = done;
+    xlrPalmCache.ink.onerror = done;
+    xlrPalmCache.ink.src = 'assets/hd_hands/left-open-ink-2k.webp';
+
+    xlrPalmCache.mask = new Image();
+    xlrPalmCache.mask.onload = done;
+    xlrPalmCache.mask.onerror = done;
+    xlrPalmCache.mask.src = 'assets/hd_hands/left-open-mask-2k.webp';
+  }
+
+  function buildXlrPalmSprite(isNight) {
+    if (isNight && xlrPalmCache.nightCanvas) return xlrPalmCache.nightCanvas;
+    if (!isNight && xlrPalmCache.dayCanvas) return xlrPalmCache.dayCanvas;
+    if (!xlrPalmCache.ink || !xlrPalmCache.mask || !xlrPalmCache.ink.naturalWidth || !xlrPalmCache.mask.naturalWidth) return null;
+
+    var W = 660;
+    var H = 712;
+    // 从 1680×2640 2K 手稿精准裁切指尖至掌腕区域（对应逻辑坐标 x:85..755, y:60..782）
+    var sx = 170, sy = 120, sw = 1340, sh = 1445;
+
+    var off = document.createElement('canvas');
+    off.width = W;
+    off.height = H;
+    var octx = off.getContext('2d');
+    octx.drawImage(xlrPalmCache.ink, sx, sy, sw, sh, 0, 0, W, H);
+
+    // 提纯白描线条：昼览温润墨青宣纸底、夜观月金透墨线稿
+    var img = octx.getImageData(0, 0, W, H);
+    var d = img.data;
+    if (isNight) {
+      for (var i = 0; i < d.length; i += 4) {
+        var lum = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+        var inkStr = Math.max(0, Math.min(255, (238 - lum) * 1.45));
+        d[i] = 228;
+        d[i + 1] = 205;
+        d[i + 2] = 162;
+        d[i + 3] = Math.round(inkStr);
+      }
+    } else {
+      for (var j = 0; j < d.length; j += 4) {
+        var lumD = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
+        var inkD = Math.max(0, Math.min(1, (242 - lumD) / 210));
+        // 温润素宣纸色与松烟青墨融合
+        d[j] = Math.round(248 - inkD * 208);
+        d[j + 1] = Math.round(244 - inkD * 198);
+        d[j + 2] = Math.round(234 - inkD * 184);
+        d[j + 3] = 255;
+      }
+    }
+    octx.putImageData(img, 0, 0);
+
+    // 用高精度 alpha 遮罩精准抠出掌廓，消除矩形底框
+    octx.globalCompositeOperation = 'destination-in';
+    octx.drawImage(xlrPalmCache.mask, sx, sy, sw, sh, 0, 0, W, H);
+
+    // 腕底柔和宣纸羽化，如宋画卷轴自然入纸
+    octx.globalCompositeOperation = 'destination-out';
+    var fade = octx.createLinearGradient(0, H * 0.80, 0, H);
+    fade.addColorStop(0, 'rgba(0,0,0,0)');
+    fade.addColorStop(1, 'rgba(0,0,0,1)');
+    octx.fillStyle = fade;
+    octx.fillRect(0, H * 0.78, W, H * 0.24);
+    octx.globalCompositeOperation = 'source-over';
+
+    if (isNight) xlrPalmCache.nightCanvas = off;
+    else xlrPalmCache.dayCanvas = off;
+    return off;
+  }
+
+  function drawXlrHdPalmCanvas(canvas) {
+    if (!canvas) return;
     var isNight = State.data.colorMode !== 'day';
-    var baseFill = isNight ? 'rgba(13, 18, 30, 0.92)' : 'rgba(252, 249, 242, 0.94)';
-    var lineStroke = isNight ? 'rgba(217, 179, 108, 0.58)' : 'rgba(138, 102, 42, 0.58)';
-    var ringStroke = isNight ? 'rgba(217, 179, 108, 0.24)' : 'rgba(138, 102, 42, 0.22)';
-    var actFill = isNight ? '#C9382B' : '#B7281F';
-    var palmBg = isNight ? 'rgba(217, 179, 108, 0.05)' : 'rgba(182, 136, 59, 0.06)';
-    var dots = nodes.map(function (n) {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var rect = canvas.getBoundingClientRect();
+    var cssW = Math.max(220, Math.round(rect.width || 296));
+    var cssH = Math.max(238, Math.round(rect.height || 319));
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    var ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    // 掌后极细星仪暗环与十字刻度
+    var cx = cssW * 0.51;
+    var cy = cssH * 0.50;
+    var rOuter = Math.min(cssW, cssH) * 0.43;
+    ctx.save();
+    ctx.strokeStyle = isNight ? 'rgba(217, 179, 108, 0.20)' : 'rgba(166, 132, 74, 0.22)';
+    ctx.lineWidth = 0.75;
+    ctx.setLineDash([2.5, 5]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, rOuter, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.setLineDash([]);
+    ctx.strokeStyle = isNight ? 'rgba(217, 179, 108, 0.12)' : 'rgba(166, 132, 74, 0.14)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, rOuter * 0.74, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 12 方位微刻度
+    for (var k = 0; k < 12; k++) {
+      var a = (k / 12) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * (rOuter - 4), cy + Math.sin(a) * (rOuter - 4));
+      ctx.lineTo(cx + Math.cos(a) * (rOuter + 3), cy + Math.sin(a) * (rOuter + 3));
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    var sprite = buildXlrPalmSprite(isNight);
+    if (sprite) {
+      ctx.save();
+      ctx.globalAlpha = isNight ? 0.90 : 0.96;
+      ctx.drawImage(sprite, 0, 0, cssW, cssH);
+      ctx.restore();
+    } else {
+      ensureXlrPalmAssets(function () {
+        var liveCanvas = document.getElementById('xlrPalmCanvas');
+        if (liveCanvas) drawXlrHdPalmCanvas(liveCanvas);
+      });
+    }
+  }
+
+  var XLR_PALM_NODES = [
+    { id: 'index-base', label: '大安', x: 122, y: 163 },
+    { id: 'index-tip', label: '留连', x: 120, y: 80 },
+    { id: 'middle-tip', label: '速喜', x: 171, y: 61 },
+    { id: 'ring-tip', label: '赤口', x: 214, y: 82 },
+    { id: 'ring-base', label: '小吉', x: 208, y: 160 },
+    { id: 'middle-base', label: '空亡', x: 172, y: 154 }
+  ];
+
+  function buildXlrHdPalmHtml(xlr, activeFingerId) {
+    var isNight = State.data.colorMode !== 'day';
+    var byId = {};
+    for (var i = 0; i < XLR_PALM_NODES.length; i++) byId[XLR_PALM_NODES[i].id] = XLR_PALM_NODES[i];
+
+    var loopStroke = isNight ? 'rgba(217, 179, 108, 0.34)' : 'rgba(154, 118, 56, 0.36)';
+    var pathStroke = isNight ? 'rgba(222, 104, 88, 0.82)' : 'rgba(184, 56, 47, 0.72)';
+    var baseFill = isNight ? 'rgba(14, 18, 28, 0.88)' : 'rgba(250, 247, 239, 0.90)';
+    var baseStroke = isNight ? 'rgba(217, 179, 108, 0.62)' : 'rgba(152, 116, 56, 0.62)';
+    var textColor = isNight ? '#EFE3C8' : '#2C241B';
+    var actFill = '#B8382F';
+
+    // 顺时针六神常轨虚线
+    var loopPts = XLR_PALM_NODES.map(function (n) { return n.x + ',' + n.y; }).join(' ');
+    var loopSvg = '<polygon points="' + loopPts + '" fill="none" stroke="' + loopStroke + '" stroke-width="0.8" stroke-dasharray="2.5 3.5" />';
+
+    // 初传 -> 中传 -> 终传 掐诀路径连线
+    var stepNodes = (xlr && xlr.steps || []).map(function (st) { return byId[st.god.fingerId]; }).filter(Boolean);
+    var stageMap = {};
+    var stageTags = ['初', '中', '终'];
+    for (var si = 0; si < stepNodes.length; si++) {
+      var sid = stepNodes[si].id;
+      stageMap[sid] = stageMap[sid] ? (stageMap[sid] + '·' + stageTags[si]) : stageTags[si];
+    }
+    var trailSvg = '';
+    for (var ti = 0; ti < stepNodes.length - 1; ti++) {
+      var a = stepNodes[ti];
+      var b = stepNodes[ti + 1];
+      if (a.id === b.id) continue;
+      var mx = (a.x + b.x) * 0.5 + (ti === 0 ? -8 : 8);
+      var my = (a.y + b.y) * 0.5 - 8;
+      trailSvg += '<path d="M ' + a.x + ' ' + a.y + ' Q ' + mx.toFixed(1) + ' ' + my.toFixed(1) + ' ' + b.x + ' ' + b.y + '" fill="none" stroke="' + pathStroke + '" stroke-width="1.35" stroke-dasharray="4 3" stroke-linecap="round" />';
+    }
+
+    var dotsSvg = XLR_PALM_NODES.map(function (n) {
       var isAct = n.id === activeFingerId;
+      var isFinal = xlr && xlr.finalGod && xlr.finalGod.fingerId === n.id;
+      var stTag = stageMap[n.id] || '';
       return (
-        '<g>' +
-        (isAct ? '<circle cx="' + n.x + '" cy="' + n.y + '" r="17" fill="none" stroke="' + actFill + '" stroke-width="0.9" stroke-dasharray="2 2" opacity="0.75" />' : '') +
-        '<circle cx="' + n.x + '" cy="' + n.y + '" r="' + (isAct ? 13 : 10.5) + '" fill="' + (isAct ? actFill : baseFill) + '" stroke="' + (isAct ? '#F5D394' : lineStroke) + '" stroke-width="1.1" />' +
-        '<text x="' + n.x + '" y="' + (n.y + 3.5) + '" text-anchor="middle" font-size="9" font-weight="700" fill="' + (isAct ? '#FFF6EE' : (isNight ? '#EADCC1' : '#3C3224')) + '">' + n.label + '</text>' +
+        '<g class="xlr-palm-node' + (isAct ? ' is-active' : '') + '" data-xlr-finger="' + n.id + '">' +
+        (isAct
+          ? '<path d="M ' + (n.x + 1) + ' ' + (n.y - 21) + ' C ' + (n.x + 15) + ' ' + (n.y - 21) + ', ' + (n.x + 22) + ' ' + (n.y - 11) + ', ' + (n.x + 21) + ' ' + (n.y + 1) + ' C ' + (n.x + 20) + ' ' + (n.y + 14) + ', ' + (n.x + 11) + ' ' + (n.y + 22) + ', ' + (n.x - 1) + ' ' + (n.y + 21) + ' C ' + (n.x - 14) + ' ' + (n.y + 20) + ', ' + (n.x - 22) + ' ' + (n.y + 10) + ', ' + (n.x - 21) + ' ' + (n.y - 2) + ' C ' + (n.x - 20) + ' ' + (n.y - 14) + ', ' + (n.x - 10) + ' ' + (n.y - 21) + ', ' + (n.x + 2) + ' ' + (n.y - 20) + '" fill="none" stroke="' + actFill + '" stroke-width="1.45" stroke-linecap="round" opacity="0.86" />'
+          : '') +
+        '<circle class="xlr-node-disc" cx="' + n.x + '" cy="' + n.y + '" r="' + (isAct ? 15 : 13.2) + '" fill="' + (isAct ? actFill : baseFill) + '" stroke="' + (isAct ? '#F3D6A4' : (isFinal ? actFill : baseStroke)) + '" stroke-width="' + (isAct ? '1.2' : '0.95') + '" />' +
+        '<text x="' + n.x + '" y="' + (n.y + 3.6) + '" text-anchor="middle" font-size="' + (isAct ? '10.2' : '9.4') + '" font-family="var(--ws-font-kai)" font-weight="600" fill="' + (isAct ? '#FDF7EE' : textColor) + '">' + n.label + '</text>' +
+        (stTag
+          ? '<rect x="' + (n.x + 8) + '" y="' + (n.y - 22) + '" width="' + (stTag.length > 1 ? 22 : 14) + '" height="13" rx="3" fill="' + (isFinal ? actFill : (isNight ? '#2C261D' : '#F2E7D0')) + '" stroke="' + (isFinal ? '#F3D6A4' : baseStroke) + '" stroke-width="0.65" />' +
+            '<text x="' + (n.x + 8 + (stTag.length > 1 ? 11 : 7)) + '" y="' + (n.y - 12.6) + '" text-anchor="middle" font-size="7.8" font-family="var(--ws-font-kai)" fill="' + (isFinal ? '#FFF8EE' : (isNight ? '#E7CFA0' : '#6A4E24')) + '">' + stTag + '</text>'
+          : '') +
         '</g>'
       );
     }).join('');
 
     return (
-      '<svg class="mini-palm-svg" viewBox="0 0 220 184" aria-label="左手小六壬指节金石定位图">' +
-      '<circle cx="110" cy="108" r="68" fill="none" stroke="' + ringStroke + '" stroke-width="0.8" stroke-dasharray="3 4" />' +
-      '<circle cx="110" cy="108" r="46" fill="none" stroke="' + ringStroke + '" stroke-width="0.6" />' +
-      '<path d="M70,170 L66,132 Q52,122 32,96 Q26,88 36,83 Q48,81 64,104 L66,46 Q68,36 78,38 Q86,40 86,94 L101,31 Q110,24 119,31 L118,94 L138,41 Q148,35 156,43 L150,99 L168,62 Q177,60 181,68 L164,134 L156,170 Z" fill="' + palmBg + '" stroke="' + lineStroke + '" stroke-width="1.05" />' +
-      dots +
-      '</svg>'
+      '<div class="xlr-hd-palm-card">' +
+      '  <div class="xlr-palm-stage">' +
+      '    <canvas class="xlr-palm-canvas" id="xlrPalmCanvas" aria-hidden="true"></canvas>' +
+      '    <svg class="xlr-palm-overlay" viewBox="0 0 330 356" role="img" aria-label="素宣白描左手小六壬指节定位图">' +
+      loopSvg +
+      trailSvg +
+      dotsSvg +
+      '    </svg>' +
+      '  </div>' +
+      '  <div class="xlr-palm-caption">轻点食指 · 中指 · 无名指六节，可逐位察看六神断语</div>' +
+      '</div>'
     );
   }
 
@@ -553,9 +745,9 @@
     });
   }
 
-  // ----- 紫微排盘与全量后端操作 -----
+  // ----- 紫微排盘与全量后端/离线操作 -----
   function loadZiweiHistory() {
-    if (!ApiClient || ApiClient.getConfig().mode !== 'live') return;
+    if (!ApiClient) return;
     ApiClient.listCharts(10).then(function (res) {
       ziweiUi.history = (res && Array.isArray(res.items)) ? res.items : [];
       if (State.data.view === 'qimen' && qimenUi.tab === 'ziwei') renderQimenWorkspace();
@@ -586,7 +778,7 @@
       ziweiUi.analysis = res.analysis || null;
       ziweiUi.selectedBranch = res.chart ? res.chart.mingGongBranch : null;
       ziweiUi.interpretText = '';
-      ziweiUi.interpretMeta = '';
+      ziweiUi.interpretMeta = res.fallbackNotice ? '本地紫微离线引擎' : (res.source === 'mock' ? '本地紫微引擎 · 13 专题' : '');
       ziweiUi.lastChartHash = '';
       ziweiUi.loadingChart = false;
       renderQimenWorkspace();
@@ -594,7 +786,7 @@
     }).catch(function (err) {
       if (err && err.isAbort) return;
       ziweiUi.loadingChart = false;
-      ziweiUi.error = (err && err.message) || '紫微排盘后端调用失败';
+      ziweiUi.error = (err && err.message) || '紫微排盘调用失败';
       renderQimenWorkspace();
     });
   }
@@ -657,9 +849,10 @@
       ziweiUi.lastChartHash = (res && res.chartHash) || '';
       ziweiUi.lastModel = (res && res.model) || '';
       ziweiUi.lastPromptVersion = (res && res.promptVersion) || '';
-      ziweiUi.interpretMeta = (res && res.model ? res.model : 'LLM') +
-        (res && res.targetYear ? (' · ' + res.targetYear + '流年') : '') +
-        (res && res.cached ? ' · 缓存命中' : ' · 实时生成');
+      var modelShort = (res && res.model) ? String(res.model).replace('本地紫微引擎', '本地引擎') : 'LLM';
+      ziweiUi.interpretMeta = modelShort +
+        (res && res.targetYear ? (' · ' + res.targetYear + '年') : '') +
+        (res && res.cached ? ' · 缓存' : '');
       ziweiUi.loadingInterpret = false;
       renderQimenWorkspace();
     }).catch(function (err) {
@@ -1803,6 +1996,12 @@
     var pan = qimenUi.panResult;
     var selectedPalace = pan.palaces.filter(function (p) { return p.num === qimenUi.selectedPalaceNum; })[0] || pan.palaces[0];
 
+    // 查找当前检视的指节六神（默认终传落宫神煞，点击高清左掌任一指节可切换察看）
+    var allGods = (QiMen && QiMen.XIAOLIUREN_GODS) ? QiMen.XIAOLIUREN_GODS : [];
+    var activeFingerId = qimenUi.inspectFingerId || xlr.finalGod.fingerId;
+    var activeGod = allGods.filter(function (g) { return g.fingerId === activeFingerId; })[0] || xlr.finalGod;
+    var isInspectingOther = activeGod.fingerId !== xlr.finalGod.fingerId;
+
     // 严谨洛书九宫 3×3 顺序：巽4 离9 坤2 / 震3 中5 兑7 / 艮8 坎1 乾6
     var LUOSHU_ORDER = [4, 9, 2, 3, 5, 7, 8, 1, 6];
     var byNum = {};
@@ -1817,28 +2016,40 @@
     var QIMEN_DIR_DEG = { 4: -45, 9: 0, 2: 45, 3: -90, 5: 0, 7: 90, 8: -135, 1: 180, 6: 135 };
     var needleDeg = QIMEN_DIR_DEG[selectedPalace ? selectedPalace.num : 9] || 0;
     var qmTicks = '';
-    for (var qt = 0; qt < 24; qt++) {
-      var qa = (qt / 24) * Math.PI * 2;
+    for (var qt = 0; qt < 36; qt++) {
+      var qa = (qt / 36) * Math.PI * 2;
       var qMaj = qt % 3 === 0;
-      var rIn = qMaj ? 84 : 89;
+      var rIn = qMaj ? 85 : 90;
       qmTicks += '<line x1="' + (100 + Math.cos(qa) * rIn).toFixed(1) + '" y1="' + (100 + Math.sin(qa) * rIn).toFixed(1) +
-        '" x2="' + (100 + Math.cos(qa) * 94).toFixed(1) + '" y2="' + (100 + Math.sin(qa) * 94).toFixed(1) +
-        '" stroke="currentColor" stroke-width="' + (qMaj ? '0.65' : '0.4') + '" opacity="' + (qMaj ? '0.52' : '0.28') + '" />';
+        '" x2="' + (100 + Math.cos(qa) * 95).toFixed(1) + '" y2="' + (100 + Math.sin(qa) * 95).toFixed(1) +
+        '" stroke="currentColor" stroke-width="' + (qMaj ? '0.7' : '0.4') + '" opacity="' + (qMaj ? '0.56' : '0.28') + '" />';
     }
+    var CARDINALS = [
+      { ch: '离', deg: -90 }, { ch: '坤', deg: -45 }, { ch: '兑', deg: 0 }, { ch: '乾', deg: 45 },
+      { ch: '坎', deg: 90 }, { ch: '艮', deg: 135 }, { ch: '震', deg: 180 }, { ch: '巽', deg: -135 }
+    ];
+    var qmCardinals = CARDINALS.map(function (c) {
+      var rad = c.deg * Math.PI / 180;
+      var tx = (100 + Math.cos(rad) * 78.5).toFixed(1);
+      var ty = (100 + Math.sin(rad) * 78.5 + 2.4).toFixed(1);
+      return '<text x="' + tx + '" y="' + ty + '" text-anchor="middle" font-size="6.4" font-family="var(--ws-font-kai)" fill="currentColor" opacity="0.62">' + c.ch + '</text>';
+    }).join('');
+
     var compassBgSvg =
       '<svg class="qm-compass-bg" viewBox="0 0 200 200" aria-hidden="true">' +
       '  <g class="qm-compass-outer">' +
-      '    <circle cx="100" cy="100" r="94" fill="none" stroke="currentColor" stroke-width="0.65" opacity="0.58" />' +
-      '    <circle cx="100" cy="100" r="84" fill="none" stroke="currentColor" stroke-width="0.45" opacity="0.38" />' +
+      '    <circle cx="100" cy="100" r="95" fill="none" stroke="currentColor" stroke-width="0.65" opacity="0.58" />' +
+      '    <circle cx="100" cy="100" r="85" fill="none" stroke="currentColor" stroke-width="0.45" opacity="0.38" />' +
       qmTicks +
+      qmCardinals +
       '  </g>' +
       '  <g class="qm-compass-inner">' +
-      '    <circle cx="100" cy="100" r="68" fill="none" stroke="currentColor" stroke-width="0.55" stroke-dasharray="2.5 4.5" opacity="0.46" />' +
-      '    <circle cx="100" cy="100" r="46" fill="none" stroke="currentColor" stroke-width="0.4" stroke-dasharray="6 4" opacity="0.30" />' +
+      '    <circle cx="100" cy="100" r="69" fill="none" stroke="currentColor" stroke-width="0.55" stroke-dasharray="2.5 4.5" opacity="0.46" />' +
+      '    <circle cx="100" cy="100" r="48" fill="none" stroke="currentColor" stroke-width="0.4" stroke-dasharray="6 4" opacity="0.30" />' +
       '  </g>' +
       '  <g class="qm-compass-needle" style="transform:rotate(' + needleDeg + 'deg);">' +
-      '    <line x1="100" y1="12" x2="100" y2="28" stroke="#B8382F" stroke-width="1.1" stroke-linecap="round" opacity="0.72" />' +
-      '    <circle cx="100" cy="10" r="2.2" fill="#B8382F" opacity="0.78" />' +
+      '    <line x1="100" y1="8" x2="100" y2="24" stroke="#B8382F" stroke-width="1.2" stroke-linecap="round" opacity="0.78" />' +
+      '    <circle cx="100" cy="7" r="2.3" fill="#B8382F" opacity="0.86" />' +
       '  </g>' +
       '</svg>';
 
@@ -1847,8 +2058,11 @@
 
     var heroCol =
       '<div>' +
-      '  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">' +
-      '    <span style="font-family:var(--ws-font-kai);font-size:11.5px;letter-spacing:0.14em;color:var(--ws-ink-muted);">' + escHtml(pan.dunLabel + ' · ' + xlr.shichen.hourGZ + '时') + '</span>' +
+      '  <div class="qm-stage-head">' +
+      '    <div class="qm-stage-kicker">' +
+      '      <span class="qm-stage-dun">' + escHtml(pan.dunLabel + ' · ' + xlr.shichen.hourGZ + '时') + '</span>' +
+      '      <span class="qm-stage-sub">' + escHtml(xlr.shichen.yearGZ + '年 · ' + xlr.shichen.dayGZ + '日 · 时家洛书') + '</span>' +
+      '    </div>' +
       '    <span class="ws-badge">值符 ' + pan.zhiFuPalaceNum + '宫 · 值使 ' + escHtml(pan.zhiShiDoor) + '</span>' +
       '  </div>' +
       '  <div class="qm-luoshu-wrap">' +
@@ -1858,12 +2072,16 @@
         var p = byNum[num];
         if (!p) return '<div></div>';
         var sel = p.num === selectedPalace.num;
-        var godLabel = num === 5 ? '中宫' : p.god;
+        var godLabel = num === 5 ? '中枢' : p.god;
         var doorLabel = num === 5 ? '寄坤' : p.door;
+        var roleTag = p.isZhiFu ? '<span class="qm-cell-tag">符</span>' : (p.isZhiShi ? '<span class="qm-cell-tag">使</span>' : '');
         return (
           '<button type="button" class="qm-cell ' + (sel ? 'is-selected' : '') + '" data-palace-num="' + p.num + '">' +
           (sel ? brushCircleSvg : '') +
-          '  <span class="qm-cell-god">' + escHtml(godLabel) + '</span>' +
+          '  <span class="qm-cell-top">' +
+          '    <span class="qm-cell-god">' + escHtml(godLabel) + roleTag + '</span>' +
+          '    <span class="qm-cell-stems">' + escHtml(p.heavenStem + '/' + p.earthStem) + '</span>' +
+          '  </span>' +
           '  <span class="qm-cell-door">' + escHtml(doorLabel) + '</span>' +
           '  <span class="qm-cell-sub">' + escHtml(p.gua + p.num + ' · ' + p.star) + '</span>' +
           '</button>'
@@ -1874,19 +2092,19 @@
       '  <div class="qm-note-folio">' +
       '    <div class="qm-note-head">' +
       '      <div>' +
-      '        <span class="qm-note-title">' + escHtml(selectedPalace.gua + selectedPalace.num + ' · ' + (selectedPalace.num === 5 ? '中宫寄坤' : selectedPalace.door)) + '</span>' +
-      '        <span class="qm-note-meta">' + escHtml(selectedPalace.star + ' · ' + selectedPalace.god + ' · ' + selectedPalace.heavenStem + '/' + selectedPalace.earthStem) + '</span>' +
+      '        <span class="qm-note-title">' + escHtml(selectedPalace.gua + selectedPalace.num + '宫 · ' + (selectedPalace.num === 5 ? '中宫寄坤' : selectedPalace.door)) + '</span>' +
+      '        <span class="qm-note-meta">' + escHtml(selectedPalace.star + '星 · ' + selectedPalace.god + ' · 天盘' + selectedPalace.heavenStem + '临地盘' + selectedPalace.earthStem) + '</span>' +
       '      </div>' +
       '      <span class="ws-seal-stamp">' + sealGlyph + '</span>' +
       '    </div>' +
       '    <p class="qm-note-prose">' + escHtml(selectedPalace.detail) + '</p>' +
-      '    <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
-      '      <span style="font-size:12px;color:var(--ws-ink-muted);">' +
+      '    <div class="qm-note-foot">' +
+      '      <span class="qm-note-hint">' +
       (qimenUi.loading
         ? '<span class="ws-ink-loading"><span class="ws-ink-dot"></span>正在研墨推演天机…</span>'
         : qimenUi.aiText
-          ? escHtml(qimenUi.aiText).slice(0, 100) + (qimenUi.aiText.length > 100 ? '…' : '')
-          : '轻触洛书九宫任一宫位，即刻圈点门星神仪。') +
+          ? escHtml(qimenUi.aiText).slice(0, 110) + (qimenUi.aiText.length > 110 ? '…' : '')
+          : '轻触洛书九宫任一宫位，罗盘方位针即随宫偏转并落朱圈。') +
       '      </span>' +
       '      <button class="ws-primary-btn ws-primary-btn--mao" id="btnQimenToGuide">送入右掌定策 →</button>' +
       '    </div>' +
@@ -1896,10 +2114,10 @@
     var sideCol =
       '<div class="qm-xlr-folio">' +
       '  <div class="zw-section-kicker">' +
-      '    <span class="zw-section-title">★ 掌上小六壬 · 六神签筒</span>' +
-      '    <span class="ws-badge">' + escHtml(xlr.shichen.hourGZ) + '时</span>' +
+      '    <span class="zw-section-title">★ 掌上小六壬 · 素宣掐诀图</span>' +
+      '    <span class="ws-badge">' + escHtml(xlr.shichen.hourGZ) + '时 · 三传</span>' +
       '  </div>' +
-      '  <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;">' +
+      '  <div class="xlr-mode-bar">' +
       '    <button class="ws-pill-btn ' + (qimenUi.mode === 'time' ? 'is-active' : '') + '" data-xlr-mode="time">即时时辰</button>' +
       '    <button class="ws-pill-btn ' + (qimenUi.mode === 'numbers' ? 'is-active' : '') + '" data-xlr-mode="numbers">心念三数</button>' +
       '    <button class="ws-pill-btn ' + (qimenUi.mode === 'text' ? 'is-active' : '') + '" data-xlr-mode="text">问事起卦</button>' +
@@ -1914,25 +2132,27 @@
       (qimenUi.mode === 'text'
         ? '<input class="ws-ink-line-input" id="xlrQuestion" style="margin-bottom:10px;" placeholder="题写所问之事（如：本周签约可成否）" value="' + escHtml(qimenUi.question) + '" />'
         : '') +
+      buildXlrHdPalmHtml(xlr, activeGod.fingerId) +
       '  <div class="xlr-god-hero">' +
       '    <div>' +
-      '      <div style="font-family:var(--ws-font-kai);font-size:11px;color:var(--ws-ink-muted);">落宫神煞 · ' + escHtml(xlr.finalGod.finger) + '</div>' +
-      '      <div class="xlr-god-big" style="color:' + xlrToneColor(xlr.finalGod) + ';">' + escHtml(xlr.finalGod.name) + '</div>' +
+      '      <div style="font-family:var(--ws-font-kai);font-size:11px;color:var(--ws-ink-muted);">' +
+      (isInspectingOther ? '指节察看 · ' : '终传落宫 · ') + escHtml(activeGod.finger) + '</div>' +
+      '      <div class="xlr-god-big" style="color:' + xlrToneColor(activeGod) + ';">' + escHtml(activeGod.name) + '</div>' +
       '    </div>' +
-      '    <div style="text-align:right;font-family:var(--ws-font-kai);font-size:11.5px;line-height:1.65;color:var(--ws-ink-mid);">' +
-      '      <div>' + escHtml(xlr.finalGod.wuxing + ' · ' + xlr.finalGod.nature.split('·')[0].trim()) + '</div>' +
-      '      <div>利方：' + escHtml(xlr.finalGod.direction) + '</div>' +
+      '    <div style="text-align:right;font-family:var(--ws-font-kai);font-size:11.5px;line-height:1.68;color:var(--ws-ink-mid);">' +
+      '      <div>五行属' + escHtml(activeGod.wuxing + ' · ' + activeGod.nature) + '</div>' +
+      '      <div>利方：' + escHtml(activeGod.direction) + '</div>' +
       '    </div>' +
       '  </div>' +
       '  <div class="xlr-steps">' +
       xlr.steps.map(function (st) {
-        return '<div class="xlr-step"><div class="xlr-step-label">' + escHtml(st.stage) + '</div><div class="xlr-step-name" style="color:' + xlrToneColor(st.god) + '">' + escHtml(st.god.name) + '</div></div>';
+        var stAct = st.god.fingerId === activeGod.fingerId;
+        return '<button type="button" class="xlr-step ' + (stAct ? 'is-active' : '') + '" data-xlr-finger="' + st.god.fingerId + '"><div class="xlr-step-label">' + escHtml(st.stage) + '</div><div class="xlr-step-name" style="color:' + xlrToneColor(st.god) + '">' + escHtml(st.god.name) + '</div></button>';
       }).join('') +
       '  </div>' +
-      '  <div class="mini-palm-wrap">' + buildMiniPalmSvg(xlr.finalGod.fingerId) + '</div>' +
-      '  <div class="ly-oracle-scroll" style="margin:8px 0 12px;">' +
-      '    <div><strong>断语：</strong>' + escHtml(xlr.summary) + '</div>' +
-      '    <div style="margin-top:4px;"><strong>趋避：</strong>' + escHtml(xlr.finalGod.advice) + '</div>' +
+      '  <div class="ly-oracle-scroll" style="margin:6px 0 12px;">' +
+      '    <div><strong>断语：</strong>' + escHtml(isInspectingOther ? activeGod.verdict : xlr.summary) + '</div>' +
+      '    <div style="margin-top:4px;"><strong>趋避：</strong>' + escHtml(activeGod.advice) + '</div>' +
       '  </div>' +
       '  <button class="ws-primary-btn ws-primary-btn--qimen" id="btnRunXlr" style="width:100%;" ' + (qimenUi.loading || qimenUi.streaming ? 'disabled' : '') + '>' +
       (qimenUi.loading || qimenUi.streaming ? '正在掐诀推演…' : '重新掐诀起卦') + '</button>' +
@@ -1946,6 +2166,18 @@
       '  <div class="qm-wide-grid">' + heroCol + sideCol + '</div>' +
       '</div>';
 
+    // 绘制 2K 素宣白描左手画布并绑定六指节点击交互
+    var xlrCanvas = document.getElementById('xlrPalmCanvas');
+    if (xlrCanvas) drawXlrHdPalmCanvas(xlrCanvas);
+    var palmNodes = qimenMount.querySelectorAll('[data-xlr-finger]');
+    for (var pn = 0; pn < palmNodes.length; pn++) {
+      palmNodes[pn].addEventListener('click', function () {
+        var fid = this.getAttribute('data-xlr-finger');
+        qimenUi.inspectFingerId = (qimenUi.inspectFingerId === fid) ? '' : fid;
+        renderQimenWorkspace();
+      });
+    }
+
     var modeBtns = qimenMount.querySelectorAll('[data-xlr-mode]');
     for (var i = 0; i < modeBtns.length; i++) {
       modeBtns[i].addEventListener('click', function () {
@@ -1957,6 +2189,7 @@
     var runBtn = document.getElementById('btnRunXlr');
     if (runBtn) {
       runBtn.addEventListener('click', function () {
+        qimenUi.inspectFingerId = '';
         if (qimenUi.mode === 'numbers') {
           qimenUi.nums = [
             parseInt(document.getElementById('xlrN1').value, 10) || 1,
@@ -1977,68 +2210,6 @@
       fbQimen.addEventListener('click', function () {
         if (ApiClient) ApiClient.setConfig({ mode: 'mock' });
         syncApiConfigUi();
-
-  // 前端一键热更新（OTA）按钮绑定
-  var otaVerEl = document.getElementById('otaCurrentVer');
-  var otaStatusEl = document.getElementById('otaStatusText');
-  var otaProgressWrap = document.getElementById('otaProgressWrap');
-  var otaProgressFill = document.getElementById('otaProgressFill');
-  var btnOtaCheck = document.getElementById('btnOtaCheckUpdate');
-  var btnOtaRollback = document.getElementById('btnOtaRollback');
-  var latestOtaInfo = null;
-
-  if (ZQK.OTA && otaVerEl) {
-    otaVerEl.textContent = 'v' + ZQK.OTA.getConfig().currentVersion;
-  }
-  if (btnOtaCheck && ZQK.OTA) {
-    btnOtaCheck.addEventListener('click', function () {
-      if (btnOtaCheck.disabled) return;
-      btnOtaCheck.disabled = true;
-      if (latestOtaInfo && latestOtaInfo.hasUpdate) {
-        if (otaProgressWrap) otaProgressWrap.style.display = 'block';
-        ZQK.OTA.applyHotUpdate(latestOtaInfo, function (pct, msg) {
-          if (otaProgressFill) otaProgressFill.style.width = Math.max(0, Math.min(100, pct)) + '%';
-          if (otaStatusEl && msg) otaStatusEl.textContent = msg;
-        }).then(function (r) {
-          btnOtaCheck.disabled = false;
-          if (r.ok) {
-            if (otaStatusEl) otaStatusEl.textContent = '已热更新至 v' + r.version + '，即将自动生效！';
-            if (otaVerEl) otaVerEl.textContent = 'v' + r.version;
-          } else {
-            if (otaStatusEl) otaStatusEl.textContent = r.message || ('热更新失败：' + (r.error || '未知错误'));
-          }
-        });
-        return;
-      }
-
-      if (otaStatusEl) otaStatusEl.textContent = '正在连接 GitHub 检查前端最新版本…';
-      ZQK.OTA.checkUpdate().then(function (res) {
-        btnOtaCheck.disabled = false;
-        if (!res.ok) {
-          if (otaStatusEl) otaStatusEl.textContent = '检查失败：' + res.error + '（推送首版后自动可用）';
-          return;
-        }
-        latestOtaInfo = res;
-        if (otaVerEl) otaVerEl.textContent = 'v' + res.currentVersion;
-        if (res.hasUpdate) {
-          if (otaStatusEl) otaStatusEl.textContent = '发现新版 v' + res.latestVersion + '：' + res.notes;
-          btnOtaCheck.textContent = '立即热更新至 v' + res.latestVersion;
-        } else {
-          if (otaStatusEl) otaStatusEl.textContent = '当前已是最新前端版本（v' + res.currentVersion + '）。';
-          btnOtaCheck.textContent = '重新检查热更新';
-        }
-      });
-    });
-  }
-  if (btnOtaRollback && ZQK.OTA) {
-    btnOtaRollback.addEventListener('click', function () {
-      ZQK.OTA.rollbackToBuiltin().then(function (r) {
-        if (otaStatusEl) {
-          otaStatusEl.textContent = r.ok ? '已回滚到安装包内置初始版本。' : (r.message || r.error || '当前环境无需回滚');
-        }
-      });
-    });
-  }
         runQimenQuery();
       });
     }
@@ -2512,68 +2683,6 @@
       fbMao.addEventListener('click', function () {
         if (ApiClient) ApiClient.setConfig({ mode: 'mock' });
         syncApiConfigUi();
-
-  // 前端一键热更新（OTA）按钮绑定
-  var otaVerEl = document.getElementById('otaCurrentVer');
-  var otaStatusEl = document.getElementById('otaStatusText');
-  var otaProgressWrap = document.getElementById('otaProgressWrap');
-  var otaProgressFill = document.getElementById('otaProgressFill');
-  var btnOtaCheck = document.getElementById('btnOtaCheckUpdate');
-  var btnOtaRollback = document.getElementById('btnOtaRollback');
-  var latestOtaInfo = null;
-
-  if (ZQK.OTA && otaVerEl) {
-    otaVerEl.textContent = 'v' + ZQK.OTA.getConfig().currentVersion;
-  }
-  if (btnOtaCheck && ZQK.OTA) {
-    btnOtaCheck.addEventListener('click', function () {
-      if (btnOtaCheck.disabled) return;
-      btnOtaCheck.disabled = true;
-      if (latestOtaInfo && latestOtaInfo.hasUpdate) {
-        if (otaProgressWrap) otaProgressWrap.style.display = 'block';
-        ZQK.OTA.applyHotUpdate(latestOtaInfo, function (pct, msg) {
-          if (otaProgressFill) otaProgressFill.style.width = Math.max(0, Math.min(100, pct)) + '%';
-          if (otaStatusEl && msg) otaStatusEl.textContent = msg;
-        }).then(function (r) {
-          btnOtaCheck.disabled = false;
-          if (r.ok) {
-            if (otaStatusEl) otaStatusEl.textContent = '已热更新至 v' + r.version + '，即将自动生效！';
-            if (otaVerEl) otaVerEl.textContent = 'v' + r.version;
-          } else {
-            if (otaStatusEl) otaStatusEl.textContent = r.message || ('热更新失败：' + (r.error || '未知错误'));
-          }
-        });
-        return;
-      }
-
-      if (otaStatusEl) otaStatusEl.textContent = '正在连接 GitHub 检查前端最新版本…';
-      ZQK.OTA.checkUpdate().then(function (res) {
-        btnOtaCheck.disabled = false;
-        if (!res.ok) {
-          if (otaStatusEl) otaStatusEl.textContent = '检查失败：' + res.error + '（推送首版后自动可用）';
-          return;
-        }
-        latestOtaInfo = res;
-        if (otaVerEl) otaVerEl.textContent = 'v' + res.currentVersion;
-        if (res.hasUpdate) {
-          if (otaStatusEl) otaStatusEl.textContent = '发现新版 v' + res.latestVersion + '：' + res.notes;
-          btnOtaCheck.textContent = '立即热更新至 v' + res.latestVersion;
-        } else {
-          if (otaStatusEl) otaStatusEl.textContent = '当前已是最新前端版本（v' + res.currentVersion + '）。';
-          btnOtaCheck.textContent = '重新检查热更新';
-        }
-      });
-    });
-  }
-  if (btnOtaRollback && ZQK.OTA) {
-    btnOtaRollback.addEventListener('click', function () {
-      ZQK.OTA.rollbackToBuiltin().then(function (r) {
-        if (otaStatusEl) {
-          otaStatusEl.textContent = r.ok ? '已回滚到安装包内置初始版本。' : (r.message || r.error || '当前环境无需回滚');
-        }
-      });
-    });
-  }
         runStrategyQuery();
       });
     }
@@ -2652,8 +2761,15 @@
       applyViewport(this.getAttribute('data-set-viewport'));
     });
   }
-  // 手机真机访问自动切入 mobile 沉浸全屏态，桌面宽屏保留宣传展示大舞台
-  if (window.innerWidth <= 680) {
+  // 手机真机（Capacitor 原生壳 / 移动 UA / 触控小屏，含横屏）永久锁定沉浸移动态并彻底隐藏「宽屏展陈」
+  var isNativeMobileApp = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+  var isMobileHardware = isNativeMobileApp ||
+    /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.userAgent || '') ||
+    (window.matchMedia && window.matchMedia('(pointer: coarse)').matches && Math.min(window.screen.width || 9999, window.screen.height || 9999) <= 920);
+  if (isMobileHardware) {
+    document.body.setAttribute('data-device', 'mobile');
+    applyViewport('mobile');
+  } else if (window.innerWidth <= 680) {
     applyViewport('mobile');
   }
 
@@ -2802,71 +2918,13 @@
         token: apiTokenInput ? apiTokenInput.value : ''
       });
       syncApiConfigUi();
-
-  // 前端一键热更新（OTA）按钮绑定
-  var otaVerEl = document.getElementById('otaCurrentVer');
-  var otaStatusEl = document.getElementById('otaStatusText');
-  var otaProgressWrap = document.getElementById('otaProgressWrap');
-  var otaProgressFill = document.getElementById('otaProgressFill');
-  var btnOtaCheck = document.getElementById('btnOtaCheckUpdate');
-  var btnOtaRollback = document.getElementById('btnOtaRollback');
-  var latestOtaInfo = null;
-
-  if (ZQK.OTA && otaVerEl) {
-    otaVerEl.textContent = 'v' + ZQK.OTA.getConfig().currentVersion;
-  }
-  if (btnOtaCheck && ZQK.OTA) {
-    btnOtaCheck.addEventListener('click', function () {
-      if (btnOtaCheck.disabled) return;
-      btnOtaCheck.disabled = true;
-      if (latestOtaInfo && latestOtaInfo.hasUpdate) {
-        if (otaProgressWrap) otaProgressWrap.style.display = 'block';
-        ZQK.OTA.applyHotUpdate(latestOtaInfo, function (pct, msg) {
-          if (otaProgressFill) otaProgressFill.style.width = Math.max(0, Math.min(100, pct)) + '%';
-          if (otaStatusEl && msg) otaStatusEl.textContent = msg;
-        }).then(function (r) {
-          btnOtaCheck.disabled = false;
-          if (r.ok) {
-            if (otaStatusEl) otaStatusEl.textContent = '已热更新至 v' + r.version + '，即将自动生效！';
-            if (otaVerEl) otaVerEl.textContent = 'v' + r.version;
-          } else {
-            if (otaStatusEl) otaStatusEl.textContent = r.message || ('热更新失败：' + (r.error || '未知错误'));
-          }
-        });
-        return;
-      }
-
-      if (otaStatusEl) otaStatusEl.textContent = '正在连接 GitHub 检查前端最新版本…';
-      ZQK.OTA.checkUpdate().then(function (res) {
-        btnOtaCheck.disabled = false;
-        if (!res.ok) {
-          if (otaStatusEl) otaStatusEl.textContent = '检查失败：' + res.error + '（推送首版后自动可用）';
-          return;
-        }
-        latestOtaInfo = res;
-        if (otaVerEl) otaVerEl.textContent = 'v' + res.currentVersion;
-        if (res.hasUpdate) {
-          if (otaStatusEl) otaStatusEl.textContent = '发现新版 v' + res.latestVersion + '：' + res.notes;
-          btnOtaCheck.textContent = '立即热更新至 v' + res.latestVersion;
-        } else {
-          if (otaStatusEl) otaStatusEl.textContent = '当前已是最新前端版本（v' + res.currentVersion + '）。';
-          btnOtaCheck.textContent = '重新检查热更新';
-        }
-      });
-    });
-  }
-  if (btnOtaRollback && ZQK.OTA) {
-    btnOtaRollback.addEventListener('click', function () {
-      ZQK.OTA.rollbackToBuiltin().then(function (r) {
-        if (otaStatusEl) {
-          otaStatusEl.textContent = r.ok ? '已回滚到安装包内置初始版本。' : (r.message || r.error || '当前环境无需回滚');
-        }
-      });
-    });
-  }
       if (apiHealthStatus) {
         apiHealthStatus.className = 'api-status-pill is-ok';
         apiHealthStatus.textContent = '配置已保存（' + (pendingApiMode === 'live' ? '实时后端' : '离线 Mock') + '）';
+      }
+      if (State.data.view === 'qimen' && qimenUi.tab === 'ziwei') {
+        runZiweiChart(false);
+        loadZiweiHistory();
       }
     });
   }
@@ -2931,7 +2989,12 @@
       ZQK.OTA.checkUpdate().then(function (res) {
         btnOtaCheck.disabled = false;
         if (!res.ok) {
-          if (otaStatusEl) otaStatusEl.textContent = '检查失败：' + res.error + '（推送首版后自动可用）';
+          var is404 = String(res.error || '').indexOf('404') !== -1;
+          if (otaStatusEl) {
+            otaStatusEl.textContent = is404
+              ? '检查失败：HTTP 404（GitHub 仓库当前为私有，改为 Public 公开后即可一键热更新）'
+              : ('检查失败：' + res.error);
+          }
           return;
         }
         latestOtaInfo = res;
@@ -2979,7 +3042,7 @@
         destroyLiuyaoStage();
         qimenUi.tab = next;
         renderQimenWorkspace();
-        if (qimenUi.tab === 'ziwei' && !ziweiUi.chartData && !ziweiUi.loadingChart && ApiClient && ApiClient.getConfig().mode === 'live') {
+        if (qimenUi.tab === 'ziwei' && !ziweiUi.chartData && !ziweiUi.loadingChart && ApiClient) {
           runZiweiChart(false);
           loadZiweiHistory();
         }

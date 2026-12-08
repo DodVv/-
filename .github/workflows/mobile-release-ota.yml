@@ -86,13 +86,15 @@ jobs:
           OTA_TAG="${{ steps.meta.outputs.tag }}" \
           OTA_NOTES="${{ steps.meta.outputs.notes }}" \
           npm run build:ota
+          cp ota/www-bundle.zip "ota/zhangzhongqiankun-v${{ steps.meta.outputs.version }}-web.zip"
 
-      - name: Upload OTA artifacts
+      - name: Upload OTA & Web artifacts
         uses: actions/upload-artifact@v4
         with:
           name: ota-bundle
           path: |
             ota/www-bundle.zip
+            ota/zhangzhongqiankun-v*-web.zip
             ota/manifest.json
 
   # =========================================================================
@@ -235,12 +237,14 @@ jobs:
             ${{ needs.build-ota.outputs.notes }}
 
             ### 安装与热更新说明
+            - **网页版（浏览器直接体验）**：下载 `zhangzhongqiankun-*-web.zip` 解压即可部署/打开，或开启 GitHub Pages 后直接在线访问 `https://dodvv.github.io/-/`。
             - **安卓手机**：直接下载 `zhangzhongqiankun-*-android.apk` 安装。
             - **苹果 iPhone**：下载 `zhangzhongqiankun-*-ios-unsigned.ipa`，通过 **巨魔 TrollStore / AltStore / Sideloadly / 自签证书** 安装。
             - **后续前端样式升级**：无需重装 APK/IPA，在 App 顶栏点击「系统」→「检查并一键热更新」即可秒级热更 `www-bundle.zip`！
           files: |
             dist-release/*.apk
             dist-release/*.ipa
+            dist-release/*-web.zip
             dist-release/www-bundle.zip
             dist-release/manifest.json
 

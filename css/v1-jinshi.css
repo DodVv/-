@@ -833,7 +833,7 @@ body[data-theme="v1"][data-viewport="mobile"] .charge-badge {
     gap: 5px;
   }
   body[data-theme="v1"] .segmented-group--viewport {
-    display: none;
+    display: none !important;
   }
   body[data-theme="v1"] .v1-center-crest { top: calc(var(--safe-top) + 48px); }
   body[data-theme="v1"] .v1-seal-stamp,
