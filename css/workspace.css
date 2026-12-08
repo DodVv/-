@@ -597,7 +597,7 @@ body[data-viewport="mobile"] .ws-cosmos-stage {
   line-height: 1.65;
 }
 
-/* 右缘超大单手拇指拨弧盘（支持触摸拖转、滚轮、点击宫位） */
+/* 右缘超大单手拇指拨弧盘（支持触摸拖转、惯性阻尼旋转、滚轮、点击宫位） */
 .zw-dial-rail {
   position: absolute;
   right: -24px;
@@ -605,9 +605,12 @@ body[data-viewport="mobile"] .ws-cosmos-stage {
   bottom: -10px;
   width: 215px;
   z-index: 4;
-  touch-action: pan-x;
-  cursor: ns-resize;
+  touch-action: none;
+  cursor: grab;
   user-select: none;
+}
+.zw-dial-rail.is-dragging {
+  cursor: grabbing;
 }
 
 .zw-dial-canvas {
@@ -620,6 +623,7 @@ body[data-viewport="mobile"] .ws-cosmos-stage {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  overflow: hidden;
 }
 
 .zw-dial-hit {
@@ -635,8 +639,9 @@ body[data-viewport="mobile"] .ws-cosmos-stage {
   font-size: 12.5px;
   letter-spacing: 0.08em;
   color: var(--ws-ink-muted);
-  transition: color 0.18s ease, transform 0.18s ease;
+  transition: color 0.16s ease, font-size 0.16s ease;
   white-space: nowrap;
+  will-change: left, top, opacity;
 }
 
 .zw-dial-hit.is-selected {
@@ -1193,8 +1198,34 @@ body[data-color-mode="night"] .ly-overlay-hex-title {
   width: 128%;
   height: 128%;
   pointer-events: none;
-  opacity: 0.56;
+  opacity: 0.62;
   color: var(--ws-gold);
+}
+.qm-compass-outer {
+  transform-origin: 100px 100px;
+  animation: qmSpinCW 92s linear infinite;
+}
+.qm-compass-inner {
+  transform-origin: 100px 100px;
+  animation: qmSpinCCW 64s linear infinite;
+}
+.qm-compass-needle {
+  transform-origin: 100px 100px;
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes qmSpinCW {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes qmSpinCCW {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qm-compass-outer,
+  .qm-compass-inner {
+    animation: none;
+  }
 }
 
 .qm-luoshu-grid {

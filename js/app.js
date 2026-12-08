@@ -735,104 +735,422 @@
     '父母': '「承前启后，明礼致远」'
   };
 
-  function drawZiweiThumbArc(canvas, palaces, selBranch) {
-    if (!canvas) return;
-    var rect = canvas.getBoundingClientRect();
-    var w = Math.max(180, Math.round(rect.width || 215));
-    var h = Math.max(360, Math.round(rect.height || 420));
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = w * dpr;
-    canvas.height = h * dpr;
+  var ziweiDialCleanup = null;
+
+  function computeZiweiFolioData(chart, palaces, byBranch, patterns, selBranch) {
+    var selPalace = byBranch[selBranch] || palaces[0] || null;
+    var sanfangSet = {};
+    if (selPalace) {
+      sanfangSet[selBranch] = true;
+      sanfangSet[(selBranch + 6) % 12] = true;
+      sanfangSet[(selBranch + 4) % 12] = true;
+      sanfangSet[(selBranch + 8) % 12] = true;
+    }
+    var palaceTitle = selPalace ? selPalace.name : '命宫';
+    var shortSeal = palaceTitle.replace(/宫$/, '').slice(0, 1) || '命';
+    var branchCh = BRANCH_NAMES[selBranch] || '子';
+    var majors = selPalace ? (selPalace.stars || []).filter(function (s) { return s.type === 'major'; }) : [];
+    var minorCount = selPalace ? Math.max(0, (selPalace.stars || []).length - majors.length) : 0;
+    var mainStarsText = majors.length
+      ? majors.map(function (s) { return s.name + (s.siHua ? '·化' + s.siHua : ''); }).join(' · ')
+      : '空宫借对宫';
+    var brightText = majors[0] && majors[0].brightnessRaw ? majors[0].brightnessRaw : (selPalace && selPalace.isMingGong ? '本命' : '守垣');
+    var motto = ZW_PALACE_MOTTO[palaceTitle] || '「观象察微，顺势而行」';
+    var topPattern = patterns[0];
+    var proseText = topPattern && topPattern.description
+      ? topPattern.description
+      : ('此宫落于' + branchCh + '垣，主星' + mainStarsText + '坐守，大限行至 ' + (selPalace && selPalace.daXianAge ? selPalace.daXianAge.join('~') + ' 岁' : '本运') + '。贵在收拢重心、循序推进。');
+    var oppPalace = byBranch[(selBranch + 6) % 12];
+    var triA = byBranch[(selBranch + 4) % 12];
+    var triB = byBranch[(selBranch + 8) % 12];
+    var sfSummary = '三方四正：对宫' + (oppPalace ? oppPalace.name : '-') + ' · 三合' + (triA ? triA.name : '-') + ' / ' + (triB ? triB.name : '-');
+    return {
+      selPalace: selPalace,
+      sanfangSet: sanfangSet,
+      palaceTitle: palaceTitle,
+      shortSeal: shortSeal,
+      branchCh: branchCh,
+      minorCount: minorCount,
+      mainStarsText: mainStarsText,
+      brightText: brightText,
+      motto: motto,
+      proseText: proseText,
+      sfSummary: sfSummary,
+      wuxingJu: (chart && chart.wuxingJuName) || '紫微天盘'
+    };
+  }
+
+  function renderZiweiFolioInner(info) {
+    return (
+      '<div class="zw-folio-kicker">' +
+      '  <span class="ws-seal-stamp">' + escHtml(info.shortSeal) + '</span>' +
+      '  <span>' + escHtml(info.wuxingJu) + ' · ' + info.branchCh + '垣</span>' +
+      '</div>' +
+      '<div class="zw-big-palace">' + escHtml(info.palaceTitle) + '</div>' +
+      '<div class="zw-star-pills">' +
+      '  <span class="zw-star-chip">' + escHtml(info.mainStarsText) + '</span>' +
+      '  <span class="zw-star-chip zw-star-chip--sub">' + escHtml(info.brightText) + (info.minorCount ? (' · ' + info.minorCount + '辅星') : '') + '</span>' +
+      '</div>' +
+      '<div class="zw-folio-divider"></div>' +
+      '<p class="zw-folio-prose">' + escHtml(info.proseText) + '</p>' +
+      '<div class="zw-folio-motto">' + escHtml(info.motto) + '</div>' +
+      '<div class="zw-folio-sanfang">' + escHtml(info.sfSummary) + '</div>'
+    );
+  }
+
+  function mountZiweiThumbArc(dialRail, canvas, hitsWrap, chart, palaces, byBranch, patterns, initialBranch) {
+    if (ziweiDialCleanup) {
+      ziweiDialCleanup();
+      ziweiDialCleanup = null;
+    }
+    if (!dialRail || !canvas || !hitsWrap) return;
+
     var ctx = canvas.getContext('2d');
-    ctx.scale(dpr, dpr);
-    ctx.clearRect(0, 0, w, h);
+    var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var STEP_ANGLE = 0.22; // 相邻宫位沿半截圆弧的角距（弧度）
+    var currentPos = initialBranch;
+    var targetPos = initialBranch;
+    var activeBranch = initialBranch;
+    var velocity = 0;
+    var dragging = false;
+    var dragStartY = 0;
+    var dragLastY = 0;
+    var dragLastT = 0;
+    var dragMoved = 0;
+    var dragPointerId = null;
+    var rafId = 0;
+    var startTime = performance.now();
+    var lastFrameT = startTime;
 
-    var isNight = State.data.colorMode === 'night';
-    var goldRgba = isNight ? '223, 185, 110' : '176, 134, 62';
-    var redRgba = isNight ? '230, 90, 78' : '184, 56, 47';
+    var w = 215, h = 420, dpr = Math.min(window.devicePixelRatio || 1, 2);
+    function measure() {
+      var rect = canvas.getBoundingClientRect();
+      w = Math.max(180, Math.round(rect.width || 215));
+      h = Math.max(360, Math.round(rect.height || 420));
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+    }
+    measure();
 
-    // 右缘超大圆弧（圆心位于画布右侧外部，露出优雅大弧）
-    var cx = w + 62;
-    var cy = h * 0.5;
-    var R = Math.min(252, h * 0.62);
-
-    ctx.save();
-    ctx.translate(cx, cy);
-    var rings = [1.0, 0.93, 0.84, 0.72, 0.58];
-    rings.forEach(function (f, idx) {
-      ctx.beginPath();
-      ctx.arc(0, 0, R * f, Math.PI * 0.62, Math.PI * 1.38);
-      ctx.strokeStyle = 'rgba(' + goldRgba + ', ' + (idx % 2 === 0 ? '0.28' : '0.15') + ')';
-      ctx.lineWidth = idx === 0 ? 0.9 : 0.6;
-      if (idx === 3) ctx.setLineDash([2, 4]);
-      else ctx.setLineDash([]);
-      ctx.stroke();
-    });
-    ctx.setLineDash([]);
-
-    // 放射细刻度
-    for (var t = -24; t <= 24; t++) {
-      var a = Math.PI + t * 0.032;
-      var isMaj = t % 4 === 0;
-      var r1 = isMaj ? R * 0.84 : R * 0.93;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
-      ctx.lineTo(Math.cos(a) * R, Math.sin(a) * R);
-      ctx.strokeStyle = 'rgba(' + goldRgba + ', ' + (isMaj ? '0.26' : '0.14') + ')';
-      ctx.lineWidth = isMaj ? 0.7 : 0.45;
-      ctx.stroke();
+    function mod12(n) {
+      return ((n % 12) + 12) % 12;
+    }
+    function shortestDelta(from, to) {
+      var d = mod12(to - from);
+      return d > 6 ? d - 12 : d;
     }
 
-    // 焦点手绘朱笔不规则红圈 + 指向左侧正文的虚线引线
-    var fx = -R * 0.78;
-    var fy = 0;
-    ctx.save();
-    ctx.translate(fx, fy);
-    ctx.rotate(-0.06);
-    ctx.strokeStyle = 'rgba(' + redRgba + ', 0.76)';
-    ctx.lineCap = 'round';
-    for (var pass = 0; pass < 2; pass++) {
-      ctx.beginPath();
-      ctx.lineWidth = pass === 0 ? 1.8 : 0.95;
-      ctx.globalAlpha = pass === 0 ? 0.82 : 0.42;
-      for (var i = 0; i <= 44; i++) {
-        var ang = (i / 44) * Math.PI * 2.08 + pass * 0.2;
-        var wob = 1 + Math.sin(ang * 3 + pass) * 0.04 + Math.cos(ang * 2) * 0.025;
-        var px = Math.cos(ang) * 28 * wob;
-        var py = Math.sin(ang) * 18 * wob;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
+    // 预建 12 宫固定按钮节点，每帧沿圆弧实时更新位置与透明度
+    hitsWrap.innerHTML = '';
+    var hitBtns = [];
+    for (var b = 0; b < 12; b++) {
+      var pItem = byBranch[b];
+      var label = pItem ? pItem.name.replace(/宫$/, '') : BRANCH_NAMES[b];
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'zw-dial-hit';
+      btn.setAttribute('data-zw-branch', String(b));
+      btn.textContent = label;
+      hitsWrap.appendChild(btn);
+      hitBtns.push(btn);
+    }
+
+    function syncActiveFolio(branchIdx) {
+      activeBranch = branchIdx;
+      ziweiUi.selectedBranch = branchIdx;
+      var folioEl = document.getElementById('zwLeftFolio');
+      var info = computeZiweiFolioData(chart, palaces, byBranch, patterns, branchIdx);
+      if (folioEl) {
+        folioEl.innerHTML = renderZiweiFolioInner(info);
       }
-      ctx.stroke();
+      for (var i = 0; i < 12; i++) {
+        var isSel = i === branchIdx;
+        var isSf = !!info.sanfangSet[i];
+        hitBtns[i].classList.toggle('is-selected', isSel);
+        hitBtns[i].classList.toggle('is-sanfang', isSf && !isSel);
+      }
     }
-    ctx.restore();
+    syncActiveFolio(initialBranch);
 
-    // 极细朱砂引导虚线向左侧延伸
-    ctx.beginPath();
-    ctx.moveTo(fx - 34, 0);
-    ctx.lineTo(-cx + 6, 0);
-    ctx.strokeStyle = 'rgba(' + redRgba + ', 0.34)';
-    ctx.lineWidth = 0.85;
-    ctx.setLineDash([2, 3]);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    function drawFrame(now) {
+      if (!document.body.contains(canvas)) {
+        cleanup();
+        return;
+      }
+      var dt = Math.min(0.05, Math.max(0.001, (now - lastFrameT) / 1000));
+      lastFrameT = now;
 
-    // 内侧极细上下拨动弧线
-    ctx.beginPath();
-    ctx.arc(0, 0, R * 0.59, Math.PI - 0.32, Math.PI + 0.32);
-    ctx.strokeStyle = 'rgba(' + redRgba + ', 0.34)';
-    ctx.lineWidth = 0.85;
-    ctx.stroke();
+      // 惯性滑行 + 分档弹簧阻尼吸附（融合 Motion Folio #10 Detent Dial 曲线）
+      if (!dragging) {
+        if (Math.abs(velocity) > 0.04) {
+          currentPos += velocity * dt;
+          velocity *= Math.pow(0.08, dt);
+          targetPos = Math.round(currentPos);
+        } else {
+          velocity = 0;
+          var diff = targetPos - currentPos;
+          if (Math.abs(diff) > 0.0008) {
+            var easeK = 1 - Math.exp(-12.5 * dt);
+            currentPos += diff * easeK;
+          } else {
+            currentPos = targetPos;
+          }
+        }
+      }
 
-    // 7 个可见刻度圆点
-    for (var s = -3; s <= 3; s++) {
-      var sa = Math.PI + s * 0.21;
+      var nearestBranch = mod12(Math.round(currentPos));
+      if (nearestBranch !== activeBranch) {
+        syncActiveFolio(nearestBranch);
+      }
+
+      var elapsed = reducedMotion ? 0 : (now - startTime) / 1000;
+      var isNight = State.data.colorMode === 'night';
+      var goldRgba = isNight ? '223, 185, 110' : '176, 134, 62';
+      var redRgba = isNight ? '230, 90, 78' : '184, 56, 47';
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      var cx = w + 62;
+      var cy = h * 0.5;
+      var R = Math.min(252, h * 0.62);
+      // 拨盘真实角位移（随 currentPos 旋转，同时叠极克制的浑天仪星环自转）
+      var dialAngle = -currentPos * STEP_ANGLE;
+      var ambientSlow = elapsed * 0.085;
+      var ambientReverse = -elapsed * 0.12;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // 1. 静态外框基准弧
+      var rings = [1.0, 0.93, 0.84, 0.72, 0.58];
+      rings.forEach(function (f, idx) {
+        ctx.save();
+        if (idx === 3) ctx.rotate(dialAngle * 0.65 + ambientReverse);
+        else if (idx === 1) ctx.rotate(dialAngle + ambientSlow * 0.25);
+        ctx.beginPath();
+        ctx.arc(0, 0, R * f, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(' + goldRgba + ', ' + (idx % 2 === 0 ? '0.28' : '0.16') + ')';
+        ctx.lineWidth = idx === 0 ? 0.9 : 0.6;
+        if (idx === 3) ctx.setLineDash([2.5, 4.5]);
+        else if (idx === 1) ctx.setLineDash([12, 5]);
+        else ctx.setLineDash([]);
+        ctx.stroke();
+        ctx.restore();
+      });
+      ctx.setLineDash([]);
+
+      // 2. 可转动外圈 72 格天文放射刻度（真正随拨盘旋转！）
+      ctx.save();
+      ctx.rotate(dialAngle);
+      for (var t = 0; t < 72; t++) {
+        var a = (t / 72) * Math.PI * 2;
+        var isMaj = t % 6 === 0;
+        var isMid = t % 3 === 0;
+        var r1 = isMaj ? R * 0.83 : (isMid ? R * 0.89 : R * 0.935);
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
+        ctx.lineTo(Math.cos(a) * R, Math.sin(a) * R);
+        ctx.strokeStyle = 'rgba(' + goldRgba + ', ' + (isMaj ? '0.36' : '0.16') + ')';
+        ctx.lineWidth = isMaj ? 0.85 : 0.45;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 3. 十二宫刻度珠（随 currentPos 绕弧真转动）
+      for (var s = 0; s < 12; s++) {
+        var rel = shortestDelta(currentPos, s);
+        if (Math.abs(rel) > 4.2) continue;
+        var sa = Math.PI + rel * STEP_ANGLE;
+        var distFromCenter = Math.abs(rel);
+        var focusK = Math.max(0, 1 - distFromCenter * 1.15);
+        var fade = Math.max(0, 1 - Math.max(0, distFromCenter - 2.4) / 1.8);
+        var dotR = 2.0 + focusK * 2.0;
+        ctx.beginPath();
+        ctx.arc(Math.cos(sa) * R * 0.93, Math.sin(sa) * R * 0.93, dotR, 0, Math.PI * 2);
+        ctx.fillStyle = focusK > 0.45
+          ? 'rgba(' + redRgba + ', ' + (0.45 + focusK * 0.48) * fade + ')'
+          : 'rgba(' + goldRgba + ', ' + (0.48 * fade) + ')';
+        ctx.fill();
+      }
+
+      // 4. 融合 Motion Folio #31 半影弧 + #36 轨道光点：沿外弧游走的极淡泥金星轨
+      if (!reducedMotion) {
+        var orbitPhase = (elapsed * 0.14) % 1;
+        var headA = Math.PI * 0.68 + orbitPhase * (Math.PI * 0.64);
+        var trailLen = 0.28;
+        for (var seg = 0; seg < 14; seg++) {
+          var q = seg / 13;
+          var a0 = headA - trailLen * (1 - q);
+          var a1 = a0 + trailLen / 12;
+          ctx.beginPath();
+          ctx.arc(0, 0, R * 0.995, a0, a1);
+          ctx.strokeStyle = 'rgba(' + goldRgba + ', ' + (0.06 + q * 0.34).toFixed(3) + ')';
+          ctx.lineWidth = 0.7 + q * 1.1;
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(Math.cos(headA) * R * 0.995, Math.sin(headA) * R * 0.995, 2.2, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(' + goldRgba + ', 0.72)';
+        ctx.fill();
+      }
+
+      // 5. 焦点手绘朱笔不规则红圈（微呼吸动感）+ 指向左侧正文的虚线引线
+      var fx = -R * 0.78;
+      var fy = 0;
+      var snapPulse = 1 + Math.min(0.06, Math.abs(targetPos - currentPos) * 0.08);
+      ctx.save();
+      ctx.translate(fx, fy);
+      ctx.rotate(-0.06 + Math.sin(elapsed * 1.2) * 0.012);
+      ctx.scale(snapPulse, snapPulse);
+      ctx.strokeStyle = 'rgba(' + redRgba + ', 0.78)';
+      ctx.lineCap = 'round';
+      for (var pass = 0; pass < 2; pass++) {
+        ctx.beginPath();
+        ctx.lineWidth = pass === 0 ? 1.8 : 0.95;
+        ctx.globalAlpha = pass === 0 ? 0.84 : 0.42;
+        for (var i = 0; i <= 44; i++) {
+          var ang = (i / 44) * Math.PI * 2.08 + pass * 0.2;
+          var wob = 1 + Math.sin(ang * 3 + pass) * 0.04 + Math.cos(ang * 2) * 0.025;
+          var px = Math.cos(ang) * 28 * wob;
+          var py = Math.sin(ang) * 18 * wob;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 极细朱砂引导虚线向左侧延伸
       ctx.beginPath();
-      ctx.arc(Math.cos(sa) * R * 0.93, Math.sin(sa) * R * 0.93, s === 0 ? 3.8 : 2.1, 0, Math.PI * 2);
-      ctx.fillStyle = s === 0 ? 'rgba(' + redRgba + ', 0.9)' : 'rgba(' + goldRgba + ', 0.48)';
-      ctx.fill();
+      ctx.moveTo(fx - 34, 0);
+      ctx.lineTo(-cx + 6, 0);
+      ctx.strokeStyle = 'rgba(' + redRgba + ', 0.34)';
+      ctx.lineWidth = 0.85;
+      ctx.setLineDash([2, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 内侧极细上下拨动弧线
+      ctx.beginPath();
+      ctx.arc(0, 0, R * 0.59, Math.PI - 0.32, Math.PI + 0.32);
+      ctx.strokeStyle = 'rgba(' + redRgba + ', 0.34)';
+      ctx.lineWidth = 0.85;
+      ctx.stroke();
+
+      ctx.restore();
+
+      // 6. 同步 12 宫按钮沿半截圆弧实时位置与淡入淡出
+      var arcR = R * 0.78;
+      for (var j = 0; j < 12; j++) {
+        var relJ = shortestDelta(currentPos, j);
+        var btnEl = hitBtns[j];
+        if (Math.abs(relJ) > 3.6) {
+          btnEl.style.opacity = '0';
+          btnEl.style.pointerEvents = 'none';
+          continue;
+        }
+        var angJ = Math.PI + relJ * STEP_ANGLE;
+        var leftPx = cx + Math.cos(angJ) * arcR;
+        var topPx = cy + Math.sin(angJ) * arcR;
+        var op = Math.max(0, Math.min(1, 1 - Math.max(0, Math.abs(relJ) - 2.1) / 1.5));
+        btnEl.style.left = leftPx.toFixed(1) + 'px';
+        btnEl.style.top = topPx.toFixed(1) + 'px';
+        btnEl.style.opacity = op.toFixed(3);
+        btnEl.style.pointerEvents = op > 0.25 ? 'auto' : 'none';
+      }
+
+      rafId = requestAnimationFrame(drawFrame);
     }
-    ctx.restore();
+
+    function onPointerDown(e) {
+      if (e.button && e.button !== 0) return;
+      dragging = true;
+      dragPointerId = e.pointerId;
+      dragStartY = e.clientY;
+      dragLastY = e.clientY;
+      dragLastT = performance.now();
+      dragMoved = 0;
+      velocity = 0;
+      dialRail.classList.add('is-dragging');
+      if (dialRail.setPointerCapture) {
+        try { dialRail.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+    }
+
+    function onPointerMove(e) {
+      if (!dragging || e.pointerId !== dragPointerId) return;
+      var now = performance.now();
+      var dy = e.clientY - dragLastY;
+      var dt = Math.max(0.004, (now - dragLastT) / 1000);
+      dragMoved += Math.abs(dy);
+      dragLastY = e.clientY;
+      dragLastT = now;
+      var deltaSlot = -dy / 46;
+      currentPos += deltaSlot;
+      targetPos = currentPos;
+      velocity = velocity * 0.45 + (deltaSlot / dt) * 0.55;
+      e.preventDefault();
+    }
+
+    function onPointerUp(e) {
+      if (!dragging || e.pointerId !== dragPointerId) return;
+      dragging = false;
+      dialRail.classList.remove('is-dragging');
+      if (dialRail.releasePointerCapture) {
+        try { dialRail.releasePointerCapture(e.pointerId); } catch (_) {}
+      }
+      if (dragMoved < 6) {
+        // 轻点宫位：沿最短弧线平滑转到该宫
+        var hitEl = document.elementFromPoint(e.clientX, e.clientY);
+        var btn = hitEl && hitEl.closest ? hitEl.closest('[data-zw-branch]') : null;
+        if (btn) {
+          var bIdx = parseInt(btn.getAttribute('data-zw-branch'), 10);
+          if (!isNaN(bIdx)) {
+            velocity = 0;
+            targetPos = currentPos + shortestDelta(currentPos, bIdx);
+          }
+        }
+      } else {
+        // 限制最大惯性并吸附到整宫
+        velocity = Math.max(-14, Math.min(14, velocity));
+        targetPos = Math.round(currentPos + velocity * 0.14);
+      }
+      dragPointerId = null;
+    }
+
+    function onWheel(e) {
+      e.preventDefault();
+      var dir = e.deltaY > 0 ? 1 : -1;
+      velocity = 0;
+      targetPos = Math.round(targetPos) + dir;
+    }
+
+    function onResize() {
+      measure();
+    }
+
+    dialRail.addEventListener('pointerdown', onPointerDown);
+    dialRail.addEventListener('pointermove', onPointerMove);
+    dialRail.addEventListener('pointerup', onPointerUp);
+    dialRail.addEventListener('pointercancel', onPointerUp);
+    dialRail.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('resize', onResize);
+
+    rafId = requestAnimationFrame(drawFrame);
+
+    function cleanup() {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = 0;
+      dialRail.removeEventListener('pointerdown', onPointerDown);
+      dialRail.removeEventListener('pointermove', onPointerMove);
+      dialRail.removeEventListener('pointerup', onPointerUp);
+      dialRail.removeEventListener('pointercancel', onPointerUp);
+      dialRail.removeEventListener('wheel', onWheel);
+      window.removeEventListener('resize', onResize);
+    }
+    ziweiDialCleanup = cleanup;
   }
 
   function renderZiweiWorkspace() {
@@ -902,64 +1220,15 @@
       // 方案二：紫微经折 · 右缘单手拇指拨弧十二宫
       var palaceTitle = selPalace ? selPalace.name : '命宫';
       var shortSeal = palaceTitle.replace(/宫$/, '').slice(0, 1) || '命';
-      var branchCh = BRANCH_NAMES[selBranch] || '子';
-      var majors = selPalace ? (selPalace.stars || []).filter(function (s) { return s.type === 'major'; }) : [];
-      var minorCount = selPalace ? Math.max(0, (selPalace.stars || []).length - majors.length) : 0;
-      var mainStarsText = majors.length
-        ? majors.map(function (s) { return s.name + (s.siHua ? '·化' + s.siHua : ''); }).join(' · ')
-        : '空宫借对宫';
-      var brightText = majors[0] && majors[0].brightnessRaw ? majors[0].brightnessRaw : (selPalace && selPalace.isMingGong ? '本命' : '守垣');
-      var motto = ZW_PALACE_MOTTO[palaceTitle] || '「观象察微，顺势而行」';
-      var topPattern = patterns[0];
-      var proseText = topPattern && topPattern.description
-        ? topPattern.description
-        : ('此宫落于' + branchCh + '垣，主星' + mainStarsText + '坐守，大限行至 ' + (selPalace && selPalace.daXianAge ? selPalace.daXianAge.join('~') + ' 岁' : '本运') + '。贵在收拢重心、循序推进。');
-      var oppPalace = byBranch[(selBranch + 6) % 12];
-      var triA = byBranch[(selBranch + 4) % 12];
-      var triB = byBranch[(selBranch + 8) % 12];
-      var sfSummary = '三方四正：对宫' + (oppPalace ? oppPalace.name : '-') + ' · 三合' + (triA ? triA.name : '-') + ' / ' + (triB ? triB.name : '-');
-
-      // 生成 7 个沿右缘大弧排布的宫位可点/可拨按钮（-3..+3）
-      var dialHitsHtml = '';
-      var arcR = 238 * 0.78;
-      for (var step = -3; step <= 3; step++) {
-        var bIdx = (selBranch + step + 12) % 12;
-        var pItem = byBranch[bIdx];
-        var label = pItem ? pItem.name.replace(/宫$/, '') : BRANCH_NAMES[bIdx];
-        var ang = Math.PI + step * 0.21;
-        // 对应 canvas (w=215, h=420, cx=w+62=277, cy=210)
-        var leftPx = 277 + Math.cos(ang) * arcR;
-        var topPct = 50 + (Math.sin(ang) * arcR / 420) * 100;
-        var isSel = step === 0;
-        var isSf = !!sanfangSet[bIdx];
-        dialHitsHtml +=
-          '<button type="button" class="zw-dial-hit ' + (isSel ? 'is-selected ' : '') + (isSf ? 'is-sanfang' : '') + '" ' +
-          'data-zw-branch="' + bIdx + '" style="left:' + Math.round(leftPx) + 'px;top:' + topPct.toFixed(1) + '%;">' +
-          escHtml(label) +
-          '</button>';
-      }
+      var folioInfo = computeZiweiFolioData(chart, palaces, byBranch, patterns, selBranch);
 
       astrolabeHtml =
         '<div class="zw-arc-hero">' +
-        '  <div class="zw-left-folio">' +
-        '    <div class="zw-folio-kicker">' +
-        '      <span class="ws-seal-stamp">' + escHtml(shortSeal) + '</span>' +
-        '      <span>' + escHtml((chart && chart.wuxingJuName) || '紫微天盘') + ' · ' + branchCh + '垣</span>' +
-        '    </div>' +
-        '    <div class="zw-big-palace">' + escHtml(palaceTitle) + '</div>' +
-        '    <div class="zw-star-pills">' +
-        '      <span class="zw-star-chip">' + escHtml(mainStarsText) + '</span>' +
-        '      <span class="zw-star-chip zw-star-chip--sub">' + escHtml(brightText) + (minorCount ? (' · ' + minorCount + '辅星') : '') + '</span>' +
-        '    </div>' +
-        '    <div class="zw-folio-divider"></div>' +
-        '    <p class="zw-folio-prose">' + escHtml(proseText) + '</p>' +
-        '    <div class="zw-folio-motto">' + escHtml(motto) + '</div>' +
-        '    <div class="zw-folio-sanfang">' + escHtml(sfSummary) + '</div>' +
-        '  </div>' +
-        '  <div class="zw-dial-rail" id="zwDialRail" title="上下滑动或滚轮拨转十二宫">' +
+        '  <div class="zw-left-folio" id="zwLeftFolio">' + renderZiweiFolioInner(folioInfo) + '</div>' +
+        '  <div class="zw-dial-rail" id="zwDialRail" title="上下拖动或滚轮转动十二宫">' +
         '    <canvas class="zw-dial-canvas" id="zwDialCanvas"></canvas>' +
-        '    <div class="zw-dial-palace-hits">' + dialHitsHtml + '</div>' +
-        '    <div class="zw-dial-tip">↕ 单指拨盘</div>' +
+        '    <div class="zw-dial-palace-hits" id="zwDialHits"></div>' +
+        '    <div class="zw-dial-tip">↕ 拨转罗盘</div>' +
         '  </div>' +
         '</div>';
     } else if (palaces.length) {
@@ -1054,44 +1323,15 @@
       '  </div>' +
       '</div>';
 
-    // 绘制右缘淡金弧盘并绑定触摸上下拖转 / 鼠标滚轮拨盘
+    // 挂载可转动右缘半截罗盘（支持实时拖转、惯性阻尼吸附、滚轮与星轨自转）
     var dialCanvas = document.getElementById('zwDialCanvas');
-    if (dialCanvas) {
-      drawZiweiThumbArc(dialCanvas, palaces, selBranch);
-    }
     var dialRail = document.getElementById('zwDialRail');
-    if (dialRail && palaces.length) {
-      var dragStartY = null;
-      var dragAccum = 0;
-      dialRail.addEventListener('pointerdown', function (e) {
-        if (e.target && e.target.hasAttribute('data-zw-branch')) return;
-        dragStartY = e.clientY;
-        dragAccum = 0;
-        if (dialRail.setPointerCapture) {
-          try { dialRail.setPointerCapture(e.pointerId); } catch (_) {}
-        }
-      });
-      dialRail.addEventListener('pointermove', function (e) {
-        if (dragStartY === null) return;
-        var dy = e.clientY - dragStartY;
-        dragStartY = e.clientY;
-        dragAccum += dy;
-        if (Math.abs(dragAccum) >= 34) {
-          var dir = dragAccum > 0 ? -1 : 1;
-          dragAccum = 0;
-          ziweiUi.selectedBranch = (selBranch + dir + 12) % 12;
-          renderQimenWorkspace();
-        }
-      });
-      var endDrag = function () { dragStartY = null; };
-      dialRail.addEventListener('pointerup', endDrag);
-      dialRail.addEventListener('pointercancel', endDrag);
-      dialRail.addEventListener('wheel', function (e) {
-        e.preventDefault();
-        var dir = e.deltaY > 0 ? 1 : -1;
-        ziweiUi.selectedBranch = (selBranch + dir + 12) % 12;
-        renderQimenWorkspace();
-      }, { passive: false });
+    var dialHits = document.getElementById('zwDialHits');
+    if (dialCanvas && dialRail && dialHits && palaces.length) {
+      mountZiweiThumbArc(dialRail, dialCanvas, dialHits, chart, palaces, byBranch, patterns, selBranch);
+    } else if (ziweiDialCleanup) {
+      ziweiDialCleanup();
+      ziweiDialCleanup = null;
     }
 
     var btnToggleMode = document.getElementById('btnToggleZwMode');
@@ -1139,7 +1379,7 @@
       });
     }
 
-    var zwCells = qimenMount.querySelectorAll('[data-zw-branch]');
+    var zwCells = qimenMount.querySelectorAll('.zw-classic-grid [data-zw-branch]');
     for (var bi = 0; bi < zwCells.length; bi++) {
       zwCells[bi].addEventListener('click', function () {
         ziweiUi.selectedBranch = parseInt(this.getAttribute('data-zw-branch'), 10);
@@ -1574,12 +1814,32 @@
       '  <path d="M 48 11 C 74 10, 91 28, 89 53 C 87 76, 68 90, 46 89 C 24 88, 10 70, 12 48" fill="none" stroke="currentColor" stroke-width="1.0" stroke-linecap="round" opacity="0.40" />' +
       '</svg>';
 
+    var QIMEN_DIR_DEG = { 4: -45, 9: 0, 2: 45, 3: -90, 5: 0, 7: 90, 8: -135, 1: 180, 6: 135 };
+    var needleDeg = QIMEN_DIR_DEG[selectedPalace ? selectedPalace.num : 9] || 0;
+    var qmTicks = '';
+    for (var qt = 0; qt < 24; qt++) {
+      var qa = (qt / 24) * Math.PI * 2;
+      var qMaj = qt % 3 === 0;
+      var rIn = qMaj ? 84 : 89;
+      qmTicks += '<line x1="' + (100 + Math.cos(qa) * rIn).toFixed(1) + '" y1="' + (100 + Math.sin(qa) * rIn).toFixed(1) +
+        '" x2="' + (100 + Math.cos(qa) * 94).toFixed(1) + '" y2="' + (100 + Math.sin(qa) * 94).toFixed(1) +
+        '" stroke="currentColor" stroke-width="' + (qMaj ? '0.65' : '0.4') + '" opacity="' + (qMaj ? '0.52' : '0.28') + '" />';
+    }
     var compassBgSvg =
       '<svg class="qm-compass-bg" viewBox="0 0 200 200" aria-hidden="true">' +
-      '  <circle cx="100" cy="100" r="94" fill="none" stroke="currentColor" stroke-width="0.6" opacity="0.55" />' +
-      '  <circle cx="100" cy="100" r="84" fill="none" stroke="currentColor" stroke-width="0.45" opacity="0.38" />' +
-      '  <circle cx="100" cy="100" r="68" fill="none" stroke="currentColor" stroke-width="0.45" stroke-dasharray="2 4" opacity="0.40" />' +
-      '  <circle cx="100" cy="100" r="46" fill="none" stroke="currentColor" stroke-width="0.4" opacity="0.28" />' +
+      '  <g class="qm-compass-outer">' +
+      '    <circle cx="100" cy="100" r="94" fill="none" stroke="currentColor" stroke-width="0.65" opacity="0.58" />' +
+      '    <circle cx="100" cy="100" r="84" fill="none" stroke="currentColor" stroke-width="0.45" opacity="0.38" />' +
+      qmTicks +
+      '  </g>' +
+      '  <g class="qm-compass-inner">' +
+      '    <circle cx="100" cy="100" r="68" fill="none" stroke="currentColor" stroke-width="0.55" stroke-dasharray="2.5 4.5" opacity="0.46" />' +
+      '    <circle cx="100" cy="100" r="46" fill="none" stroke="currentColor" stroke-width="0.4" stroke-dasharray="6 4" opacity="0.30" />' +
+      '  </g>' +
+      '  <g class="qm-compass-needle" style="transform:rotate(' + needleDeg + 'deg);">' +
+      '    <line x1="100" y1="12" x2="100" y2="28" stroke="#B8382F" stroke-width="1.1" stroke-linecap="round" opacity="0.72" />' +
+      '    <circle cx="100" cy="10" r="2.2" fill="#B8382F" opacity="0.78" />' +
+      '  </g>' +
       '</svg>';
 
     var isLuckDoor = selectedPalace && /开|休|生|景/.test(selectedPalace.door || '');
