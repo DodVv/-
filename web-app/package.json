@@ -1,0 +1,25 @@
+{
+  "name": "web-app",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "每日一算 —— 网页端（紫微斗数排盘、规则分析、大模型解读、行动引导与管理后台）",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "lucide-react": "^1.88.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  }
+}

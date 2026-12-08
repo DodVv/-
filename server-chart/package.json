@@ -8,9 +8,6 @@
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
     "demo": "tsx scripts/demo.ts",
-    "gen:harmony-sample": "tsx scripts/gen-harmony-sample.ts",
-    "validate:harmony": "tsx scripts/validate-harmony.ts",
-    "build:harmony": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-harmony.ps1",
     "test": "node scripts/run-tests.mjs",
     "typecheck": "tsc --noEmit",
     "smoke": "tsx scripts/chart-smoke.ts"
