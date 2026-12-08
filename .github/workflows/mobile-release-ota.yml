@@ -1,0 +1,257 @@
+name: Build Mobile Apps (APK + IPA) & OTA Hot Update
+
+on:
+  push:
+    tags:
+      - 'v*'
+      - 'ota-*'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: '发版模式：full（构建首版/新版 APK + IPA + 热更包）或 ota-only（仅发前端热更新包，30秒完成）'
+        required: true
+        default: 'full'
+        type: choice
+        options:
+          - full
+          - ota-only
+      version:
+        description: '版本号（如 1.0.0 或 1.0.1）'
+        required: true
+        default: '1.0.0'
+      notes:
+        description: '本次更新说明（会展示在手机端热更新弹窗中）'
+        required: false
+        default: '掌中乾坤 · 素宣白描前端样式与动效升级'
+
+permissions:
+  contents: write
+
+jobs:
+  # =========================================================================
+  # Job 1: 打包前端热更新包 www-bundle.zip + 生成 ota/manifest.json
+  # =========================================================================
+  build-ota:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      build_native: ${{ steps.meta.outputs.build_native }}
+      notes: ${{ steps.meta.outputs.notes }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release metadata
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VER="${{ github.event.inputs.version }}"
+            MODE="${{ github.event.inputs.mode }}"
+            NOTES="${{ github.event.inputs.notes }}"
+            if [ "$MODE" = "ota-only" ]; then
+              TAG="ota-${VER}"
+              NATIVE="false"
+            else
+              TAG="v${VER}"
+              NATIVE="true"
+            fi
+          else
+            TAG="${GITHUB_REF_NAME}"
+            VER="${TAG#v}"
+            VER="${VER#ota-}"
+            NOTES="掌中乾坤 ${TAG} 自动发布（支持手机端一键热更新）"
+            if [[ "$TAG" == ota-* ]]; then
+              NATIVE="false"
+            else
+              NATIVE="true"
+            fi
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "build_native=$NATIVE" >> "$GITHUB_OUTPUT"
+          echo "notes=$NOTES" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies & build web bundle
+        run: |
+          npm install --no-audit --no-fund
+          npm run build:vendor
+          npm run build:web
+          OTA_VERSION="${{ steps.meta.outputs.version }}" \
+          OTA_TAG="${{ steps.meta.outputs.tag }}" \
+          OTA_NOTES="${{ steps.meta.outputs.notes }}" \
+          npm run build:ota
+
+      - name: Upload OTA artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ota-bundle
+          path: |
+            ota/www-bundle.zip
+            ota/manifest.json
+
+  # =========================================================================
+  # Job 2: 构建 Android 安装包 (.apk)
+  # =========================================================================
+  build-android:
+    needs: build-ota
+    if: needs.build-ota.outputs.build_native == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js & JDK 21
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Build web assets & sync Capacitor Android
+        run: |
+          npm install --no-audit --no-fund
+          npm run build:vendor
+          npm run build:web
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Assemble Android APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          mkdir -p ../release-artifacts
+          cp app/build/outputs/apk/debug/app-debug.apk "../release-artifacts/zhangzhongqiankun-v${{ needs.build-ota.outputs.version }}-android.apk"
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: release-artifacts/*.apk
+
+  # =========================================================================
+  # Job 3: 构建 iOS 无签名安装包 (.ipa，支持巨魔 TrollStore / AltStore / Sideloadly)
+  # =========================================================================
+  build-ios:
+    needs: build-ota
+    if: needs.build-ota.outputs.build_native == 'true'
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build web assets & sync Capacitor iOS
+        run: |
+          npm install --no-audit --no-fund
+          npm run build:vendor
+          npm run build:web
+          if [ ! -d "ios" ]; then
+            npx cap add ios
+          fi
+          npx cap sync ios
+
+      - name: Build unsigned iOS App & package .ipa
+        run: |
+          cd ios/App
+          if [ -f "Podfile" ]; then
+            pod install
+            xcodebuild \
+              -workspace App.xcworkspace \
+              -scheme App \
+              -configuration Release \
+              -sdk iphoneos \
+              -derivedDataPath build \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              AD_HOC_CODE_SIGNING_ALLOWED=YES \
+              build
+          else
+            xcodebuild \
+              -project App.xcodeproj \
+              -scheme App \
+              -configuration Release \
+              -sdk iphoneos \
+              -derivedDataPath build \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              AD_HOC_CODE_SIGNING_ALLOWED=YES \
+              build
+          fi
+          mkdir -p Payload ../../release-artifacts
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -r "../../release-artifacts/zhangzhongqiankun-v${{ needs.build-ota.outputs.version }}-ios-unsigned.ipa" Payload
+
+      - name: Upload iOS IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipa
+          path: release-artifacts/*.ipa
+
+  # =========================================================================
+  # Job 4: 发布 GitHub Release 并回写 ota/manifest.json 触发手机端一键热更
+  # =========================================================================
+  publish-release:
+    needs: [build-ota, build-android, build-ios]
+    if: always() && needs.build-ota.result == 'success' && (needs.build-ota.outputs.build_native == 'false' || (needs.build-android.result == 'success' && needs.build-ios.result == 'success'))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist-release
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.build-ota.outputs.tag }}
+          name: "掌中乾坤 ${{ needs.build-ota.outputs.tag }}"
+          body: |
+            ## 掌中乾坤 ${{ needs.build-ota.outputs.tag }}
+            ${{ needs.build-ota.outputs.notes }}
+
+            ### 安装与热更新说明
+            - **安卓手机**：直接下载 `zhangzhongqiankun-*-android.apk` 安装。
+            - **苹果 iPhone**：下载 `zhangzhongqiankun-*-ios-unsigned.ipa`，通过 **巨魔 TrollStore / AltStore / Sideloadly / 自签证书** 安装。
+            - **后续前端样式升级**：无需重装 APK/IPA，在 App 顶栏点击「系统」→「检查并一键热更新」即可秒级热更 `www-bundle.zip`！
+          files: |
+            dist-release/*.apk
+            dist-release/*.ipa
+            dist-release/www-bundle.zip
+            dist-release/manifest.json
+
+      - name: Sync ota/manifest.json to main branch
+        run: |
+          mkdir -p ota
+          cp dist-release/manifest.json ota/manifest.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ota/manifest.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(ota): publish manifest for ${{ needs.build-ota.outputs.tag }}"
+            git push origin HEAD:main
+          fi

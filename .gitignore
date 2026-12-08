@@ -1,32 +1,25 @@
-# 依赖与构建产物
+.codegraph/
+.projectmem/
 node_modules/
-oh_modules/
-build/
-.hvigor/
-.cxx/
-dist/
-
-# 本地数据与测试库
+www/
+scratch/
+ota/www-bundle.zip
+assets/clench51/
+assets/video_ref/
+assets/liuyao/_qa_preview.png
+assets/v1-left-curl*.png
+assets/v1-left-fist.png
+assets/v1-right-*.png
 server-chart/data/
-*.sqlite
-*.sqlite-shm
-*.sqlite-wal
-
-# 环境变量
-.env
-.env.local
-
-# 签名材料（各自在本机 ~/.ohos 下，不入库）
-*.p12
-*.cer
-*.p7b
-local.properties
-
-# 日志与系统文件
-*.log
+server-chart/docs/docs/
+android/app/build/
+android/.gradle/
+android/app/src/main/assets/public/
+ios/App/build/
+ios/App/Pods/
+ios/App/App/public/
+server-chart/node_modules/
+server-chart/data/*.db-shm
+server-chart/data/*.db-wal
 .DS_Store
 Thumbs.db
-
-# 第三方上游仓库：只作抽取来源与对照，不入库
-# 需要时：git clone https://github.com/Renhuai123/ziwei-doushu.git ziwei-doushu
-ziwei-doushu/

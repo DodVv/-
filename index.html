@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>掌中乾坤 · 双掌玄仪</title>
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/v1-jinshi.css" />
+  <link rel="stylesheet" href="css/workspace.css" />
+</head>
+<body data-theme="v1" data-color-mode="day" data-viewport="wide">
+
+  <!-- 全局悬浮顶栏：昼览/夜观、宽屏/竖屏、音效与热更新/后端设置 -->
+  <header class="global-topbar">
+    <div class="topbar-brand"></div>
+
+    <div class="topbar-controls">
+      <div class="segmented-group segmented-group--theme" role="tablist" aria-label="夜观昼览主题切换">
+        <button class="ctrl-btn" data-set-color-mode="night" title="深砚玄墨 · 夜观暗色">
+          <span class="theme-glyph" aria-hidden="true">☽</span> 夜观
+        </button>
+        <button class="ctrl-btn is-active" data-set-color-mode="day" title="暖白素宣 · 昼览手稿">
+          <span class="theme-glyph" aria-hidden="true">☀</span> 昼览
+        </button>
+      </div>
+
+      <div class="segmented-group segmented-group--viewport" role="tablist" aria-label="屏幕形态切换">
+        <button class="ctrl-btn is-active" data-set-viewport="wide">宽屏展陈</button>
+        <button class="ctrl-btn" data-set-viewport="mobile">手机真机 390×844</button>
+      </div>
+
+      <button class="ctrl-btn ctrl-btn--outline" id="btnSensorToggle" title="开启或静默手机水平仪与摇一摇传感">
+        <span id="sensorIcon">◎</span> <span class="hide-on-mobile">传感</span>
+      </button>
+
+      <button class="ctrl-btn ctrl-btn--outline" id="btnAudioToggle" title="切换攥拳音效">
+        <span id="audioIcon">♪</span> <span class="hide-on-mobile">清音</span>
+      </button>
+
+      <button class="ctrl-btn ctrl-btn--outline" id="btnOpenApiConfig" title="配置后端接口与手机一键热更新">
+        <span class="hide-on-mobile">系统 · </span><span id="apiModeLabel">Mock</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 外层舞台（手机竖屏模式下居中呈现真机框） -->
+  <div class="app-outer">
+    <main class="app-stage" id="appStage">
+      <div class="mobile-notch" aria-hidden="true"></div>
+
+      <!-- ================= 视图 1：双掌门户首页 ================= -->
+      <section class="view-layer portal-layer is-active" id="viewPortal" aria-label="双掌门户">
+
+        <!-- V1 无界星仪天圆弧线装饰（彻底去四方线框） -->
+        <div class="v1-only v1-celestial-arcs" aria-hidden="true">
+          <svg class="v1-arc-svg" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice">
+            <circle cx="600" cy="410" r="356" fill="none" stroke="currentColor" stroke-width="0.65" stroke-dasharray="2 8" opacity="0.42" />
+            <circle cx="600" cy="410" r="468" fill="none" stroke="currentColor" stroke-width="0.5" opacity="0.24" />
+            <path d="M 110 86 A 560 560 0 0 1 1090 86" fill="none" stroke="currentColor" stroke-width="0.7" opacity="0.34" />
+            <path d="M 110 714 A 560 560 0 0 0 1090 714" fill="none" stroke="currentColor" stroke-width="0.7" opacity="0.34" />
+          </svg>
+        </div>
+
+        <div class="v1-only v1-center-crest">
+          <div class="v1-seal-stamp">手握乾坤 · 一掌定策</div>
+          <h1 class="v1-main-title">掌中乾坤</h1>
+          <div class="v1-sub-ganzhi" id="v1GanzhiClock">推演时辰中…</div>
+        </div>
+
+        <div class="v1-only v1-side-plaque v1-side-plaque--left">
+          <span class="v1-plaque-tag">LEFT PALM · 术数天机</span>
+          <div class="v1-plaque-title">紫微 · 六爻 · 奇门</div>
+          <div class="v1-plaque-desc">指节六铭直达紫微、玄龟六爻与奇门，<br/>掌心八卦对应八大命理专题。</div>
+        </div>
+
+        <div class="v1-only v1-side-plaque v1-side-plaque--right">
+          <span class="v1-plaque-tag">RIGHT PALM · 辩证破局</span>
+          <div class="v1-plaque-title">实事问策</div>
+          <div class="v1-plaque-desc">五指五论直达复盘、摸底与矛盾破局，<br/>掌根实事求是承接左掌定策。</div>
+        </div>
+
+        <div class="v1-only v1-bottom-tip">
+          轻点掌上任意字铭直达对应功能 · 攥拳展掌推入无框星仪空间
+        </div>
+
+        <!-- 手机端专属：水平仪物理离合召手玄印台（按住左倾召右手，右倾召左手，支持左右拖曳无缝兜底） -->
+        <div class="mobile-summon-dock" id="mobileSummonDock" aria-label="手机水平仪召手玄印台">
+          <div class="summon-level-rail">
+            <button type="button" class="summon-wing summon-wing--right" id="btnQuickRight" title="左倾或轻点召右手">
+              <span class="wing-arrow">←</span>
+              <span class="wing-copy"><strong>左倾召右</strong><em>实事问策</em></span>
+            </button>
+            <div class="summon-meter-readout" id="summonReadout">中立星仪 · 0°</div>
+            <button type="button" class="summon-wing summon-wing--left" id="btnQuickLeft" title="右倾或轻点召左手">
+              <span class="wing-copy"><strong>右倾召左</strong><em>术数天机</em></span>
+              <span class="wing-arrow">→</span>
+            </button>
+          </div>
+
+          <div class="summon-arc-track" aria-hidden="true">
+            <div class="summon-arc-fill" id="summonArcFill"></div>
+            <span class="summon-detent summon-detent--left"></span>
+            <span class="summon-detent summon-detent--mid"></span>
+            <span class="summon-detent summon-detent--right"></span>
+            <div class="summon-bead" id="summonBead"></div>
+          </div>
+
+          <div class="summon-clutch-wrap">
+            <button type="button" class="summon-clutch-btn" id="btnSummonClutch" aria-label="按住启动水平仪倾斜召手">
+              <span class="clutch-ring-outer" aria-hidden="true"></span>
+              <span class="clutch-ring-inner" aria-hidden="true"></span>
+              <span class="clutch-core">
+                <span class="clutch-glyph" id="clutchGlyph">乾坤</span>
+                <span class="clutch-label" id="clutchLabel">按住 · 倾斜召手</span>
+              </span>
+            </button>
+            <div class="summon-subhint" id="summonSubhint">按住玄印左右倾手机（或按住左右轻拖）召出单掌</div>
+          </div>
+        </div>
+
+        <!-- 双掌画布容器 -->
+        <div class="hand-canvas-wrap" id="handCanvasWrap">
+          <canvas class="hand-canvas" id="canvasV1"></canvas>
+
+          <!-- 左右手交互热区与蓄力提示徽章 -->
+          <button class="hand-hotspot" id="hotspotLeft" aria-label="选择左掌奇门观象，单击或长按攥拳进入">
+            <span class="charge-badge charge-badge--left" id="badgeLeft">
+              <span class="badge-text">握左掌 · 奇门观象</span>
+            </span>
+          </button>
+
+          <button class="hand-hotspot" id="hotspotRight" aria-label="选择右掌实事问策，单击或长按攥拳进入">
+            <span class="charge-badge charge-badge--right" id="badgeRight">
+              <span class="badge-text">握右掌 · 实事问策</span>
+            </span>
+          </button>
+        </div>
+      </section>
+
+      <!-- ================= 视图 2：左掌 · 术数天机无框星仪舞台 ================= -->
+      <section class="view-layer workspace-layer" id="viewQimen" aria-label="术数天机无框星仪舞台">
+        <div class="ws-backdrop" data-action="release-home" aria-hidden="true"></div>
+        <div class="ws-cosmos-stage ws-cosmos-stage--qimen">
+          <header class="workspace-header">
+            <div class="ws-title-group">
+              <span class="ws-seal-orb ws-seal-orb--qimen">天机</span>
+              <div class="ws-title-meta">
+                <h2 class="ws-heading" id="leftWsHeading">紫微天盘</h2>
+                <span class="ws-heading-sub" id="leftWsSub">LEFT PALM · 观象察微</span>
+              </div>
+            </div>
+            <button class="ws-back-btn" data-action="release-home" title="收仪归掌（或按 Esc）">
+              <span class="ws-back-glyph">↻</span> 归掌
+            </button>
+          </header>
+          <div class="workspace-scroll">
+            <div class="ws-stage" id="qimenWorkspaceMount"></div>
+          </div>
+          <nav class="ws-arc-dock ws-arc-dock--qimen" id="leftWsNav" aria-label="左掌三器切换">
+            <button class="ws-arc-tab is-active" data-left-tab="ziwei">
+              <span class="arc-name">紫微经折</span>
+            </button>
+            <button class="ws-arc-tab" data-left-tab="liuyao">
+              <span class="arc-name">纸上六爻</span>
+            </button>
+            <button class="ws-arc-tab" data-left-tab="qimen">
+              <span class="arc-name">奇门九宫</span>
+            </button>
+          </nav>
+        </div>
+      </section>
+
+      <!-- ================= 视图 3：右掌 · 实事问策古卷案台 ================= -->
+      <section class="view-layer workspace-layer" id="viewStrategy" aria-label="实事问策古卷案台">
+        <div class="ws-backdrop" data-action="release-home" aria-hidden="true"></div>
+        <div class="ws-cosmos-stage ws-cosmos-stage--mao">
+          <header class="workspace-header">
+            <div class="ws-title-group">
+              <span class="ws-seal-orb ws-seal-orb--mao">策论</span>
+              <div class="ws-title-meta">
+                <h2 class="ws-heading" id="rightWsHeading">实事问策</h2>
+                <span class="ws-heading-sub" id="rightWsSub">RIGHT PALM · 辩证破局</span>
+              </div>
+            </div>
+            <button class="ws-back-btn" data-action="release-home" title="收卷归掌（或按 Esc）">
+              <span class="ws-back-glyph">↻</span> 归掌
+            </button>
+          </header>
+          <div class="workspace-scroll">
+            <div class="ws-stage" id="strategyWorkspaceMount"></div>
+          </div>
+          <nav class="ws-arc-dock ws-arc-dock--mao" id="rightWsNav" aria-label="右掌三卷切换">
+            <button class="ws-arc-tab is-active" data-right-tab="ask">
+              <span class="arc-name">破局定策</span>
+            </button>
+            <button class="ws-arc-tab" data-right-tab="today">
+              <span class="arc-name">今日实践</span>
+            </button>
+            <button class="ws-arc-tab" data-right-tab="history">
+              <span class="arc-name">问策档案</span>
+            </button>
+          </nav>
+        </div>
+      </section>
+
+      <!-- 转场涟漪遮罩 -->
+      <div class="clench-transition-veil" id="transitionVeil"></div>
+    </main>
+  </div>
+
+  <!-- 后端接口联调与配置侧滑抽屉 -->
+  <div class="api-drawer-backdrop" id="apiBackdrop"></div>
+  <aside class="api-drawer" id="apiDrawer" aria-label="后端接口接入配置">
+    <div class="api-drawer-head">
+      <div>
+        <strong style="font-family:var(--font-serif);font-size:16px;letter-spacing:0.08em;">热更新与后端联调</strong>
+        <div style="font-size:11.5px;opacity:0.7;margin-top:2px;">支持手机端一键热更新前端样式，及后端 Mock / 实时切换</div>
+      </div>
+      <button class="ctrl-btn ctrl-btn--outline" id="btnCloseApiConfig">关闭</button>
+    </div>
+    <div class="api-drawer-body">
+      <div class="ota-card" id="otaPanel">
+        <div class="ota-card-head">
+          <span class="ota-card-title">前端一键热更新（OTA）</span>
+          <span class="ota-ver-pill" id="otaCurrentVer">v1.0.0</span>
+        </div>
+        <div class="ota-card-desc" id="otaStatusText">连接 GitHub Releases，后续修改前端样式无需重装 APK / IPA。</div>
+        <div class="ota-progress-bar" id="otaProgressWrap" style="display:none;">
+          <div class="ota-progress-fill" id="otaProgressFill"></div>
+        </div>
+        <div class="api-action-row" style="margin-top:10px;">
+          <button class="ws-primary-btn ws-primary-btn--mao" id="btnOtaCheckUpdate" style="margin-top:0;flex:1;">检查并一键热更新</button>
+          <button class="ctrl-btn ctrl-btn--outline" id="btnOtaRollback" style="padding:9px 12px;" title="如遇异常可一键回退到安装包内置版本">回滚首版</button>
+        </div>
+      </div>
+
+      <div class="api-form-group" style="margin-top:16px;">
+        <label class="api-form-label">数据源模式</label>
+        <div class="ws-tabs" style="margin-bottom:0;">
+          <button class="ws-tab" id="btnModeMock" data-api-mode="mock">离线 Mock（本地引擎）</button>
+          <button class="ws-tab" id="btnModeLive" data-api-mode="live">真实后端（HTTP / SSE）</button>
+        </div>
+      </div>
+
+      <div class="api-form-group">
+        <label class="api-form-label" for="apiBaseUrlInput">后端服务地址（Base URL，同源托管可留空）</label>
+        <input class="ws-input" id="apiBaseUrlInput" placeholder="例如 http://127.0.0.1:8788（server-chart 本地联调端口，同源可留空）" />
+      </div>
+
+      <div class="api-form-group">
+        <label class="api-form-label" for="apiTokenInput">Authorization Token（可选）</label>
+        <input class="ws-input" id="apiTokenInput" type="password" placeholder="后端无需鉴权可留空" />
+      </div>
+
+      <div class="api-action-row">
+        <button class="ws-primary-btn ws-primary-btn--qimen" id="btnSaveApiConfig" style="margin-top:0;flex:1;">保存配置</button>
+        <button class="ctrl-btn ctrl-btn--outline" id="btnTestApiHealth" style="padding:10px 14px;">测试连通</button>
+      </div>
+      <div class="api-status-pill" id="apiHealthStatus">当前模式：离线 Mock（无需启动后端即可演示）</div>
+
+      <strong style="display:block;margin-top:16px;">新版后端接口清单：</strong>
+      <table class="api-table">
+        <thead>
+          <tr><th>接口路径</th><th>用途与状态</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>GET /healthz</code></td><td>服务探活（<code>server-chart</code>）</td></tr>
+          <tr><td><code>POST /api/chart</code></td><td>左掌·紫微斗数十二宫排盘 + 格局分析（已接入）</td></tr>
+          <tr><td><code>GET / DELETE /api/charts</code></td><td>左掌·历史命盘读取与删除（已接入）</td></tr>
+          <tr><td><code>POST /api/chart/interpret</code></td><td>左掌·DeepSeek 13 主题 + 流年/追问解读（已接入）</td></tr>
+          <tr><td><code>POST /api/chart/prompt</code></td><td>左掌·解读依据透明预览（已接入）</td></tr>
+          <tr><td><code>POST /api/guide</code></td><td>右掌·实事问策与左右掌直通定策（已接入）</td></tr>
+          <tr><td><code>GET /api/guides · /today</code></td><td>右掌·问策历史、详情、删除与今日待办（已接入）</td></tr>
+          <tr><td><code>POST /api/guide/review</code></td><td>右掌·行动复盘打卡与下步建议（已接入）</td></tr>
+          <tr><td><code>POST /api/divine</code></td><td>左掌·六爻摇钱占卜（<code>server-divine</code> 契约已预留，自动本地推演兜底）</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </aside>
+
+  <!-- 离线 3D 物理引擎（Three.js + cannon-es）与经典脚本按依赖顺序加载 -->
+  <script defer src="js/vendor/three-cannon.js"></script>
+  <script defer src="js/core/state.js"></script>
+  <script defer src="js/core/otaUpdater.js"></script>
+  <script defer src="js/core/motionController.js"></script>
+  <script defer src="js/core/qimen.js"></script>
+  <script defer src="js/core/liuyao.js"></script>
+  <script defer src="js/core/liuyao3d.js"></script>
+  <script defer src="js/core/maoEngine.js"></script>
+  <script defer src="js/core/apiClient.js"></script>
+  <script defer src="js/core/clenchController.js"></script>
+  <script defer src="js/v1/fontsV1.js"></script>
+  <script defer src="js/v1/handTrack.js"></script>
+  <script defer src="js/v1/handArtV1.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>

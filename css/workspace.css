@@ -1,0 +1,1804 @@
+/* ==========================================================================
+   掌中乾坤 · 素宣白描手稿美学工作台（双色兼容：默认暖白素宣 + 一键夜观玄墨）
+   - 紫微经折：右缘单手拇指拨弧十二宫 + 大留白手卷朱批 + 可折生辰题签
+   - 纸上六爻：35° 透视宣纸后天八卦盘 + Three.js/cannon-es 3D 白描物理滚钱
+   - 奇门九宫：零实心方块淡金洛书暗格 + 实时手绘朱笔红圈 + 无框断语
+   - 右掌问策：宣纸朱批策论手卷 + 红星批注 + 手绘圆圈实践勾选
+   ========================================================================== */
+
+:root {
+  --ws-paper: #F5F2E8;
+  --ws-paper-card: rgba(253, 250, 243, 0.84);
+  --ws-paper-soft: rgba(252, 249, 242, 0.68);
+  --ws-ink: #26231F;
+  --ws-ink-mid: #4E4840;
+  --ws-ink-muted: #827A6C;
+  --ws-gold: #B6893E;
+  --ws-gold-line: rgba(182, 137, 62, 0.30);
+  --ws-gold-faint: rgba(182, 137, 62, 0.16);
+  --ws-cinnabar: #B8382F;
+  --ws-cinnabar-soft: rgba(184, 56, 47, 0.085);
+  --ws-cinnabar-line: rgba(184, 56, 47, 0.32);
+  --ws-qimen: #244C63;
+  --ws-qimen-soft: rgba(36, 76, 99, 0.085);
+  --ws-qimen-line: rgba(36, 76, 99, 0.28);
+  --ws-font-brush: "STXingkai", "KaiTi", "STKaiti", serif;
+  --ws-font-serif: "STZhongsong", "Songti SC", "SimSun", serif;
+  --ws-font-kai: "KaiTi", "STKaiti", "FangSong", serif;
+}
+
+body[data-color-mode="night"] {
+  --ws-paper: #090C13;
+  --ws-paper-card: rgba(16, 20, 30, 0.80);
+  --ws-paper-soft: rgba(18, 22, 32, 0.62);
+  --ws-ink: #EFE7D8;
+  --ws-ink-mid: #C8BFA9;
+  --ws-ink-muted: #8E8778;
+  --ws-gold: #DFB96E;
+  --ws-gold-line: rgba(223, 185, 110, 0.28);
+  --ws-gold-faint: rgba(223, 185, 110, 0.12);
+  --ws-cinnabar: #E65A4E;
+  --ws-cinnabar-soft: rgba(230, 90, 78, 0.12);
+  --ws-cinnabar-line: rgba(230, 90, 78, 0.38);
+  --ws-qimen: #82C2D8;
+  --ws-qimen-soft: rgba(130, 194, 216, 0.12);
+  --ws-qimen-line: rgba(130, 194, 216, 0.34);
+}
+
+/* ==================== 1. 全屏素宣手稿工作台层 ==================== */
+.workspace-layer {
+  z-index: 32;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding: 0;
+  color: var(--ws-ink);
+}
+
+.ws-backdrop {
+  position: absolute;
+  inset: 0;
+  background-color: var(--ws-paper);
+  background-image:
+    radial-gradient(ellipse 76% 52% at 50% 40%, rgba(255, 253, 247, 0.88) 0%, rgba(244, 239, 226, 0.56) 68%, rgba(232, 225, 208, 0.78) 100%),
+    repeating-linear-gradient(0deg, rgba(182, 137, 62, 0.032) 0px, rgba(182, 137, 62, 0.032) 1px, transparent 1px, transparent 28px),
+    repeating-linear-gradient(90deg, rgba(182, 137, 62, 0.024) 0px, rgba(182, 137, 62, 0.024) 1px, transparent 1px, transparent 28px);
+  z-index: 1;
+}
+
+body[data-color-mode="night"] .ws-backdrop {
+  background-color: var(--ws-paper);
+  background-image:
+    radial-gradient(ellipse 72% 52% at 50% 42%, rgba(20, 26, 39, 0.72) 0%, rgba(9, 12, 19, 0.94) 76%),
+    repeating-linear-gradient(0deg, rgba(223, 185, 110, 0.025) 0px, rgba(223, 185, 110, 0.025) 1px, transparent 1px, transparent 32px),
+    repeating-linear-gradient(90deg, rgba(223, 185, 110, 0.02) 0px, rgba(223, 185, 110, 0.02) 1px, transparent 1px, transparent 32px);
+}
+
+.ws-cosmos-stage {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  max-width: 1080px;
+  height: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-top: var(--topbar-h);
+}
+
+body[data-viewport="mobile"] .ws-cosmos-stage {
+  max-width: 100%;
+  padding-top: 40px;
+}
+
+@media (max-width: 680px) {
+  .ws-cosmos-stage {
+    padding-top: 44px;
+  }
+}
+
+/* ==================== 2. 顶部极简手稿眉栏 ==================== */
+.workspace-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 24px 8px;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 15;
+}
+
+.ws-title-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ws-seal-orb {
+  display: none; /* 素宣手稿风弃用重圆印，以纯净书法大标题立住视觉重心 */
+}
+
+.ws-title-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ws-heading {
+  font-family: var(--ws-font-brush);
+  font-size: 30px;
+  font-weight: 400;
+  letter-spacing: 0.16em;
+  line-height: 1.06;
+  color: var(--ws-ink);
+}
+
+.ws-heading-sub {
+  font-family: var(--ws-font-kai);
+  font-size: 11.5px;
+  letter-spacing: 0.14em;
+  color: var(--ws-ink-muted);
+}
+
+.ws-back-btn {
+  appearance: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--ws-paper-card);
+  border: 0.9px solid var(--ws-gold-line);
+  font-family: var(--ws-font-kai);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: var(--ws-ink-mid);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition: all 0.2s ease;
+  flex-shrink: 0;
+}
+
+.ws-back-btn:hover {
+  border-color: var(--ws-cinnabar-line);
+  color: var(--ws-cinnabar);
+}
+
+.ws-cosmos-stage--mao .ws-back-btn {
+  background: var(--ws-cinnabar-soft);
+  border-color: var(--ws-cinnabar-line);
+  color: var(--ws-cinnabar);
+}
+
+/* ==================== 3. 流体内容滚动画幅 ==================== */
+.workspace-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 2px 0 92px;
+  -webkit-overflow-scrolling: touch;
+  position: relative;
+  z-index: 6;
+}
+
+.workspace-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.workspace-scroll::-webkit-scrollbar-thumb {
+  background: var(--ws-gold-line);
+  border-radius: 999px;
+}
+
+.ws-stage {
+  width: 100%;
+  position: relative;
+}
+
+/* 底部柔雾护航，防止正文从底部胶囊背后穿透太杂 */
+.ws-cosmos-stage::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 82px;
+  pointer-events: none;
+  z-index: 12;
+  background: linear-gradient(to top, var(--ws-paper) 28%, transparent 100%);
+}
+
+/* ==================== 4. 底部极轻盈纸感导航胶囊 ==================== */
+.ws-arc-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 20;
+  width: min(344px, calc(100% - 36px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--ws-paper-card);
+  border: 0.9px solid var(--ws-gold-line);
+  box-shadow: 0 6px 22px rgba(64, 52, 34, 0.06);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.ws-arc-tab {
+  appearance: none;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-family: var(--ws-font-kai);
+  font-size: 12.5px;
+  letter-spacing: 0.1em;
+  color: var(--ws-ink-muted);
+  transition: all 0.22s ease;
+  white-space: nowrap;
+}
+
+.ws-arc-tab.is-active {
+  color: var(--ws-qimen);
+  background: var(--ws-qimen-soft);
+  font-weight: 600;
+}
+
+.ws-arc-tab[data-left-tab="liuyao"].is-active,
+.ws-arc-dock--mao .ws-arc-tab.is-active {
+  color: var(--ws-cinnabar);
+  background: var(--ws-cinnabar-soft);
+  font-weight: 600;
+}
+
+/* ==================== 5. 通用素宣手稿原子组件 ==================== */
+.ws-seal-stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1.1px solid rgba(184, 56, 47, 0.72);
+  border-radius: 2px;
+  color: var(--ws-cinnabar);
+  font-family: var(--ws-font-kai);
+  font-size: 11px;
+  line-height: 1;
+  background: rgba(184, 56, 47, 0.04);
+  transform: rotate(-3deg);
+  flex-shrink: 0;
+}
+
+.ws-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-family: var(--ws-font-kai);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--ws-qimen);
+  background: var(--ws-paper-card);
+  border: 0.8px solid var(--ws-qimen-line);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ws-badge--mao {
+  color: var(--ws-cinnabar);
+  background: var(--ws-cinnabar-soft);
+  border-color: var(--ws-cinnabar-line);
+}
+
+.ws-ghost-btn,
+.ws-pill-btn {
+  appearance: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--ws-paper-card);
+  border: 0.85px solid var(--ws-gold-line);
+  font-family: var(--ws-font-kai);
+  font-size: 11.5px;
+  letter-spacing: 0.1em;
+  color: var(--ws-ink-mid);
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.ws-ghost-btn:hover,
+.ws-pill-btn:hover {
+  border-color: var(--ws-qimen-line);
+  color: var(--ws-ink);
+}
+
+.ws-pill-btn.is-active {
+  color: var(--ws-qimen);
+  background: var(--ws-qimen-soft);
+  border-color: var(--ws-qimen-line);
+  font-weight: 600;
+}
+
+.ws-pill-btn--mao.is-active {
+  color: var(--ws-cinnabar);
+  background: var(--ws-cinnabar-soft);
+  border-color: var(--ws-cinnabar-line);
+}
+
+.ws-primary-btn {
+  appearance: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  font-family: var(--ws-font-kai);
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  transition: all 0.2s ease;
+  border: 1px solid var(--ws-gold-line);
+  background: var(--ws-paper-card);
+  color: var(--ws-ink);
+}
+
+.ws-primary-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ws-primary-btn--gold,
+.ws-primary-btn--qimen {
+  background: rgba(36, 76, 99, 0.09);
+  border-color: var(--ws-qimen-line);
+  color: var(--ws-qimen);
+  font-weight: 600;
+}
+.ws-primary-btn--gold:hover:not(:disabled),
+.ws-primary-btn--qimen:hover:not(:disabled) {
+  background: rgba(36, 76, 99, 0.15);
+}
+
+.ws-primary-btn--mao {
+  background: var(--ws-cinnabar-soft);
+  border-color: rgba(184, 56, 47, 0.45);
+  color: var(--ws-cinnabar);
+  font-weight: 600;
+}
+.ws-primary-btn--mao:hover:not(:disabled) {
+  background: rgba(184, 56, 47, 0.15);
+}
+
+.ws-del-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: var(--ws-ink-muted);
+  font-size: 12px;
+  padding: 2px 6px;
+}
+.ws-del-btn:hover { color: var(--ws-cinnabar); }
+
+.ws-input,
+.ws-textarea {
+  width: 100%;
+  appearance: none;
+  background: var(--ws-paper-card);
+  border: 0.85px solid var(--ws-gold-line);
+  border-radius: 10px;
+  padding: 8px 11px;
+  font-family: var(--ws-font-serif);
+  font-size: 13px;
+  color: var(--ws-ink);
+  outline: none;
+  transition: border-color 0.2s ease;
+}
+.ws-input:focus,
+.ws-textarea:focus {
+  border-color: var(--ws-cinnabar-line);
+}
+
+.ws-ink-line-input {
+  width: 100%;
+  border: none;
+  border-bottom: 0.85px solid var(--ws-gold-line);
+  background: transparent;
+  padding: 6px 2px;
+  font-family: var(--ws-font-serif);
+  font-size: 13px;
+  color: var(--ws-ink);
+  outline: none;
+}
+.ws-ink-line-input::placeholder {
+  color: var(--ws-ink-muted);
+  opacity: 0.78;
+}
+.ws-ink-line-input:focus {
+  border-bottom-color: var(--ws-cinnabar-line);
+}
+
+.ws-error-bar {
+  margin: 10px 24px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 0.9px solid var(--ws-cinnabar-line);
+  background: var(--ws-cinnabar-soft);
+  color: var(--ws-cinnabar);
+  font-size: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.ws-ink-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--ws-font-kai);
+  font-size: 12.5px;
+  color: var(--ws-ink-muted);
+}
+.ws-ink-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ws-cinnabar);
+  animation: wsPulseDot 1.2s ease-in-out infinite;
+}
+@keyframes wsPulseDot {
+  0%, 100% { opacity: 0.28; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+.ws-stream-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 13px;
+  background: var(--ws-cinnabar);
+  margin-left: 3px;
+  vertical-align: -2px;
+  animation: wsPulseDot 0.8s infinite;
+}
+
+.r-highlight {
+  background: linear-gradient(transparent 62%, rgba(184, 56, 47, 0.14) 62%);
+  padding: 0 2px;
+}
+
+/* ==================== 6. 紫微经折（方案二 · 右缘单手拇指拨弧十二宫） ==================== */
+.zw-folio-stage {
+  position: relative;
+  min-height: 540px;
+  padding: 8px 24px 16px;
+  overflow: hidden;
+}
+
+.zw-folio-rule-left {
+  position: absolute;
+  left: 16px;
+  top: 10px;
+  bottom: 24px;
+  width: 1px;
+  background: linear-gradient(to bottom, transparent, var(--ws-gold-line) 12%, var(--ws-gold-line) 88%, transparent);
+  pointer-events: none;
+}
+
+/* 左侧大留白手卷阅读区 + 右缘超大可拨转弧盘 */
+.zw-arc-hero {
+  position: relative;
+  min-height: 416px;
+  display: flex;
+  align-items: stretch;
+  margin-bottom: 10px;
+}
+
+.zw-left-folio {
+  position: relative;
+  z-index: 6;
+  width: min(52%, 198px);
+  padding-top: 14px;
+  pointer-events: auto;
+}
+
+.zw-folio-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--ws-font-kai);
+  font-size: 11.5px;
+  letter-spacing: 0.15em;
+  color: var(--ws-gold);
+}
+
+.zw-big-palace {
+  margin-top: 10px;
+  font-family: var(--ws-font-brush);
+  font-size: 42px;
+  letter-spacing: 0.08em;
+  color: var(--ws-ink);
+  line-height: 1.05;
+}
+
+.zw-star-pills {
+  margin-top: 9px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.zw-star-chip {
+  font-family: var(--ws-font-kai);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  color: var(--ws-cinnabar);
+  background: var(--ws-cinnabar-soft);
+  border: 0.8px solid var(--ws-cinnabar-line);
+  padding: 2px 10px;
+  border-radius: 999px;
+}
+
+.zw-star-chip--sub {
+  color: var(--ws-qimen);
+  background: var(--ws-qimen-soft);
+  border-color: var(--ws-qimen-line);
+}
+
+.zw-folio-divider {
+  margin: 15px 0 12px;
+  height: 1px;
+  width: 142px;
+  background: linear-gradient(90deg, var(--ws-cinnabar-line), var(--ws-gold-faint), transparent);
+}
+
+.zw-folio-prose {
+  font-family: var(--ws-font-serif);
+  font-size: 13.5px;
+  line-height: 1.9;
+  color: var(--ws-ink-mid);
+  letter-spacing: 0.03em;
+}
+
+.zw-folio-motto {
+  margin-top: 14px;
+  font-family: var(--ws-font-brush);
+  font-size: 21px;
+  color: var(--ws-cinnabar);
+  letter-spacing: 0.08em;
+  line-height: 1.4;
+}
+
+.zw-folio-sanfang {
+  margin-top: 12px;
+  font-family: var(--ws-font-kai);
+  font-size: 11px;
+  color: var(--ws-ink-muted);
+  letter-spacing: 0.08em;
+  line-height: 1.65;
+}
+
+/* 右缘超大单手拇指拨弧盘（支持触摸拖转、滚轮、点击宫位） */
+.zw-dial-rail {
+  position: absolute;
+  right: -24px;
+  top: -10px;
+  bottom: -10px;
+  width: 215px;
+  z-index: 4;
+  touch-action: pan-x;
+  cursor: ns-resize;
+  user-select: none;
+}
+
+.zw-dial-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.zw-dial-palace-hits {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.zw-dial-hit {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  appearance: none;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  padding: 8px 14px;
+  font-family: var(--ws-font-kai);
+  font-size: 12.5px;
+  letter-spacing: 0.08em;
+  color: var(--ws-ink-muted);
+  transition: color 0.18s ease, transform 0.18s ease;
+  white-space: nowrap;
+}
+
+.zw-dial-hit.is-selected {
+  color: var(--ws-cinnabar);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.zw-dial-hit.is-sanfang:not(.is-selected) {
+  color: var(--ws-qimen);
+}
+
+.zw-dial-tip {
+  position: absolute;
+  right: 34px;
+  bottom: 18px;
+  font-family: var(--ws-font-kai);
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  color: var(--ws-ink-muted);
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+/* 底部微圆角宣纸生辰题签条（轻触展开修改/古盘/档案） */
+.zw-fold-sheet {
+  position: relative;
+  z-index: 8;
+  margin-top: 6px;
+  padding: 12px 15px;
+  border-radius: 14px;
+  border: 0.85px solid var(--ws-gold-line);
+  background: var(--ws-paper-card);
+  backdrop-filter: blur(6px);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.zw-fold-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.zw-fold-label {
+  font-family: var(--ws-font-kai);
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  color: var(--ws-ink-muted);
+}
+
+.zw-fold-val {
+  font-family: var(--ws-font-serif);
+  font-size: 13px;
+  color: var(--ws-ink);
+  letter-spacing: 0.05em;
+}
+
+.zw-fold-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.zw-drawer-card {
+  margin-top: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 0.85px solid var(--ws-gold-line);
+  background: var(--ws-paper-card);
+}
+
+.zw-form-inline {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.zw-hist-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.zw-hist-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 0.8px solid var(--ws-gold-line);
+  background: var(--ws-paper-soft);
+}
+.zw-hist-pill.is-active {
+  border-color: var(--ws-cinnabar-line);
+  background: var(--ws-cinnabar-soft);
+}
+.zw-hist-open {
+  appearance: none;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-family: var(--ws-font-kai);
+  font-size: 11.5px;
+  color: var(--ws-ink);
+}
+
+/* 古制四边排盘（按需切换，保留极简宣纸金丝格） */
+.zw-classic-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--ws-gold-line);
+  border: 0.85px solid var(--ws-gold-line);
+  border-radius: 10px;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.zw-palace {
+  appearance: none;
+  border: none;
+  background: var(--ws-paper);
+  padding: 8px 6px;
+  min-height: 82px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ws-ink);
+}
+.zw-palace.is-selected {
+  background: var(--ws-cinnabar-soft);
+}
+.zw-palace.is-sanfang:not(.is-selected) {
+  background: var(--ws-qimen-soft);
+}
+.zw-palace-top {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--ws-font-kai);
+  font-size: 11px;
+  color: var(--ws-ink-muted);
+}
+.zw-palace-name { color: var(--ws-ink); font-weight: 600; }
+.zw-palace-stars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.zw-star--major { color: var(--ws-cinnabar); font-weight: 600; }
+.zw-sihua {
+  font-style: normal;
+  font-size: 9.5px;
+  padding: 0 2px;
+  margin-left: 1px;
+  border-radius: 2px;
+  color: var(--ws-cinnabar);
+}
+.zw-center-altar {
+  grid-column: 2 / span 2;
+  grid-row: 2 / span 2;
+  background: var(--ws-paper-soft);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+}
+
+/* DeepSeek 论命手卷区（自然延展在拨弧下方，零厚重卡片） */
+.zw-interpret-folio {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 0.85px dashed var(--ws-gold-line);
+}
+
+.zw-section-kicker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.zw-section-title {
+  font-family: var(--ws-font-kai);
+  font-size: 12.5px;
+  letter-spacing: 0.14em;
+  color: var(--ws-qimen);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.zw-topic-pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.zw-ask-row {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.zw-scroll-readout {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-left: 1.5px solid var(--ws-cinnabar-line);
+  background: linear-gradient(90deg, rgba(184, 56, 47, 0.03), transparent);
+  font-family: var(--ws-font-serif);
+  font-size: 13px;
+  line-height: 1.9;
+  color: var(--ws-ink-mid);
+  white-space: pre-wrap;
+}
+
+.ws-prompt-preview {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--ws-paper-soft);
+  border: 0.8px dashed var(--ws-gold-line);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.6;
+  max-height: 160px;
+  overflow: auto;
+  color: var(--ws-ink-muted);
+  white-space: pre-wrap;
+}
+
+/* ==================== 7. 纸上六爻（方案三 · 3D 白描物理摇钱引擎） ==================== */
+.ly-paper-stage {
+  position: relative;
+  padding: 2px 24px 18px;
+}
+
+.ly-topbar-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ly-q-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.ly-canvas-stage {
+  position: relative;
+  width: 100%;
+  height: 368px;
+  margin: 0 auto;
+  border-radius: 18px;
+  overflow: hidden;
+  /* 完全透出背后宣纸，零黑箱边框 */
+  background: transparent;
+}
+
+.liuyao-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+/* 右上角悬浮柔美毛笔六爻进度（与 9.5 分二审图完全一致） */
+.ly-overlay-hex {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 8;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.ly-overlay-hex-title {
+  font-family: var(--ws-font-brush);
+  font-size: 18px;
+  letter-spacing: 0.14em;
+  color: var(--ws-ink);
+  text-shadow: 0 1px 6px rgba(245, 242, 232, 0.8);
+}
+
+body[data-color-mode="night"] .ly-overlay-hex-title {
+  text-shadow: none;
+}
+
+.ly-overlay-bars {
+  width: 70px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ly-brush-row {
+  position: relative;
+  height: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ly-brush-yang {
+  width: 100%;
+  height: 4.5px;
+  border-radius: 999px 6px 999px 5px;
+  background: var(--ws-ink);
+  opacity: 0.86;
+}
+
+.ly-brush-yin {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.ly-brush-yin span {
+  width: 42%;
+  height: 4.5px;
+  border-radius: 999px 6px 999px 5px;
+  background: var(--ws-ink);
+  opacity: 0.86;
+}
+
+.ly-brush-empty {
+  width: 100%;
+  height: 1px;
+  border-bottom: 1px dashed var(--ws-gold-line);
+}
+
+.ly-brush-row.is-moving .ly-brush-yang,
+.ly-brush-row.is-moving .ly-brush-yin span {
+  background: var(--ws-cinnabar);
+}
+
+.ly-brush-row.is-moving::before {
+  content: "";
+  position: absolute;
+  left: -13px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.1px solid var(--ws-cinnabar);
+}
+
+.ly-tilt-indicator {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 8;
+  pointer-events: none;
+  font-family: var(--ws-font-kai);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  color: var(--ws-qimen);
+  opacity: 0.78;
+}
+
+/* 纸感底条 + 摇卦操控 */
+.ly-control-card {
+  margin-top: 6px;
+  padding: 12px 15px;
+  border-radius: 14px;
+  border: 0.85px solid var(--ws-gold-line);
+  background: var(--ws-paper-card);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ly-control-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ly-control-hint {
+  font-family: var(--ws-font-kai);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--ws-ink-muted);
+}
+
+.ly-control-readout {
+  font-family: var(--ws-font-serif);
+  font-size: 13.5px;
+  color: var(--ws-ink);
+}
+
+.ly-control-btns {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.ly-yao-pills {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ly-yao-pill {
+  padding: 6px 4px;
+  border-radius: 8px;
+  border: 0.8px dashed var(--ws-gold-line);
+  text-align: center;
+  font-family: var(--ws-font-kai);
+  font-size: 10.5px;
+  color: var(--ws-ink-muted);
+  background: var(--ws-paper-soft);
+}
+.ly-yao-pill.is-done {
+  border-style: solid;
+  border-color: var(--ws-gold-line);
+  color: var(--ws-ink);
+}
+.ly-yao-pill.is-moving {
+  border-color: var(--ws-cinnabar-line);
+  background: var(--ws-cinnabar-soft);
+  color: var(--ws-cinnabar);
+}
+
+/* 双卦手稿断语区 */
+.ly-result-folio {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 0.85px dashed var(--ws-gold-line);
+}
+
+.ly-stele-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.ly-stele {
+  padding: 12px 13px;
+  border-radius: 12px;
+  border: 0.8px solid var(--ws-gold-line);
+  background: var(--ws-paper-soft);
+}
+
+.ly-stele-tag {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--ws-font-kai);
+  font-size: 10.5px;
+  color: var(--ws-ink-muted);
+}
+
+.ly-stele-name {
+  margin: 4px 0 9px;
+  font-family: var(--ws-font-brush);
+  font-size: 22px;
+  color: var(--ws-ink);
+  letter-spacing: 0.1em;
+}
+
+.liuyao-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.liuyao-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--ws-font-kai);
+  font-size: 10.5px;
+  color: var(--ws-ink-muted);
+}
+.liuyao-bar-label { width: 26px; flex-shrink: 0; }
+.liuyao-bar-mark { width: 14px; text-align: center; color: var(--ws-cinnabar); flex-shrink: 0; }
+.liuyao-bar-yang {
+  flex: 1;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--ws-ink);
+  opacity: 0.82;
+}
+.liuyao-bar-yin {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.liuyao-bar-yin span {
+  width: 42%;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--ws-ink);
+  opacity: 0.82;
+}
+.liuyao-bar-empty {
+  flex: 1;
+  border-bottom: 1px dashed var(--ws-gold-line);
+}
+
+.ly-oracle-scroll {
+  padding: 12px 14px;
+  border-left: 1.5px solid var(--ws-cinnabar-line);
+  font-family: var(--ws-font-serif);
+  font-size: 13px;
+  line-height: 1.88;
+  color: var(--ws-ink-mid);
+}
+
+/* ==================== 8. 奇门九宫（9.7 分标杆 · 宣纸暗格洛书手稿） ==================== */
+.qm-paper-stage {
+  position: relative;
+  padding: 8px 24px 18px;
+}
+
+.qm-luoshu-wrap {
+  position: relative;
+  width: min(318px, 100%);
+  aspect-ratio: 1 / 1;
+  margin: 8px auto 18px;
+}
+
+.qm-compass-bg {
+  position: absolute;
+  inset: -14%;
+  width: 128%;
+  height: 128%;
+  pointer-events: none;
+  opacity: 0.56;
+  color: var(--ws-gold);
+}
+
+.qm-luoshu-grid {
+  position: relative;
+  z-index: 4;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  border: 0.85px dashed var(--ws-gold-line);
+}
+
+.qm-cell {
+  position: relative;
+  appearance: none;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 4px;
+  color: var(--ws-ink);
+  border-right: 0.85px solid var(--ws-gold-line);
+  border-bottom: 0.85px solid var(--ws-gold-line);
+  transition: transform 0.18s ease;
+}
+.qm-cell:nth-child(3n) { border-right: none; }
+.qm-cell:nth-child(n+7) { border-bottom: none; }
+
+.qm-cell-god {
+  font-family: var(--ws-font-kai);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  color: var(--ws-ink-muted);
+}
+
+.qm-cell-door {
+  font-family: var(--ws-font-brush);
+  font-size: 22px;
+  letter-spacing: 0.08em;
+  color: var(--ws-ink);
+  line-height: 1.08;
+}
+
+.qm-cell-sub {
+  font-family: var(--ws-font-kai);
+  font-size: 10.5px;
+  color: var(--ws-ink-mid);
+  opacity: 0.82;
+}
+
+.qm-cell.is-selected .qm-cell-god { color: var(--ws-cinnabar); }
+.qm-cell.is-selected .qm-cell-door { color: var(--ws-cinnabar); font-size: 24px; }
+.qm-cell.is-selected .qm-cell-sub { color: var(--ws-qimen); opacity: 1; }
+
+/* 实时手绘朱笔红圈动画 */
+.qm-brush-circle {
+  position: absolute;
+  inset: 4px;
+  width: calc(100% - 8px);
+  height: calc(100% - 8px);
+  pointer-events: none;
+  color: var(--ws-cinnabar);
+}
+.qm-brush-circle path {
+  stroke-dasharray: 290;
+  stroke-dashoffset: 0;
+  animation: qmDrawCircle 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes qmDrawCircle {
+  from { stroke-dashoffset: 290; }
+  to { stroke-dashoffset: 0; }
+}
+
+.qm-note-folio {
+  padding-top: 14px;
+  border-top: 0.85px solid var(--ws-gold-line);
+}
+
+.qm-note-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.qm-note-title {
+  font-family: var(--ws-font-brush);
+  font-size: 25px;
+  color: var(--ws-cinnabar);
+  letter-spacing: 0.1em;
+}
+
+.qm-note-meta {
+  font-family: var(--ws-font-kai);
+  font-size: 11.5px;
+  color: var(--ws-qimen);
+  letter-spacing: 0.1em;
+  margin-left: 8px;
+}
+
+.qm-note-prose {
+  margin-top: 8px;
+  font-family: var(--ws-font-serif);
+  font-size: 13.5px;
+  line-height: 1.88;
+  color: var(--ws-ink-mid);
+}
+
+/* 附卷：掌上小六壬 */
+.qm-xlr-folio {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 0.85px dashed var(--ws-gold-line);
+}
+
+.xlr-num-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.xlr-god-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 0.8px solid var(--ws-gold-faint);
+}
+
+.xlr-god-big {
+  font-family: var(--ws-font-brush);
+  font-size: 32px;
+  letter-spacing: 0.12em;
+}
+
+.xlr-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.xlr-step {
+  padding: 7px 8px;
+  border-radius: 10px;
+  border: 0.8px solid var(--ws-gold-line);
+  background: var(--ws-paper-soft);
+  text-align: center;
+}
+.xlr-step-label { font-family: var(--ws-font-kai); font-size: 10.5px; color: var(--ws-ink-muted); }
+.xlr-step-name { font-family: var(--ws-font-brush); font-size: 19px; margin-top: 2px; }
+
+.mini-palm-wrap {
+  display: flex;
+  justify-content: center;
+  margin: 6px 0;
+  opacity: 0.85;
+}
+
+/* ==================== 9. 右掌 · 实事问策（宣纸朱批策论手卷） ==================== */
+.mao-paper-stage {
+  position: relative;
+  padding: 6px 24px 20px;
+}
+
+.mao-rule-left {
+  position: absolute;
+  left: 16px;
+  top: 8px;
+  bottom: 24px;
+  width: 1px;
+  background: linear-gradient(to bottom, transparent, var(--ws-cinnabar-line) 12%, var(--ws-cinnabar-line) 88%, transparent);
+  pointer-events: none;
+}
+
+.mao-input-strip {
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 0.9px solid var(--ws-cinnabar-line);
+  background: var(--ws-paper-card);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mao-input-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.mao-input-row .ws-textarea {
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  resize: none;
+  line-height: 1.65;
+  font-size: 13px;
+  overflow: hidden;
+  scrollbar-width: none;
+}
+.mao-input-row .ws-textarea::-webkit-scrollbar { display: none; }
+
+.mao-preset-strip {
+  display: flex;
+  gap: 6px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-top: 8px;
+  border-top: 0.75px dashed var(--ws-gold-faint);
+  scrollbar-width: none;
+}
+.mao-preset-strip::-webkit-scrollbar { display: none; }
+
+.mao-opt-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.mao-opt-label {
+  font-family: var(--ws-font-kai);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--ws-ink-muted);
+  margin-right: 2px;
+  flex-shrink: 0;
+}
+
+.mao-submit-seal {
+  appearance: none;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: var(--ws-cinnabar-soft);
+  border: 1px solid rgba(184, 56, 47, 0.45);
+  color: var(--ws-cinnabar);
+  font-family: var(--ws-font-brush);
+  font-size: 17px;
+  letter-spacing: 0.14em;
+  transition: all 0.2s ease;
+}
+.mao-submit-seal:hover:not(:disabled) {
+  background: rgba(184, 56, 47, 0.16);
+}
+.mao-submit-seal:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.mao-quick-bar {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 0.75px dashed var(--ws-gold-faint);
+}
+
+.ws-bridge-ribbon {
+  margin-bottom: 10px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  border: 0.85px solid var(--ws-cinnabar-line);
+  background: var(--ws-cinnabar-soft);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.mao-folio-section {
+  margin-top: 20px;
+}
+
+.mao-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.mao-sec-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--ws-font-kai);
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  color: var(--ws-cinnabar);
+}
+
+.mao-zhubi-headline {
+  font-family: var(--ws-font-serif);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ws-cinnabar);
+  letter-spacing: 0.05em;
+  line-height: 1.6;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--ws-cinnabar-line);
+  display: block;
+}
+
+.mao-quote-sub {
+  margin-top: 6px;
+  font-family: var(--ws-font-kai);
+  font-size: 11.5px;
+  color: var(--ws-ink-muted);
+  letter-spacing: 0.1em;
+}
+
+.mao-body-prose {
+  margin-top: 11px;
+  font-family: var(--ws-font-serif);
+  font-size: 13.5px;
+  line-height: 1.9;
+  color: var(--ws-ink);
+}
+
+.mao-sub-noise {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-left: 1.5px solid var(--ws-gold-line);
+  font-family: var(--ws-font-serif);
+  font-size: 12.5px;
+  line-height: 1.75;
+  color: var(--ws-ink-muted);
+}
+
+.mao-steps-block {
+  margin-top: 18px;
+  padding-top: 15px;
+  border-top: 0.85px dashed var(--ws-gold-line);
+}
+
+.mao-checklist {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.mao-check-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  font-family: var(--ws-font-serif);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ws-ink-mid);
+}
+
+.mao-check-item input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border-radius: 50%;
+  border: 1px solid rgba(184, 56, 47, 0.48);
+  background: var(--ws-paper-card);
+  flex-shrink: 0;
+  position: relative;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.mao-check-item input[type="checkbox"]:checked {
+  background: var(--ws-cinnabar-soft);
+  border-color: var(--ws-cinnabar);
+}
+
+.mao-check-item input[type="checkbox"]:checked::after {
+  content: "✓";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ws-cinnabar);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.mao-inline-review {
+  margin-top: 12px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.mao-inline-review .ws-input { flex: 1; min-width: 140px; }
+
+.mao-intel-pair {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 0.8px dashed var(--ws-gold-line);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.mao-intel-box {
+  font-family: var(--ws-font-serif);
+  font-size: 12.5px;
+  line-height: 1.78;
+  color: var(--ws-ink-mid);
+}
+.mao-intel-title {
+  font-family: var(--ws-font-kai);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: var(--ws-cinnabar);
+  margin-bottom: 6px;
+}
+
+/* 今日实践 & 问策档案时间轴 */
+.mao-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.mao-timeline-node {
+  padding: 13px 14px;
+  border-radius: 12px;
+  border: 0.85px solid var(--ws-gold-line);
+  background: var(--ws-paper-card);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mao-timeline-node.is-done {
+  border-color: var(--ws-cinnabar-line);
+}
+
+/* ==================== 10. 桌面宽屏优雅双栏呼吸排版 ==================== */
+@media (min-width: 820px) {
+  body:not([data-viewport="mobile"]) .zw-wide-grid {
+    display: grid;
+    grid-template-columns: 1.08fr 0.92fr;
+    gap: 32px;
+    align-items: start;
+  }
+  body:not([data-viewport="mobile"]) .zw-interpret-folio {
+    margin-top: 6px;
+    padding-top: 0;
+    border-top: none;
+  }
+  body:not([data-viewport="mobile"]) .ly-wide-grid {
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 28px;
+    align-items: start;
+  }
+  body:not([data-viewport="mobile"]) .ly-result-folio {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+  }
+  body:not([data-viewport="mobile"]) .qm-wide-grid {
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 32px;
+    align-items: start;
+  }
+  body:not([data-viewport="mobile"]) .qm-xlr-folio {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+  }
+  body:not([data-viewport="mobile"]) .mao-wide-grid {
+    display: grid;
+    grid-template-columns: 0.92fr 1.08fr;
+    gap: 32px;
+    align-items: start;
+  }
+  body:not([data-viewport="mobile"]) .mao-folio-section {
+    margin-top: 0;
+  }
+}
+
+body[data-viewport="mobile"] .mao-intel-pair {
+  grid-template-columns: 1fr;
+}
+
+/* ==================== 11. 抽屉内 OTA 一键热更新与表单素宣统一样式 ==================== */
+.api-drawer {
+  background: var(--ws-paper) !important;
+  color: var(--ws-ink) !important;
+  border-left: 1px solid var(--ws-gold-line) !important;
+}
+.api-drawer-body {
+  scrollbar-width: none;
+}
+.api-drawer-body::-webkit-scrollbar { display: none; }
+
+.api-drawer .ctrl-btn--outline {
+  appearance: none;
+  border-radius: 999px;
+  padding: 6px 13px;
+  background: var(--ws-paper-card);
+  border: 0.9px solid var(--ws-gold-line);
+  color: var(--ws-ink-mid);
+  font-family: var(--ws-font-kai);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+.api-drawer .ctrl-btn--outline:hover {
+  border-color: var(--ws-cinnabar-line);
+  color: var(--ws-cinnabar);
+}
+
+.api-drawer .ws-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 6px;
+}
+.api-drawer .ws-tab {
+  appearance: none;
+  cursor: pointer;
+  padding: 8px 10px;
+  border-radius: 999px;
+  border: 0.9px solid var(--ws-gold-line);
+  background: var(--ws-paper-card);
+  color: var(--ws-ink-muted);
+  font-family: var(--ws-font-kai);
+  font-size: 11.5px;
+  transition: all 0.2s ease;
+}
+.api-drawer .ws-tab.is-active {
+  background: var(--ws-cinnabar-soft);
+  border-color: var(--ws-cinnabar-line);
+  color: var(--ws-cinnabar);
+  font-weight: 600;
+}
+.api-drawer .api-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.api-drawer .api-action-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 12px;
+}
+
+.ota-card {
+  padding: 13px 14px;
+  border-radius: 12px;
+  border: 0.9px solid var(--ws-cinnabar-line);
+  background: var(--ws-cinnabar-soft);
+}
+.ota-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ota-card-title {
+  font-family: var(--ws-font-kai);
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  color: var(--ws-cinnabar);
+  font-weight: 600;
+}
+.ota-ver-pill {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 0.8px solid var(--ws-cinnabar-line);
+  background: var(--ws-paper-card);
+  color: var(--ws-cinnabar);
+}
+.ota-card-desc {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ws-ink-mid);
+}
+.ota-progress-bar {
+  margin-top: 8px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--ws-gold-faint);
+  overflow: hidden;
+}
+.ota-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--ws-cinnabar);
+  transition: width 0.25s ease;
+}

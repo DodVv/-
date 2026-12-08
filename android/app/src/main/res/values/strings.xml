@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">掌中乾坤</string>
+    <string name="title_activity_main">掌中乾坤</string>
+    <string name="package_name">com.dodvv.zhangzhongqiankun</string>
+    <string name="custom_url_scheme">com.dodvv.zhangzhongqiankun</string>
+</resources>

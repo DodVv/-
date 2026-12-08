@@ -1,0 +1,393 @@
+/* ==========================================================================
+   掌中乾坤 · 基础样式与双端视口骨架
+   ========================================================================== */
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  --font-serif: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+  --font-kai: "Kaiti SC", "STKaiti", "KaiTi", "FangSong", serif;
+  --font-sans: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "Consolas", monospace;
+
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-clench: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --topbar-h: 54px;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+/* 允许文本在功能工作台内选择 */
+.workspace-scroll,
+.workspace-scroll * {
+  user-select: text;
+}
+.workspace-scroll button {
+  user-select: none;
+}
+
+/* 顶部无违和控制台（悬浮双版本/双端切换条） */
+.global-topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--topbar-h);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 18px;
+  pointer-events: none;
+}
+
+.global-topbar > * {
+  pointer-events: auto;
+}
+
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.topbar-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.segmented-group {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 4px;
+  gap: 2px;
+}
+
+.ctrl-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1;
+  padding: 7px 11px;
+  border-radius: 3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.2s var(--ease-spring);
+  white-space: nowrap;
+}
+
+.ctrl-btn .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+/* 主舞台容器：支持宽屏全画幅 与 390x844 手机竖屏预览框 */
+.app-outer {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.35s ease, padding 0.35s var(--ease-spring);
+}
+
+.app-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  transition: width 0.42s var(--ease-spring), height 0.42s var(--ease-spring), border-radius 0.42s var(--ease-spring), box-shadow 0.42s ease;
+}
+
+/* 手机竖屏预览模式 */
+body[data-viewport="mobile"] .app-outer {
+  padding: calc(var(--topbar-h) + 8px) 16px 18px;
+}
+
+body[data-viewport="mobile"] .app-stage {
+  width: 390px;
+  height: min(844px, calc(100vh - var(--topbar-h) - 28px));
+  border-radius: 36px;
+  box-shadow:
+    0 24px 70px rgba(25, 22, 18, 0.22),
+    0 0 0 8px #2c2a26,
+    0 0 0 10px rgba(255, 255, 255, 0.45);
+}
+
+/* 手机状态栏灵动小药丸（仅竖屏预览框显示） */
+.mobile-notch {
+  display: none;
+}
+
+body[data-viewport="mobile"] .mobile-notch {
+  display: flex;
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 108px;
+  height: 22px;
+  border-radius: 999px;
+  background: rgba(30, 28, 25, 0.88);
+  z-index: 55;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  pointer-events: none;
+}
+
+.mobile-notch::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #3d4852;
+}
+
+.mobile-notch::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #2a4a6b 25%, #111 70%);
+}
+
+/* 视图层管理 */
+.view-layer {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.985);
+  transition: opacity 0.45s var(--ease-spring), transform 0.45s var(--ease-spring);
+}
+
+.view-layer.is-active {
+  opacity: 1;
+  pointer-events: auto;
+  transform: scale(1);
+}
+
+/* 首页双掌画布层（始终常驻底层，浮页展开时柔化装饰、双掌仍于宣纸浮页后呼吸可见） */
+.portal-layer {
+  display: flex;
+  flex-direction: column;
+  z-index: 10;
+}
+
+.portal-layer.has-floating-sheet .v1-side-plaque,
+.portal-layer.has-floating-sheet .v1-bottom-tip,
+.portal-layer.has-floating-sheet .v1-center-crest,
+.portal-layer.has-floating-sheet .charge-badge,
+.portal-layer.has-floating-sheet .mobile-summon-dock,
+.portal-layer.has-floating-sheet .v1-celestial-arcs {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.36s ease;
+}
+
+.portal-layer.has-floating-sheet .hand-hotspot {
+  pointer-events: none;
+}
+
+/* 真机小屏时，取消人工预览手机外壳，直接 100% 沉浸全面屏 */
+@media (max-width: 680px) {
+  body[data-viewport="mobile"] .app-outer {
+    padding: 0 !important;
+  }
+  body[data-viewport="mobile"] .app-stage {
+    width: 100% !important;
+    height: 100% !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+  body[data-viewport="mobile"] .mobile-notch {
+    display: none !important;
+  }
+}
+
+.hand-canvas-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  flex: 1;
+}
+
+.hand-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+/* 双掌无障碍/精准热区叠加层（仅作交互提示与蓄力环，不遮挡手部绘制） */
+.hand-hotspot {
+  position: absolute;
+  cursor: pointer;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 10px;
+  background: transparent;
+  border: none;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 蓄力进度环指示 */
+.charge-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  opacity: 0.92;
+  transition: transform 0.25s var(--ease-spring), opacity 0.25s ease, box-shadow 0.25s ease;
+  pointer-events: none;
+}
+
+.hand-hotspot:hover .charge-badge,
+.hand-hotspot:focus-visible .charge-badge {
+  transform: translateY(-3px);
+}
+
+/* 转场涟漪遮罩 */
+.clench-transition-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+
+.clench-transition-veil.is-entering {
+  opacity: 1;
+}
+
+/* 后端接入与接口配置抽屉 */
+.api-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(30, 28, 24, 0.28);
+  backdrop-filter: blur(3px);
+  z-index: 80;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s ease;
+}
+
+.api-drawer-backdrop.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.api-drawer {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  width: min(520px, calc(100vw - 24px));
+  z-index: 85;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  transform: translateX(calc(100% + 24px));
+  transition: transform 0.38s var(--ease-spring);
+  overflow: hidden;
+}
+
+.api-drawer.is-open {
+  transform: translateX(0);
+}
+
+.api-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid rgba(30, 28, 24, 0.12);
+}
+
+.api-drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 20px 28px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.api-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0 18px;
+  font-size: 12px;
+}
+
+.api-table th,
+.api-table td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(30, 28, 24, 0.1);
+  vertical-align: top;
+}
+
+.api-code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  padding: 12px 14px;
+  border-radius: 6px;
+  overflow-x: auto;
+  margin: 10px 0 16px;
+  white-space: pre;
+}
+
+/* 响应式移动视口自然适配（真机窄屏直接打开时） */
+@media (max-width: 760px) {
+  .global-topbar {
+    padding: 0 10px;
+  }
+  .topbar-brand-sub,
+  .hide-on-mobile {
+    display: none;
+  }
+  .ctrl-btn {
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.08s !important;
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "appId": "com.dodvv.zhangzhongqiankun",
+  "appName": "掌中乾坤",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "iosScheme": "capacitor"
+  },
+  "plugins": {
+    "CapacitorUpdater": {
+      "autoUpdate": false,
+      "resetWhenUpdate": true
+    }
+  }
+}

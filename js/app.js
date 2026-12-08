@@ -1,0 +1,2823 @@
+(function () {
+  'use strict';
+  var ZQK = window.ZQK;
+  var State = ZQK.State;
+  var QiMen = ZQK.QiMen;
+  var LiuYao = ZQK.LiuYao;
+  var MaoEngine = ZQK.MaoEngine;
+  var ApiClient = ZQK.ApiClient;
+  var Clench = ZQK.ClenchController;
+  var Motion = ZQK.Motion;
+
+  function escHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // DOM 引用
+  var canvasV1 = document.getElementById('canvasV1');
+  var hotspotLeft = document.getElementById('hotspotLeft');
+  var hotspotRight = document.getElementById('hotspotRight');
+  var badgeLeft = document.getElementById('badgeLeft');
+  var badgeRight = document.getElementById('badgeRight');
+  var viewPortal = document.getElementById('viewPortal');
+  var viewQimen = document.getElementById('viewQimen');
+  var viewStrategy = document.getElementById('viewStrategy');
+  var transitionVeil = document.getElementById('transitionVeil');
+
+  var v1Clock = document.getElementById('v1GanzhiClock');
+  var leftWsHeading = document.getElementById('leftWsHeading');
+  var leftWsSub = document.getElementById('leftWsSub');
+  var leftWsNav = document.getElementById('leftWsNav');
+  var rightWsHeading = document.getElementById('rightWsHeading');
+  var rightWsSub = document.getElementById('rightWsSub');
+  var rightWsNav = document.getElementById('rightWsNav');
+  var qimenMount = document.getElementById('qimenWorkspaceMount');
+  var strategyMount = document.getElementById('strategyWorkspaceMount');
+
+  // 手机水平仪离合召手玄印台 DOM
+  var summonDock = document.getElementById('mobileSummonDock');
+  var btnSummonClutch = document.getElementById('btnSummonClutch');
+  var btnQuickRight = document.getElementById('btnQuickRight');
+  var btnQuickLeft = document.getElementById('btnQuickLeft');
+  var summonReadout = document.getElementById('summonReadout');
+  var summonArcFill = document.getElementById('summonArcFill');
+  var summonBead = document.getElementById('summonBead');
+  var clutchGlyph = document.getElementById('clutchGlyph');
+  var clutchLabel = document.getElementById('clutchLabel');
+  var summonSubhint = document.getElementById('summonSubhint');
+
+  // 业务状态：左掌（紫微排盘 / 六爻玄龟摇钱 / 小六壬奇门）
+  var qimenUi = {
+    tab: 'ziwei', // 'ziwei' | 'liuyao' | 'qimen'
+    mode: 'time', // 'time' | 'numbers' | 'text'
+    nums: [3, 6, 9],
+    question: '',
+    xlrResult: null,
+    panResult: null,
+    selectedPalaceNum: 4,
+    loading: false,
+    streaming: false,
+    aiText: '',
+    source: 'mock',
+    error: ''
+  };
+
+  var BRANCH_NAMES = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
+  var ZIWEI_TOPICS = [
+    { id: 'overview', label: '命格总览' },
+    { id: 'personality', label: '性格特质' },
+    { id: 'love', label: '感情婚姻' },
+    { id: 'career', label: '事业职业' },
+    { id: 'wealth', label: '财富运势' },
+    { id: 'health', label: '健康状况' },
+    { id: 'family', label: '兄弟合伙' },
+    { id: 'children', label: '子女缘分' },
+    { id: 'move', label: '迁移外出' },
+    { id: 'friends', label: '人际贵人' },
+    { id: 'home', label: '田宅不动产' },
+    { id: 'spirit', label: '精神福德' },
+    { id: 'parents', label: '父母长辈' }
+  ];
+  var ZIWEI_CITIES = [
+    { name: '北京', lng: 116.4 },
+    { name: '上海', lng: 121.47 },
+    { name: '广州', lng: 113.26 },
+    { name: '成都', lng: 104.07 },
+    { name: '西安', lng: 108.94 }
+  ];
+
+  var ziweiUi = {
+    form: { name: '演示盘', gender: 'male', year: 2002, month: 6, day: 15, clockHour: 10, clockMinute: 30, city: '北京', longitude: 116.4 },
+    chartId: null,
+    chartData: null,
+    analysis: null,
+    selectedBranch: null,
+    history: [],
+    topic: 'overview',
+    targetYear: new Date().getFullYear(),
+    question: '',
+    interpretText: '',
+    interpretMeta: '',
+    lastChartHash: '',
+    lastModel: '',
+    lastPromptVersion: '',
+    promptPreview: '',
+    loadingPrompt: false,
+    loadingChart: false,
+    loadingInterpret: false,
+    drawerMode: null, // null | 'edit' | 'history'
+    viewMode: 'wheel', // 'wheel' (可旋转环形十二宫天盘) | 'classic' (无框金丝古制盘)
+    error: ''
+  };
+
+  // 传统紫微四边十二宫 4×4 排盘坐标（地支 0=子..11=亥 -> [col, row]，正中 2×2 为中宫星坛）
+  var ZIWEI_GRID_POS = {
+    5: [1, 1], 6: [2, 1], 7: [3, 1], 8: [4, 1],
+    4: [1, 2],                        9: [4, 2],
+    3: [1, 3],                       10: [4, 3],
+    2: [1, 4], 1: [2, 4], 0: [3, 4], 11: [4, 4]
+  };
+  function siHuaClass(sh) {
+    if (sh === '禄') return 'zw-sihua zw-sihua-lu';
+    if (sh === '权') return 'zw-sihua zw-sihua-quan';
+    if (sh === '科') return 'zw-sihua zw-sihua-ke';
+    if (sh === '忌') return 'zw-sihua zw-sihua-ji';
+    return 'zw-sihua';
+  }
+
+  // 六爻玄龟摇钱状态
+  var liuyaoUi = {
+    question: '',
+    yaos: [],
+    result: null,
+    autoRolling: false,
+    sourceLabel: '本地六十四卦',
+    stage: null,
+    autoTimer: null
+  };
+
+  // 右掌状态（实事问策 / 今日待办 / 历史档案）
+  var MOOD_OPTIONS = [
+    { id: 'unknown', label: '不限' },
+    { id: 'calm', label: '平静' },
+    { id: 'anxious', label: '焦虑' },
+    { id: 'low', label: '低谷' },
+    { id: 'eager', label: '急切' }
+  ];
+  var HORIZON_OPTIONS = [
+    { id: 'today', label: '今日' },
+    { id: 'week', label: '本周' },
+    { id: 'month', label: '本月' }
+  ];
+
+  var strategyUi = {
+    tab: 'ask', // 'ask' | 'today' | 'history'
+    selectedPresetId: 'career',
+    customQuery: '',
+    mood: 'unknown',
+    horizon: 'week',
+    bridge: null, // { label, branch, topic, statement, chartId, source, structuredHint }
+    report: null,
+    guideId: null,
+    checkedPhases: {},
+    loading: false,
+    streaming: false,
+    aiText: '',
+    source: 'mock',
+    error: '',
+    reviewNote: '',
+    reviewBusy: false,
+    reviewFeedback: '',
+    todayDate: '',
+    todayItems: [],
+    loadingToday: false,
+    historyItems: [],
+    loadingHistory: false
+  };
+
+  function destroyLiuyaoStage() {
+    if (liuyaoUi.autoTimer) {
+      clearTimeout(liuyaoUi.autoTimer);
+      liuyaoUi.autoTimer = null;
+    }
+    liuyaoUi.autoRolling = false;
+    if (liuyaoUi.stage) {
+      liuyaoUi.stage.destroy();
+      liuyaoUi.stage = null;
+    }
+  }
+
+  // 更新干支时钟
+  function updateGanzhiClock() {
+    var info = QiMen.getShichenInfo(new Date());
+    if (v1Clock) v1Clock.textContent = info.displayText + ' · 掌定乾坤';
+  }
+
+  // 同步左右手热区与蓄力徽章位置（仅尺寸/坐标变化时更新 DOM，零每帧抖动）
+  var lastHotspotRect = { left: '', right: '' };
+  var lastPalmPos = { left: null, right: null };
+  function syncHotspots(layout) {
+    if (!layout) return;
+    if (layout.left && typeof layout.left.palmX === 'number') {
+      lastPalmPos.left = { x: layout.left.palmX, y: layout.left.palmY };
+    }
+    if (layout.right && typeof layout.right.palmX === 'number') {
+      lastPalmPos.right = { x: layout.right.palmX, y: layout.right.palmY };
+    }
+    var isCompact = State.data.viewport === 'mobile' || (canvasV1 && canvasV1.clientWidth < 680);
+    var pairs = [
+      { hand: 'left', el: hotspotLeft, badge: badgeLeft, box: layout.left, baseLabel: isCompact ? '握左掌 · 术数' : '握左掌 · 紫微与六爻' },
+      { hand: 'right', el: hotspotRight, badge: badgeRight, box: layout.right, baseLabel: isCompact ? '握右掌 · 问策' : '握右掌 · 实事问策' }
+    ];
+
+    var maxCompactW = canvasV1 ? Math.floor(canvasV1.clientWidth * 0.72) : 260;
+    for (var i = 0; i < pairs.length; i++) {
+      var p = pairs[i];
+      var isVis = p.box && p.box.visible !== false && p.box.r > 20;
+      p.el.style.opacity = isVis ? '1' : '0';
+      p.el.style.pointerEvents = isVis && State.data.view === 'portal' ? 'auto' : 'none';
+      if (!isVis) continue;
+
+      var size = Math.max(128, p.box.r * 1.9);
+      if (isCompact) size = Math.min(size, maxCompactW);
+      var l = Math.round(p.box.x - size * 0.5);
+      var t = Math.round(p.box.y - size * 0.68);
+      var w = Math.round(size);
+      var bottomY = p.box.badgeY ? Math.round(p.box.badgeY + 22) : Math.round(t + size * 1.24);
+      var h = Math.max(Math.round(size * 1.15), bottomY - t);
+      var key = l + ',' + t + ',' + w + ',' + h;
+      if (lastHotspotRect[p.hand] !== key) {
+        lastHotspotRect[p.hand] = key;
+        p.el.style.left = l + 'px';
+        p.el.style.top = t + 'px';
+        p.el.style.width = w + 'px';
+        p.el.style.height = h + 'px';
+      }
+
+      var c = State.data.clench[p.hand];
+      var txt = p.badge.querySelector('.badge-text');
+      var hz = State.data.hoverZone && State.data.hoverZone.hand === p.hand ? State.data.hoverZone : null;
+      if (State.data.isCharging[p.hand] || c > 0.14) {
+        var pct = Math.min(100, Math.round(c * 100));
+        txt.textContent = '蓄力攥拳 ' + pct + '%';
+        p.badge.style.transform = 'scale(' + (1 + c * 0.06) + ')';
+      } else if (hz) {
+        var zLabel = '握拳入 · ' + hz.label;
+        if (txt.textContent !== zLabel) txt.textContent = zLabel;
+        p.badge.style.transform = 'scale(1.04)';
+      } else {
+        if (txt.textContent !== p.baseLabel) txt.textContent = p.baseLabel;
+        if (p.badge.style.transform !== '') p.badge.style.transform = '';
+      }
+    }
+  }
+
+  // 同步手机底部水平仪离合玄印台 UI
+  var lastSummonSig = '';
+  function syncMobileSummonUi() {
+    if (!summonDock || !State.data.mobileSummon) return;
+    var ms = State.data.mobileSummon;
+    var tilt = ms.smoothTilt || 0;
+    var pct = 50 + tilt * 38;
+
+    if (summonBead) {
+      summonBead.style.left = pct.toFixed(2) + '%';
+    }
+    if (summonArcFill) {
+      if (tilt < 0) {
+        summonArcFill.style.left = pct.toFixed(2) + '%';
+        summonArcFill.style.width = (50 - pct).toFixed(2) + '%';
+        summonArcFill.style.background = 'linear-gradient(90deg, #E04B3E, #E8C987)';
+      } else {
+        summonArcFill.style.left = '50%';
+        summonArcFill.style.width = (pct - 50).toFixed(2) + '%';
+        summonArcFill.style.background = 'linear-gradient(90deg, #E8C987, #77BBD1)';
+      }
+    }
+
+    var degShow = Math.round((ms.sensorSource === 'gyro' ? ms.gammaDeg : tilt * 26) || 0);
+    var activeZone = ms.clutchActive ? ms.candidateHand : ms.lockedHand;
+    var sig = (ms.clutchActive ? '1' : '0') + '|' + (activeZone || 'mid') + '|' + (ms.lockedHand || 'mid') + '|' + degShow + '|' + ms.sensorSource + '|' + (State.data.sensorEnabled ? 's1' : 's0');
+    if (sig === lastSummonSig) return;
+    lastSummonSig = sig;
+
+    summonDock.classList.toggle('is-clutch', !!ms.clutchActive);
+    if (ms.lockedHand) summonDock.setAttribute('data-locked-hand', ms.lockedHand);
+    else summonDock.removeAttribute('data-locked-hand');
+
+    if (btnQuickRight) btnQuickRight.classList.toggle('is-active', activeZone === 'right');
+    if (btnQuickLeft) btnQuickLeft.classList.toggle('is-active', activeZone === 'left');
+
+    if (summonReadout) {
+      var zoneText = activeZone === 'right' ? '右掌 · 问策' : activeZone === 'left' ? '左掌 · 天机' : '中立星仪';
+      summonReadout.textContent = zoneText + ' · ' + (degShow > 0 ? '+' : '') + degShow + '°';
+    }
+
+    if (clutchGlyph && clutchLabel) {
+      if (ms.clutchActive) {
+        clutchGlyph.textContent = activeZone === 'right' ? '右掌' : activeZone === 'left' ? '左掌' : '水准';
+        clutchLabel.textContent = activeZone === 'right'
+          ? '松手锁定右掌'
+          : activeZone === 'left'
+            ? '松手锁定左掌'
+            : '左右倾斜召手…';
+      } else if (ms.lockedHand === 'right') {
+        clutchGlyph.textContent = '右掌';
+        clutchLabel.textContent = '按住换掌 · 轻点归盘';
+      } else if (ms.lockedHand === 'left') {
+        clutchGlyph.textContent = '左掌';
+        clutchLabel.textContent = '按住换掌 · 轻点归盘';
+      } else {
+        clutchGlyph.textContent = '乾坤';
+        clutchLabel.textContent = '按住 · 倾斜召手';
+      }
+    }
+
+    if (summonSubhint) {
+      if (!State.data.sensorEnabled) {
+        summonSubhint.textContent = '传感已静默 · 按住玄印左右轻拖（或点两侧）召出单掌';
+      } else if (ms.lockedHand) {
+        summonSubhint.textContent = '单掌已锁定 · 直接点按掌上字铭入局，按住玄印可倾斜换手';
+      } else if (ms.sensorSource === 'insecure') {
+        summonSubhint.textContent = '按住玄印左右轻拖召手（HTTPS 真机访问自动启用水平仪）';
+      } else {
+        summonSubhint.textContent = '按住玄印左倾手机召右手 · 右倾召左手（支持按住左右轻拖）';
+      }
+    }
+  }
+
+  var clenchTimers = [];
+  function clearClenchTimers() {
+    while (clenchTimers.length) clearTimeout(clenchTimers.pop());
+  }
+
+  // 计算浮页从手掌中心飞入的精确初始偏移
+  function setPalmOrigin(layerEl, hand) {
+    if (!layerEl) return;
+    var stage = document.getElementById('appStage');
+    var stageRect = stage ? stage.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+    var canvasRect = canvasV1 ? canvasV1.getBoundingClientRect() : stageRect;
+    var p = lastPalmPos[hand] || { x: canvasRect.width * (hand === 'left' ? 0.29 : 0.71), y: canvasRect.height * 0.58 };
+    var palmClientX = canvasRect.left + p.x;
+    var palmClientY = canvasRect.top + p.y;
+
+    var layerRect = layerEl.getBoundingClientRect();
+    var cs = window.getComputedStyle(layerEl);
+    var padL = parseFloat(cs.paddingLeft) || 0;
+    var padR = parseFloat(cs.paddingRight) || 0;
+    var padT = parseFloat(cs.paddingTop) || 0;
+    var padB = parseFloat(cs.paddingBottom) || 0;
+    var sheetCenterX = layerRect.left + padL + (layerRect.width - padL - padR) * 0.5;
+    var sheetCenterY = layerRect.top + padT + (layerRect.height - padT - padB) * 0.5;
+
+    var dx = Math.round(palmClientX - sheetCenterX);
+    var dy = Math.round(palmClientY - sheetCenterY);
+    layerEl.style.setProperty('--palm-dx', dx + 'px');
+    layerEl.style.setProperty('--palm-dy', dy + 'px');
+  }
+
+  function switchView(nextView, fromHand) {
+    if (nextView !== 'qimen') destroyLiuyaoStage();
+    State.set({ view: nextView, activeHand: nextView === 'portal' ? null : (fromHand || (nextView === 'qimen' ? 'left' : 'right')) });
+    viewPortal.classList.add('is-active');
+    viewPortal.classList.toggle('has-floating-sheet', nextView !== 'portal');
+
+    if (nextView === 'qimen') {
+      setPalmOrigin(viewQimen, fromHand || 'left');
+      renderQimenWorkspace();
+      if (qimenUi.tab === 'ziwei' && !ziweiUi.chartData && !ziweiUi.loadingChart && ApiClient && ApiClient.getConfig().mode === 'live') {
+        runZiweiChart(false);
+        loadZiweiHistory();
+      } else if (qimenUi.tab === 'ziwei' && ApiClient && ApiClient.getConfig().mode === 'live') {
+        loadZiweiHistory();
+      }
+    } else if (nextView === 'strategy') {
+      setPalmOrigin(viewStrategy, fromHand || 'right');
+      renderStrategyWorkspace();
+      if (strategyUi.tab === 'today') {
+        loadTodayGuides();
+      } else if (strategyUi.tab === 'history') {
+        loadGuideHistory();
+      } else if (ApiClient && ApiClient.getConfig().mode === 'live' && strategyUi.source !== 'live' && !strategyUi.loading) {
+        runStrategyQuery();
+      }
+    }
+
+    viewQimen.classList.toggle('is-active', nextView === 'qimen');
+    viewStrategy.classList.toggle('is-active', nextView === 'strategy');
+  }
+
+  // 攥拳完成 → 根据掌上点击字区直达专属子模块
+  State.on('clench:complete', function (payload) {
+    var hand = payload.hand;
+    var zone = payload.zone;
+    clearClenchTimers();
+    State.data.sessionCount += 1;
+
+    var route = (zone && zone.route) || null;
+    if (route) {
+      if (route.view === 'qimen') {
+        if (route.tab) qimenUi.tab = route.tab;
+        if (route.qimenMode) qimenUi.mode = route.qimenMode;
+        if (route.palaceNum) qimenUi.selectedPalaceNum = route.palaceNum;
+        if (route.topic) ziweiUi.topic = route.topic;
+      } else if (route.view === 'strategy') {
+        strategyUi.tab = route.tab || 'ask';
+        if (route.horizon) strategyUi.horizon = route.horizon;
+        if (route.mood) strategyUi.mood = route.mood;
+        if (route.presetId) {
+          strategyUi.selectedPresetId = route.presetId;
+          strategyUi.customQuery = '';
+          strategyUi.report = MaoEngine.analyze('', route.presetId);
+          strategyUi.source = 'pending';
+        }
+      }
+    }
+
+    var color = hand === 'left' ? 'rgba(184, 138, 62, 0.10)' : 'rgba(183, 40, 31, 0.10)';
+    transitionVeil.style.background = 'radial-gradient(circle at center, ' + color + ' 0%, transparent 72%)';
+    transitionVeil.classList.add('is-entering');
+
+    clenchTimers.push(setTimeout(function () {
+      State.data.bloomTime[hand] = performance.now();
+      Clench.releaseToOpen(hand, 520, true);
+      transitionVeil.classList.remove('is-entering');
+
+      clenchTimers.push(setTimeout(function () {
+        var targetView = (route && route.view) || (hand === 'left' ? 'qimen' : 'strategy');
+        switchView(targetView, hand);
+        if (route && route.focus === 'interpret') {
+          var qEl = document.getElementById('zwQuestion');
+          if (qEl) qEl.focus();
+        }
+      }, 60));
+    }, 90));
+  });
+
+  function releaseToHome() {
+    if (State.data.view === 'portal') return;
+    clearClenchTimers();
+    destroyLiuyaoStage();
+    if (ApiClient) {
+      ApiClient.abortChannel('qimen');
+      ApiClient.abortChannel('strategy');
+    }
+    qimenUi.loading = false;
+    qimenUi.streaming = false;
+    strategyUi.loading = false;
+    strategyUi.streaming = false;
+    var fromHand = State.data.activeHand || (State.data.view === 'qimen' ? 'left' : 'right');
+    setPalmOrigin(State.data.view === 'qimen' ? viewQimen : viewStrategy, fromHand);
+    switchView('portal');
+  }
+
+  // =========================================================================
+  // 左掌工作台：紫微排盘 / 六爻玄龟摇钱 / 小六壬奇门
+  // =========================================================================
+  function xlrToneColor(god) {
+    var isNight = State.data.colorMode !== 'day';
+    if (!isNight) return (god && god.color) || '#1E435A';
+    var map = {
+      '大安': '#7CE0F4',
+      '留连': '#D6B77A',
+      '速喜': '#FF8378',
+      '赤口': '#F56B5E',
+      '小吉': '#7EEBB7',
+      '空亡': '#B7B2C8'
+    };
+    return (god && map[god.name]) || '#F2D28B';
+  }
+
+  function buildMiniPalmSvg(activeFingerId) {
+    var nodes = [
+      { id: 'index-base', label: '大安', x: 74, y: 118 },
+      { id: 'index-tip', label: '留连', x: 72, y: 56 },
+      { id: 'middle-tip', label: '速喜', x: 110, y: 42 },
+      { id: 'ring-tip', label: '赤口', x: 148, y: 54 },
+      { id: 'ring-base', label: '小吉', x: 146, y: 118 },
+      { id: 'middle-base', label: '空亡', x: 110, y: 120 }
+    ];
+
+    var isNight = State.data.colorMode !== 'day';
+    var baseFill = isNight ? 'rgba(13, 18, 30, 0.92)' : 'rgba(252, 249, 242, 0.94)';
+    var lineStroke = isNight ? 'rgba(217, 179, 108, 0.58)' : 'rgba(138, 102, 42, 0.58)';
+    var ringStroke = isNight ? 'rgba(217, 179, 108, 0.24)' : 'rgba(138, 102, 42, 0.22)';
+    var actFill = isNight ? '#C9382B' : '#B7281F';
+    var palmBg = isNight ? 'rgba(217, 179, 108, 0.05)' : 'rgba(182, 136, 59, 0.06)';
+    var dots = nodes.map(function (n) {
+      var isAct = n.id === activeFingerId;
+      return (
+        '<g>' +
+        (isAct ? '<circle cx="' + n.x + '" cy="' + n.y + '" r="17" fill="none" stroke="' + actFill + '" stroke-width="0.9" stroke-dasharray="2 2" opacity="0.75" />' : '') +
+        '<circle cx="' + n.x + '" cy="' + n.y + '" r="' + (isAct ? 13 : 10.5) + '" fill="' + (isAct ? actFill : baseFill) + '" stroke="' + (isAct ? '#F5D394' : lineStroke) + '" stroke-width="1.1" />' +
+        '<text x="' + n.x + '" y="' + (n.y + 3.5) + '" text-anchor="middle" font-size="9" font-weight="700" fill="' + (isAct ? '#FFF6EE' : (isNight ? '#EADCC1' : '#3C3224')) + '">' + n.label + '</text>' +
+        '</g>'
+      );
+    }).join('');
+
+    return (
+      '<svg class="mini-palm-svg" viewBox="0 0 220 184" aria-label="左手小六壬指节金石定位图">' +
+      '<circle cx="110" cy="108" r="68" fill="none" stroke="' + ringStroke + '" stroke-width="0.8" stroke-dasharray="3 4" />' +
+      '<circle cx="110" cy="108" r="46" fill="none" stroke="' + ringStroke + '" stroke-width="0.6" />' +
+      '<path d="M70,170 L66,132 Q52,122 32,96 Q26,88 36,83 Q48,81 64,104 L66,46 Q68,36 78,38 Q86,40 86,94 L101,31 Q110,24 119,31 L118,94 L138,41 Q148,35 156,43 L150,99 L168,62 Q177,60 181,68 L164,134 L156,170 Z" fill="' + palmBg + '" stroke="' + lineStroke + '" stroke-width="1.05" />' +
+      dots +
+      '</svg>'
+    );
+  }
+
+  function updateStreamNode(elId, text, isStreaming) {
+    var node = document.getElementById(elId);
+    if (!node) return;
+    node.innerHTML = escHtml(text).replace(/\n/g, '<br/>') + (isStreaming ? '<span class="ws-stream-cursor"></span>' : '');
+  }
+
+  function runQimenQuery() {
+    if (!ApiClient) return;
+    qimenUi.loading = true;
+    qimenUi.streaming = true;
+    qimenUi.error = '';
+    qimenUi.aiText = '';
+    renderQimenWorkspace();
+
+    ApiClient.divinateQimen(
+      {
+        mode: qimenUi.mode,
+        nums: qimenUi.mode === 'numbers' ? qimenUi.nums : null,
+        question: qimenUi.mode === 'text' ? qimenUi.question : ''
+      },
+      {
+        onChunk: function (_delta, fullText) {
+          qimenUi.aiText = fullText;
+          qimenUi.loading = false;
+          updateStreamNode('qimenStreamText', fullText, true);
+        }
+      }
+    ).then(function (res) {
+      qimenUi.xlrResult = res.xlrResult;
+      qimenUi.panResult = res.panResult;
+      qimenUi.aiText = res.aiText || qimenUi.aiText;
+      qimenUi.source = res.source || 'mock';
+      qimenUi.loading = false;
+      qimenUi.streaming = false;
+      renderQimenWorkspace();
+    }).catch(function (err) {
+      if (err && err.isAbort) return;
+      qimenUi.loading = false;
+      qimenUi.streaming = false;
+      qimenUi.error = (err && err.message) || '后端起卦接口调用失败';
+      renderQimenWorkspace();
+    });
+  }
+
+  // ----- 紫微排盘与全量后端操作 -----
+  function loadZiweiHistory() {
+    if (!ApiClient || ApiClient.getConfig().mode !== 'live') return;
+    ApiClient.listCharts(10).then(function (res) {
+      ziweiUi.history = (res && Array.isArray(res.items)) ? res.items : [];
+      if (State.data.view === 'qimen' && qimenUi.tab === 'ziwei') renderQimenWorkspace();
+    }).catch(function () {});
+  }
+
+  function runZiweiChart(saveChart) {
+    if (!ApiClient) return;
+    ziweiUi.loadingChart = true;
+    ziweiUi.error = '';
+    ziweiUi.promptPreview = '';
+    renderQimenWorkspace();
+    var f = ziweiUi.form;
+    ApiClient.createChart({
+      name: f.name || '未命名',
+      gender: f.gender,
+      year: f.year,
+      month: f.month,
+      day: f.day,
+      clockHour: f.clockHour,
+      clockMinute: f.clockMinute,
+      city: f.city,
+      longitude: f.longitude,
+      save: saveChart !== false
+    }).then(function (res) {
+      ziweiUi.chartId = res.chartId || null;
+      ziweiUi.chartData = res.chart || null;
+      ziweiUi.analysis = res.analysis || null;
+      ziweiUi.selectedBranch = res.chart ? res.chart.mingGongBranch : null;
+      ziweiUi.interpretText = '';
+      ziweiUi.interpretMeta = '';
+      ziweiUi.lastChartHash = '';
+      ziweiUi.loadingChart = false;
+      renderQimenWorkspace();
+      if (saveChart !== false) loadZiweiHistory();
+    }).catch(function (err) {
+      if (err && err.isAbort) return;
+      ziweiUi.loadingChart = false;
+      ziweiUi.error = (err && err.message) || '紫微排盘后端调用失败';
+      renderQimenWorkspace();
+    });
+  }
+
+  function loadZiweiChartById(id) {
+    if (!ApiClient || !id) return;
+    ziweiUi.loadingChart = true;
+    ziweiUi.error = '';
+    ziweiUi.promptPreview = '';
+    renderQimenWorkspace();
+    ApiClient.getChart(id).then(function (res) {
+      ziweiUi.chartId = res.id || id;
+      ziweiUi.chartData = res.chart || null;
+      ziweiUi.analysis = res.analysis || null;
+      ziweiUi.selectedBranch = res.chart ? res.chart.mingGongBranch : null;
+      ziweiUi.interpretText = '';
+      ziweiUi.interpretMeta = '';
+      ziweiUi.loadingChart = false;
+      renderQimenWorkspace();
+    }).catch(function (err) {
+      ziweiUi.loadingChart = false;
+      ziweiUi.error = (err && err.message) || '加载历史命盘失败';
+      renderQimenWorkspace();
+    });
+  }
+
+  function removeZiweiChartById(id) {
+    if (!ApiClient || !id) return;
+    ApiClient.deleteChart(id).then(function () {
+      if (ziweiUi.chartId === id) {
+        ziweiUi.chartId = null;
+      }
+      ziweiUi.history = ziweiUi.history.filter(function (x) { return x.id !== id; });
+      renderQimenWorkspace();
+    }).catch(function (err) {
+      ziweiUi.error = (err && err.message) || '删除命盘失败';
+      renderQimenWorkspace();
+    });
+  }
+
+  function buildZiweiInterpretPayload() {
+    var body = {
+      topic: ziweiUi.topic || 'overview',
+      targetYear: ziweiUi.targetYear || new Date().getFullYear()
+    };
+    if (ziweiUi.chartId) body.chartId = ziweiUi.chartId;
+    else body.chart = ziweiUi.chartData;
+    if (ziweiUi.question && ziweiUi.question.trim()) body.question = ziweiUi.question.trim().slice(0, 200);
+    return body;
+  }
+
+  function runZiweiInterpret() {
+    if (!ApiClient || (!ziweiUi.chartId && !ziweiUi.chartData)) return;
+    ziweiUi.loadingInterpret = true;
+    ziweiUi.error = '';
+    renderQimenWorkspace();
+
+    ApiClient.interpretChart(buildZiweiInterpretPayload()).then(function (res) {
+      ziweiUi.interpretText = (res && res.text) || '';
+      ziweiUi.lastChartHash = (res && res.chartHash) || '';
+      ziweiUi.lastModel = (res && res.model) || '';
+      ziweiUi.lastPromptVersion = (res && res.promptVersion) || '';
+      ziweiUi.interpretMeta = (res && res.model ? res.model : 'LLM') +
+        (res && res.targetYear ? (' · ' + res.targetYear + '流年') : '') +
+        (res && res.cached ? ' · 缓存命中' : ' · 实时生成');
+      ziweiUi.loadingInterpret = false;
+      renderQimenWorkspace();
+    }).catch(function (err) {
+      if (err && err.isAbort) return;
+      ziweiUi.loadingInterpret = false;
+      ziweiUi.error = (err && err.message) || '大模型解盘失败';
+      renderQimenWorkspace();
+    });
+  }
+
+  function runZiweiPromptPreview() {
+    if (!ApiClient || (!ziweiUi.chartId && !ziweiUi.chartData)) return;
+    if (ziweiUi.promptPreview) {
+      ziweiUi.promptPreview = '';
+      renderQimenWorkspace();
+      return;
+    }
+    ziweiUi.loadingPrompt = true;
+    renderQimenWorkspace();
+    ApiClient.previewChartPrompt(buildZiweiInterpretPayload()).then(function (res) {
+      ziweiUi.loadingPrompt = false;
+      var previewText = '';
+      if (res) {
+        if (typeof res.user === 'string' && res.user.trim()) previewText = res.user;
+        else if (typeof res.userPrompt === 'string' && res.userPrompt.trim()) previewText = res.userPrompt;
+        else if (typeof res.basis === 'string' && res.basis.trim()) previewText = res.basis;
+        else previewText = JSON.stringify(res.basis || res, null, 2);
+      }
+      ziweiUi.promptPreview = previewText || '无依据文本';
+      renderQimenWorkspace();
+    }).catch(function (err) {
+      ziweiUi.loadingPrompt = false;
+      ziweiUi.error = (err && err.message) || '获取解读依据失败';
+      renderQimenWorkspace();
+    });
+  }
+
+  function syncLeftHeaderNav() {
+    if (leftWsHeading) {
+      leftWsHeading.textContent = qimenUi.tab === 'ziwei'
+        ? '紫微经折'
+        : qimenUi.tab === 'liuyao'
+          ? '纸上乾坤'
+          : '奇门九宫';
+    }
+    if (leftWsSub) {
+      leftWsSub.textContent = qimenUi.tab === 'ziwei'
+        ? '单指拨弧 · 右缘十二宫游标'
+        : qimenUi.tab === 'liuyao'
+          ? '纸上物理 · 立体白描倾屏滚钱'
+          : '宣纸暗格 · 洛书九宫与小六壬';
+    }
+    if (leftWsNav) {
+      var btns = leftWsNav.querySelectorAll('[data-left-tab]');
+      for (var i = 0; i < btns.length; i++) {
+        btns[i].classList.toggle('is-active', btns[i].getAttribute('data-left-tab') === qimenUi.tab);
+      }
+    }
+  }
+
+  var ZW_PALACE_MOTTO = {
+    '命宫': '「立定中枢，万象归心」',
+    '兄弟': '「择善并肩，同声相应」',
+    '夫妻': '「和而不同，久敬如初」',
+    '子女': '「培根固本，静待花开」',
+    '财帛': '「开源有道，蓄势待发」',
+    '疾厄': '「调和起居，养神为先」',
+    '迁移': '「行远自迩，动中求机」',
+    '交友': '「广结良缘，远佞亲贤」',
+    '官禄': '「执简驭繁，功在关键」',
+    '田宅': '「安土重迁，厚积成业」',
+    '福德': '「心宽境阔，自得清欢」',
+    '父母': '「承前启后，明礼致远」'
+  };
+
+  function drawZiweiThumbArc(canvas, palaces, selBranch) {
+    if (!canvas) return;
+    var rect = canvas.getBoundingClientRect();
+    var w = Math.max(180, Math.round(rect.width || 215));
+    var h = Math.max(360, Math.round(rect.height || 420));
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    var ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+
+    var isNight = State.data.colorMode === 'night';
+    var goldRgba = isNight ? '223, 185, 110' : '176, 134, 62';
+    var redRgba = isNight ? '230, 90, 78' : '184, 56, 47';
+
+    // 右缘超大圆弧（圆心位于画布右侧外部，露出优雅大弧）
+    var cx = w + 62;
+    var cy = h * 0.5;
+    var R = Math.min(252, h * 0.62);
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    var rings = [1.0, 0.93, 0.84, 0.72, 0.58];
+    rings.forEach(function (f, idx) {
+      ctx.beginPath();
+      ctx.arc(0, 0, R * f, Math.PI * 0.62, Math.PI * 1.38);
+      ctx.strokeStyle = 'rgba(' + goldRgba + ', ' + (idx % 2 === 0 ? '0.28' : '0.15') + ')';
+      ctx.lineWidth = idx === 0 ? 0.9 : 0.6;
+      if (idx === 3) ctx.setLineDash([2, 4]);
+      else ctx.setLineDash([]);
+      ctx.stroke();
+    });
+    ctx.setLineDash([]);
+
+    // 放射细刻度
+    for (var t = -24; t <= 24; t++) {
+      var a = Math.PI + t * 0.032;
+      var isMaj = t % 4 === 0;
+      var r1 = isMaj ? R * 0.84 : R * 0.93;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
+      ctx.lineTo(Math.cos(a) * R, Math.sin(a) * R);
+      ctx.strokeStyle = 'rgba(' + goldRgba + ', ' + (isMaj ? '0.26' : '0.14') + ')';
+      ctx.lineWidth = isMaj ? 0.7 : 0.45;
+      ctx.stroke();
+    }
+
+    // 焦点手绘朱笔不规则红圈 + 指向左侧正文的虚线引线
+    var fx = -R * 0.78;
+    var fy = 0;
+    ctx.save();
+    ctx.translate(fx, fy);
+    ctx.rotate(-0.06);
+    ctx.strokeStyle = 'rgba(' + redRgba + ', 0.76)';
+    ctx.lineCap = 'round';
+    for (var pass = 0; pass < 2; pass++) {
+      ctx.beginPath();
+      ctx.lineWidth = pass === 0 ? 1.8 : 0.95;
+      ctx.globalAlpha = pass === 0 ? 0.82 : 0.42;
+      for (var i = 0; i <= 44; i++) {
+        var ang = (i / 44) * Math.PI * 2.08 + pass * 0.2;
+        var wob = 1 + Math.sin(ang * 3 + pass) * 0.04 + Math.cos(ang * 2) * 0.025;
+        var px = Math.cos(ang) * 28 * wob;
+        var py = Math.sin(ang) * 18 * wob;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 极细朱砂引导虚线向左侧延伸
+    ctx.beginPath();
+    ctx.moveTo(fx - 34, 0);
+    ctx.lineTo(-cx + 6, 0);
+    ctx.strokeStyle = 'rgba(' + redRgba + ', 0.34)';
+    ctx.lineWidth = 0.85;
+    ctx.setLineDash([2, 3]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 内侧极细上下拨动弧线
+    ctx.beginPath();
+    ctx.arc(0, 0, R * 0.59, Math.PI - 0.32, Math.PI + 0.32);
+    ctx.strokeStyle = 'rgba(' + redRgba + ', 0.34)';
+    ctx.lineWidth = 0.85;
+    ctx.stroke();
+
+    // 7 个可见刻度圆点
+    for (var s = -3; s <= 3; s++) {
+      var sa = Math.PI + s * 0.21;
+      ctx.beginPath();
+      ctx.arc(Math.cos(sa) * R * 0.93, Math.sin(sa) * R * 0.93, s === 0 ? 3.8 : 2.1, 0, Math.PI * 2);
+      ctx.fillStyle = s === 0 ? 'rgba(' + redRgba + ', 0.9)' : 'rgba(' + goldRgba + ', 0.48)';
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function renderZiweiWorkspace() {
+    var f = ziweiUi.form;
+    var chart = ziweiUi.chartData;
+    var palaces = (chart && Array.isArray(chart.palaces)) ? chart.palaces : [];
+    var patterns = (ziweiUi.analysis && Array.isArray(ziweiUi.analysis.patterns)) ? ziweiUi.analysis.patterns : [];
+    var selPalace = null;
+    for (var pi = 0; pi < palaces.length; pi++) {
+      if (palaces[pi].branch === ziweiUi.selectedBranch) { selPalace = palaces[pi]; break; }
+    }
+    if (!selPalace && palaces.length) {
+      selPalace = palaces.filter(function (p) { return p.isMingGong; })[0] || palaces[0];
+    }
+    var selBranch = selPalace ? selPalace.branch : 0;
+    var sanfangSet = {};
+    if (palaces.length) {
+      sanfangSet[(selBranch + 6) % 12] = '对宫';
+      sanfangSet[(selBranch + 4) % 12] = '三方';
+      sanfangSet[(selBranch + 8) % 12] = '三方';
+    }
+
+    var byBranch = {};
+    for (var pbi = 0; pbi < palaces.length; pbi++) byBranch[palaces[pbi].branch] = palaces[pbi];
+
+    var genderLabel = f.gender === 'female' ? '女' : '男';
+    var pad2 = function (n) { return (n < 10 ? '0' : '') + n; };
+    var birthSummary = f.year + '年' + pad2(f.month) + '月' + pad2(f.day) + '日 · ' + pad2(f.clockHour) + ':' + pad2(f.clockMinute) + ' · ' + genderLabel + ' · ' + f.city;
+
+    var drawerHtml = '';
+    if (ziweiUi.drawerMode === 'edit') {
+      drawerHtml =
+        '<div class="zw-drawer-card">' +
+        '  <div class="zw-form-inline">' +
+        '    <input class="ws-input" id="zwName" placeholder="姓名" value="' + escHtml(f.name) + '" />' +
+        '    <select class="ws-input" id="zwGender"><option value="male"' + (f.gender === 'male' ? ' selected' : '') + '>男</option><option value="female"' + (f.gender === 'female' ? ' selected' : '') + '>女</option></select>' +
+        '    <select class="ws-input" id="zwCity" title="出生地经度（真太阳时校正）">' + ZIWEI_CITIES.map(function (c) { return '<option value="' + c.name + '"' + (f.city === c.name ? ' selected' : '') + '>' + c.name + '</option>'; }).join('') + '</select>' +
+        '    <input class="ws-input" id="zwYear" type="number" min="1900" max="2100" value="' + f.year + '" title="公历年" />' +
+        '    <input class="ws-input" id="zwMonth" type="number" min="1" max="12" value="' + f.month + '" title="公历月" />' +
+        '    <input class="ws-input" id="zwDay" type="number" min="1" max="31" value="' + f.day + '" title="公历日" />' +
+        '    <input class="ws-input" id="zwHour" type="number" min="0" max="23" value="' + f.clockHour + '" title="时" />' +
+        '    <input class="ws-input" id="zwMin" type="number" min="0" max="59" value="' + f.clockMinute + '" title="分" />' +
+        '    <button class="ws-primary-btn ws-primary-btn--mao" id="btnRunZiwei" style="padding:7px 10px;font-size:12px;" ' + (ziweiUi.loadingChart ? 'disabled' : '') + '>' + (ziweiUi.loadingChart ? '排盘中…' : '立即重排') + '</button>' +
+        '  </div>' +
+        '</div>';
+    } else if (ziweiUi.drawerMode === 'history') {
+      drawerHtml =
+        '<div class="zw-drawer-card">' +
+        (ziweiUi.history.length
+          ? '<div class="zw-hist-chips">' +
+            ziweiUi.history.map(function (item) {
+              var act = item.id === ziweiUi.chartId;
+              return '<div class="zw-hist-pill ' + (act ? 'is-active' : '') + '">' +
+                '<button class="zw-hist-open" data-zw-hist="' + escHtml(item.id) + '">' +
+                escHtml((item.name || '未命名') + ' · ' + item.birth.year + '-' + item.birth.month + '-' + item.birth.day + (item.wuxingJuName ? ' · ' + item.wuxingJuName : '')) +
+                '</button>' +
+                '<button class="ws-del-btn" data-zw-del="' + escHtml(item.id) + '" title="删除">✕</button>' +
+                '</div>';
+            }).join('') +
+            '</div>'
+          : '<div style="font-size:12px;color:var(--ws-ink-muted);">暂无历史命盘，点击「换盘」起盘后自动入库。</div>') +
+        '</div>';
+    }
+
+    var astrolabeHtml = '';
+    if (palaces.length && ziweiUi.viewMode === 'wheel') {
+      // 方案二：紫微经折 · 右缘单手拇指拨弧十二宫
+      var palaceTitle = selPalace ? selPalace.name : '命宫';
+      var shortSeal = palaceTitle.replace(/宫$/, '').slice(0, 1) || '命';
+      var branchCh = BRANCH_NAMES[selBranch] || '子';
+      var majors = selPalace ? (selPalace.stars || []).filter(function (s) { return s.type === 'major'; }) : [];
+      var minorCount = selPalace ? Math.max(0, (selPalace.stars || []).length - majors.length) : 0;
+      var mainStarsText = majors.length
+        ? majors.map(function (s) { return s.name + (s.siHua ? '·化' + s.siHua : ''); }).join(' · ')
+        : '空宫借对宫';
+      var brightText = majors[0] && majors[0].brightnessRaw ? majors[0].brightnessRaw : (selPalace && selPalace.isMingGong ? '本命' : '守垣');
+      var motto = ZW_PALACE_MOTTO[palaceTitle] || '「观象察微，顺势而行」';
+      var topPattern = patterns[0];
+      var proseText = topPattern && topPattern.description
+        ? topPattern.description
+        : ('此宫落于' + branchCh + '垣，主星' + mainStarsText + '坐守，大限行至 ' + (selPalace && selPalace.daXianAge ? selPalace.daXianAge.join('~') + ' 岁' : '本运') + '。贵在收拢重心、循序推进。');
+      var oppPalace = byBranch[(selBranch + 6) % 12];
+      var triA = byBranch[(selBranch + 4) % 12];
+      var triB = byBranch[(selBranch + 8) % 12];
+      var sfSummary = '三方四正：对宫' + (oppPalace ? oppPalace.name : '-') + ' · 三合' + (triA ? triA.name : '-') + ' / ' + (triB ? triB.name : '-');
+
+      // 生成 7 个沿右缘大弧排布的宫位可点/可拨按钮（-3..+3）
+      var dialHitsHtml = '';
+      var arcR = 238 * 0.78;
+      for (var step = -3; step <= 3; step++) {
+        var bIdx = (selBranch + step + 12) % 12;
+        var pItem = byBranch[bIdx];
+        var label = pItem ? pItem.name.replace(/宫$/, '') : BRANCH_NAMES[bIdx];
+        var ang = Math.PI + step * 0.21;
+        // 对应 canvas (w=215, h=420, cx=w+62=277, cy=210)
+        var leftPx = 277 + Math.cos(ang) * arcR;
+        var topPct = 50 + (Math.sin(ang) * arcR / 420) * 100;
+        var isSel = step === 0;
+        var isSf = !!sanfangSet[bIdx];
+        dialHitsHtml +=
+          '<button type="button" class="zw-dial-hit ' + (isSel ? 'is-selected ' : '') + (isSf ? 'is-sanfang' : '') + '" ' +
+          'data-zw-branch="' + bIdx + '" style="left:' + Math.round(leftPx) + 'px;top:' + topPct.toFixed(1) + '%;">' +
+          escHtml(label) +
+          '</button>';
+      }
+
+      astrolabeHtml =
+        '<div class="zw-arc-hero">' +
+        '  <div class="zw-left-folio">' +
+        '    <div class="zw-folio-kicker">' +
+        '      <span class="ws-seal-stamp">' + escHtml(shortSeal) + '</span>' +
+        '      <span>' + escHtml((chart && chart.wuxingJuName) || '紫微天盘') + ' · ' + branchCh + '垣</span>' +
+        '    </div>' +
+        '    <div class="zw-big-palace">' + escHtml(palaceTitle) + '</div>' +
+        '    <div class="zw-star-pills">' +
+        '      <span class="zw-star-chip">' + escHtml(mainStarsText) + '</span>' +
+        '      <span class="zw-star-chip zw-star-chip--sub">' + escHtml(brightText) + (minorCount ? (' · ' + minorCount + '辅星') : '') + '</span>' +
+        '    </div>' +
+        '    <div class="zw-folio-divider"></div>' +
+        '    <p class="zw-folio-prose">' + escHtml(proseText) + '</p>' +
+        '    <div class="zw-folio-motto">' + escHtml(motto) + '</div>' +
+        '    <div class="zw-folio-sanfang">' + escHtml(sfSummary) + '</div>' +
+        '  </div>' +
+        '  <div class="zw-dial-rail" id="zwDialRail" title="上下滑动或滚轮拨转十二宫">' +
+        '    <canvas class="zw-dial-canvas" id="zwDialCanvas"></canvas>' +
+        '    <div class="zw-dial-palace-hits">' + dialHitsHtml + '</div>' +
+        '    <div class="zw-dial-tip">↕ 单指拨盘</div>' +
+        '  </div>' +
+        '</div>';
+    } else if (palaces.length) {
+      // 可选：古制四边十二宫（无底色淡金丝格）
+      var cellsHtml = palaces.map(function (p) {
+        var pos = ZIWEI_GRID_POS[p.branch] || [1, 1];
+        var isSel = selPalace && p.branch === selPalace.branch;
+        var isSanfang = !!sanfangSet[p.branch];
+        var showStars = (p.stars || []).filter(function (s) { return s.type === 'major' || s.siHua; });
+        if (!showStars.length) showStars = (p.stars || []).slice(0, 3);
+        return (
+          '<button class="zw-palace ' + (isSanfang ? 'is-sanfang ' : '') + (isSel ? 'is-selected' : '') + '" ' +
+          'data-zw-branch="' + p.branch + '" style="grid-column:' + pos[0] + ';grid-row:' + pos[1] + ';">' +
+          '  <div class="zw-palace-top"><span class="zw-palace-name">' + escHtml(p.name) + '</span><span>' + (BRANCH_NAMES[p.branch] || '') + '</span></div>' +
+          '  <div class="zw-palace-stars">' +
+          (showStars.length
+            ? showStars.slice(0, 4).map(function (s) {
+                return '<span class="' + (s.type === 'major' ? 'zw-star--major' : '') + '">' +
+                  escHtml(s.name) + (s.siHua ? '<em class="zw-sihua">' + escHtml(s.siHua) + '</em>' : '') + '</span>';
+              }).join('')
+            : '<span style="opacity:0.5;">借对宫</span>') +
+          '  </div>' +
+          '</button>'
+        );
+      }).join('');
+
+      var centerAltarHtml =
+        '<div class="zw-center-altar">' +
+        '  <div style="font-family:var(--ws-font-brush);font-size:22px;color:var(--ws-cinnabar);">' + escHtml((chart && chart.wuxingJuName) || '紫微古盘') + '</div>' +
+        '  <div style="font-family:var(--ws-font-kai);font-size:11.5px;color:var(--ws-ink-muted);">' + (selPalace ? (escHtml(selPalace.name) + ' · ' + (BRANCH_NAMES[selPalace.branch] || '') + '宫') : '点击十二宫查看') + '</div>' +
+        (patterns.length ? '<div style="font-size:11px;color:var(--ws-qimen);">' + patterns.slice(0, 2).map(function (pt) { return escHtml(pt.name); }).join(' · ') + '</div>' : '') +
+        '</div>';
+
+      astrolabeHtml = '<div class="zw-classic-grid">' + cellsHtml + centerAltarHtml + '</div>';
+    } else {
+      astrolabeHtml =
+        '<div style="padding:72px 18px;text-align:center;color:var(--ws-ink-muted);">' +
+        (ziweiUi.loadingChart ? '<span class="ws-ink-loading"><span class="ws-ink-dot"></span>正在排演紫微十二宫经折…</span>' : '轻触下方「换盘」起排紫微经折。') +
+        '</div>';
+    }
+
+    var foldSheetHtml =
+      '<div class="zw-fold-sheet">' +
+      '  <div class="zw-fold-meta">' +
+      '    <span class="zw-fold-label">生辰题签 · ' + escHtml(f.name || '演示盘') + '</span>' +
+      '    <span class="zw-fold-val">' + escHtml(birthSummary) + '</span>' +
+      '  </div>' +
+      '  <div class="zw-fold-actions">' +
+      '    <button class="ws-ghost-btn" id="btnToggleZwMode">' + (ziweiUi.viewMode === 'wheel' ? '古盘' : '拨弧') + '</button>' +
+      '    <button class="ws-ghost-btn" id="btnToggleZwEdit">' + (ziweiUi.drawerMode === 'edit' ? '收起' : '换盘') + '</button>' +
+      '    <button class="ws-ghost-btn" id="btnToggleZwHist">档案(' + ziweiUi.history.length + ')</button>' +
+      '  </div>' +
+      '</div>';
+
+    var interpretHtml =
+      '<div class="zw-interpret-folio">' +
+      '  <div class="zw-section-kicker">' +
+      '    <span class="zw-section-title">★ 专题论命 · 朱笔批注</span>' +
+      '    <span class="ws-badge">' + escHtml(ziweiUi.interpretMeta || '13 专题 · 流年') + '</span>' +
+      '  </div>' +
+      '  <div class="zw-topic-pills">' +
+      ZIWEI_TOPICS.slice(0, 7).map(function (t) {
+        return '<button class="ws-pill-btn ' + (ziweiUi.topic === t.id ? 'is-active' : '') + '" data-zw-topic-pill="' + t.id + '">' + t.label + '</button>';
+      }).join('') +
+      '  </div>' +
+      '  <div class="zw-ask-row">' +
+      '    <select class="ws-input" id="zwTopic" style="width:auto;min-width:92px;padding:6px 8px;font-size:12px;">' + ZIWEI_TOPICS.map(function (t) { return '<option value="' + t.id + '"' + (ziweiUi.topic === t.id ? ' selected' : '') + '>' + t.label + '</option>'; }).join('') + '</select>' +
+      '    <input class="ws-input" id="zwTargetYear" type="number" min="1900" max="2100" value="' + ziweiUi.targetYear + '" title="流年年份" style="width:72px;padding:6px 8px;font-size:12px;" />' +
+      '    <input class="ws-input" id="zwQuestion" style="flex:1;padding:6px 9px;font-size:12px;" placeholder="追问流年或抉择…" value="' + escHtml(ziweiUi.question) + '" />' +
+      '  </div>' +
+      '  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
+      '    <button class="ws-primary-btn ws-primary-btn--qimen" id="btnRunZwInterpret" style="flex:1;" ' + (ziweiUi.loadingInterpret || !chart ? 'disabled' : '') + '>' + (ziweiUi.loadingInterpret ? '研墨论命中…' : '展开深度论命') + '</button>' +
+      (chart ? '<button class="ws-primary-btn ws-primary-btn--mao" id="btnBridgeToGuide">送入右掌定策 →</button>' : '') +
+      '  </div>' +
+      '  <div class="zw-scroll-readout" id="zwInterpretBox">' +
+      (ziweiUi.loadingInterpret
+        ? '<span class="ws-ink-loading"><span class="ws-ink-dot"></span>正在结合十二宫四化与流年研墨论命…</span>'
+        : ziweiUi.interpretText
+          ? escHtml(ziweiUi.interpretText).replace(/\n/g, '<br/>')
+          : '单指上下拨动右缘弧盘可速览十二宫三方四正；选定上方专题后点「展开深度论命」，即可落纸朱批。') +
+      '  </div>' +
+      (ziweiUi.promptPreview ? '<div class="ws-prompt-preview">【解读依据 · /api/chart/prompt】\n' + escHtml(ziweiUi.promptPreview) + '</div>' : '') +
+      (chart ? '<div style="margin-top:8px;"><button class="ws-ghost-btn" id="btnPreviewPrompt">' + (ziweiUi.loadingPrompt ? '加载依据…' : (ziweiUi.promptPreview ? '收起命盘依据' : '查看命盘依据')) + '</button></div>' : '') +
+      '</div>';
+
+    qimenMount.innerHTML =
+      '<div class="zw-folio-stage">' +
+      '  <div class="zw-folio-rule-left" aria-hidden="true"></div>' +
+      '  <div class="zw-wide-grid">' +
+      '    <div>' + astrolabeHtml + foldSheetHtml + drawerHtml + (ziweiUi.error ? '<div class="ws-error-bar" style="margin:10px 0 0;"><div><strong>后端提示：</strong>' + escHtml(ziweiUi.error) + '</div></div>' : '') + '</div>' +
+      '    ' + interpretHtml +
+      '  </div>' +
+      '</div>';
+
+    // 绘制右缘淡金弧盘并绑定触摸上下拖转 / 鼠标滚轮拨盘
+    var dialCanvas = document.getElementById('zwDialCanvas');
+    if (dialCanvas) {
+      drawZiweiThumbArc(dialCanvas, palaces, selBranch);
+    }
+    var dialRail = document.getElementById('zwDialRail');
+    if (dialRail && palaces.length) {
+      var dragStartY = null;
+      var dragAccum = 0;
+      dialRail.addEventListener('pointerdown', function (e) {
+        if (e.target && e.target.hasAttribute('data-zw-branch')) return;
+        dragStartY = e.clientY;
+        dragAccum = 0;
+        if (dialRail.setPointerCapture) {
+          try { dialRail.setPointerCapture(e.pointerId); } catch (_) {}
+        }
+      });
+      dialRail.addEventListener('pointermove', function (e) {
+        if (dragStartY === null) return;
+        var dy = e.clientY - dragStartY;
+        dragStartY = e.clientY;
+        dragAccum += dy;
+        if (Math.abs(dragAccum) >= 34) {
+          var dir = dragAccum > 0 ? -1 : 1;
+          dragAccum = 0;
+          ziweiUi.selectedBranch = (selBranch + dir + 12) % 12;
+          renderQimenWorkspace();
+        }
+      });
+      var endDrag = function () { dragStartY = null; };
+      dialRail.addEventListener('pointerup', endDrag);
+      dialRail.addEventListener('pointercancel', endDrag);
+      dialRail.addEventListener('wheel', function (e) {
+        e.preventDefault();
+        var dir = e.deltaY > 0 ? 1 : -1;
+        ziweiUi.selectedBranch = (selBranch + dir + 12) % 12;
+        renderQimenWorkspace();
+      }, { passive: false });
+    }
+
+    var btnToggleMode = document.getElementById('btnToggleZwMode');
+    if (btnToggleMode) {
+      btnToggleMode.addEventListener('click', function () {
+        ziweiUi.viewMode = ziweiUi.viewMode === 'wheel' ? 'classic' : 'wheel';
+        renderQimenWorkspace();
+      });
+    }
+
+    var btnToggleEdit = document.getElementById('btnToggleZwEdit');
+    if (btnToggleEdit) {
+      btnToggleEdit.addEventListener('click', function () {
+        ziweiUi.drawerMode = ziweiUi.drawerMode === 'edit' ? null : 'edit';
+        renderQimenWorkspace();
+      });
+    }
+    var btnToggleHist = document.getElementById('btnToggleZwHist');
+    if (btnToggleHist) {
+      btnToggleHist.addEventListener('click', function () {
+        ziweiUi.drawerMode = ziweiUi.drawerMode === 'history' ? null : 'history';
+        if (ziweiUi.drawerMode === 'history') loadZiweiHistory();
+        renderQimenWorkspace();
+      });
+    }
+
+    var btnRunZw = document.getElementById('btnRunZiwei');
+    if (btnRunZw) {
+      btnRunZw.addEventListener('click', function () {
+        var cityVal = document.getElementById('zwCity').value;
+        var cityObj = ZIWEI_CITIES.filter(function (c) { return c.name === cityVal; })[0] || ZIWEI_CITIES[0];
+        ziweiUi.form = {
+          name: document.getElementById('zwName').value.trim() || '演示盘',
+          gender: document.getElementById('zwGender').value,
+          year: parseInt(document.getElementById('zwYear').value, 10) || 2002,
+          month: parseInt(document.getElementById('zwMonth').value, 10) || 6,
+          day: parseInt(document.getElementById('zwDay').value, 10) || 15,
+          clockHour: parseInt(document.getElementById('zwHour').value, 10) || 10,
+          clockMinute: parseInt(document.getElementById('zwMin').value, 10) || 30,
+          city: cityObj.name,
+          longitude: cityObj.lng
+        };
+        ziweiUi.drawerMode = null;
+        runZiweiChart(true);
+      });
+    }
+
+    var zwCells = qimenMount.querySelectorAll('[data-zw-branch]');
+    for (var bi = 0; bi < zwCells.length; bi++) {
+      zwCells[bi].addEventListener('click', function () {
+        ziweiUi.selectedBranch = parseInt(this.getAttribute('data-zw-branch'), 10);
+        renderQimenWorkspace();
+      });
+    }
+
+    var topicPills = qimenMount.querySelectorAll('[data-zw-topic-pill]');
+    for (var ti = 0; ti < topicPills.length; ti++) {
+      topicPills[ti].addEventListener('click', function () {
+        ziweiUi.topic = this.getAttribute('data-zw-topic-pill');
+        renderQimenWorkspace();
+      });
+    }
+
+    var histBtns = qimenMount.querySelectorAll('[data-zw-hist]');
+    for (var hi = 0; hi < histBtns.length; hi++) {
+      histBtns[hi].addEventListener('click', function () {
+        ziweiUi.drawerMode = null;
+        loadZiweiChartById(this.getAttribute('data-zw-hist'));
+      });
+    }
+
+    var delBtns = qimenMount.querySelectorAll('[data-zw-del]');
+    for (var di = 0; di < delBtns.length; di++) {
+      delBtns[di].addEventListener('click', function () {
+        removeZiweiChartById(this.getAttribute('data-zw-del'));
+      });
+    }
+
+    var btnInterp = document.getElementById('btnRunZwInterpret');
+    if (btnInterp) {
+      btnInterp.addEventListener('click', function () {
+        ziweiUi.topic = document.getElementById('zwTopic').value;
+        ziweiUi.targetYear = parseInt(document.getElementById('zwTargetYear').value, 10) || new Date().getFullYear();
+        ziweiUi.question = document.getElementById('zwQuestion').value;
+        runZiweiInterpret();
+      });
+    }
+
+    var btnPrompt = document.getElementById('btnPreviewPrompt');
+    if (btnPrompt) {
+      btnPrompt.addEventListener('click', function () {
+        ziweiUi.topic = document.getElementById('zwTopic').value;
+        ziweiUi.targetYear = parseInt(document.getElementById('zwTargetYear').value, 10) || new Date().getFullYear();
+        ziweiUi.question = document.getElementById('zwQuestion').value;
+        runZiweiPromptPreview();
+      });
+    }
+
+    var btnBridge = document.getElementById('btnBridgeToGuide');
+    if (btnBridge) {
+      btnBridge.addEventListener('click', function () {
+        var mingP = palaces.filter(function (p) { return p.isMingGong; })[0];
+        var mainStars = mingP && Array.isArray(mingP.stars)
+          ? mingP.stars.filter(function (s) { return s.type === 'major'; }).map(function (s) { return s.name; }).slice(0, 6)
+          : [];
+        var patNames = patterns.map(function (pt) { return pt.name; }).slice(0, 8);
+        var stmt = (ziweiUi.interpretText || '').trim() ||
+          ('紫微命盘（' + (chart.wuxingJuName || '') + '，命宫' + (BRANCH_NAMES[chart.mingGongBranch] || '') + '，主星：' + (mainStars.join('、') || '空宫') + '，格局：' + (patNames.slice(0, 3).join('、') || '常规') + '）');
+        var q = (ziweiUi.question || '').trim() || ('结合我的紫微命盘（' + (chart.wuxingJuName || '') + '），请给出本周最关键的行动方案');
+
+        strategyUi.bridge = {
+          label: '紫微命盘 · ' + (chart.wuxingJuName || '命盘假设'),
+          branch: 'chart',
+          topic: ziweiUi.topic || 'overview',
+          statement: stmt.slice(0, 1180),
+          chartId: ziweiUi.chartId || undefined,
+          source: {
+            endpoint: '/api/chart/interpret',
+            chartHash: ziweiUi.lastChartHash || undefined,
+            promptVersion: ziweiUi.lastPromptVersion || undefined,
+            model: ziweiUi.lastModel || undefined
+          },
+          structuredHint: {
+            mingGongBranch: typeof chart.mingGongBranch === 'number' ? chart.mingGongBranch : undefined,
+            wuxingJuName: chart.wuxingJuName || undefined,
+            mainStars: mainStars.length ? mainStars : undefined,
+            patterns: patNames.length ? patNames : undefined
+          }
+        };
+        strategyUi.tab = 'ask';
+        strategyUi.customQuery = q;
+        strategyUi.source = 'pending';
+        switchView('strategy', 'right');
+      });
+    }
+  }
+
+  // ----- 六爻玄龟摇钱工作台 -----
+  function renderHexBarsHtml(yaos, useChanged) {
+    var rows = [];
+    for (var i = 5; i >= 0; i--) {
+      var y = yaos[i];
+      var posLabel = LiuYao.YAO_POS_NAMES[i] + '爻';
+      if (!y) {
+        rows.push(
+          '<div class="liuyao-bar-row">' +
+          '  <span class="liuyao-bar-label">' + posLabel + '</span>' +
+          '  <div class="liuyao-bar-empty"></div>' +
+          '  <span class="liuyao-bar-mark"></span>' +
+          '</div>'
+        );
+      } else {
+        var yang = useChanged ? y.changedYang : y.isYang;
+        var mark = useChanged ? (y.isMoving ? '变' : '') : y.mark;
+        rows.push(
+          '<div class="liuyao-bar-row">' +
+          '  <span class="liuyao-bar-label">' + posLabel + '</span>' +
+          (yang
+            ? '<div class="liuyao-bar-yang"></div>'
+            : '<div class="liuyao-bar-yin"><span></span><em></em><span></span></div>') +
+          '  <span class="liuyao-bar-mark">' + mark + '</span>' +
+          '</div>'
+        );
+      }
+    }
+    return '<div class="liuyao-bars">' + rows.join('') + '</div>';
+  }
+
+  function updateLiuyaoPanelsInPlace() {
+    var pillsEl = document.getElementById('liuyaoPills');
+    var hexEl = document.getElementById('liuyaoRightPanel');
+    var overlayHexEl = document.getElementById('lyOverlayHex');
+    var readoutEl = document.getElementById('lyControlReadout');
+    var progressEl = document.getElementById('lyProgressText');
+    var btnOnce = document.getElementById('btnLiuyaoOnce');
+    var btnAuto = document.getElementById('btnLiuyaoAuto');
+    var count = liuyaoUi.yaos.length;
+    var lastYao = count ? liuyaoUi.yaos[count - 1] : null;
+
+    if (progressEl) {
+      progressEl.textContent = count >= 6 ? '六爻已成' : ('已成 ' + count + ' / 6 爻');
+    }
+    if (readoutEl) {
+      if (lastYao) {
+        readoutEl.innerHTML = escHtml(lastYao.coinDesc) + ' · <span style="color:var(--ws-cinnabar);">' + escHtml(lastYao.typeLabel) + '（' + lastYao.sum + '）</span>';
+      } else {
+        readoutEl.textContent = '轻晃手机或点右印倾甲起爻';
+      }
+    }
+
+    if (overlayHexEl) {
+      var ovRows = '';
+      for (var oi = 5; oi >= 0; oi--) {
+        var oy = liuyaoUi.yaos[oi];
+        if (!oy) {
+          ovRows += '<div class="ly-brush-row"><div class="ly-brush-empty"></div></div>';
+        } else {
+          ovRows += '<div class="ly-brush-row ' + (oy.isMoving ? 'is-moving' : '') + '">' +
+            (oy.isYang ? '<div class="ly-brush-yang"></div>' : '<div class="ly-brush-yin"><span></span><span></span></div>') +
+            '</div>';
+        }
+      }
+      var ovTitle = liuyaoUi.result ? liuyaoUi.result.baseHex.fullName : (count ? (LiuYao.YAO_POS_NAMES[count - 1] + '爻') : '');
+      overlayHexEl.innerHTML =
+        (ovTitle ? '<div class="ly-overlay-hex-title">' + escHtml(ovTitle) + '</div>' : '') +
+        '<div class="ly-overlay-bars">' + ovRows + '</div>';
+    }
+
+    if (pillsEl) {
+      var pHtml = '';
+      for (var i = 0; i < 6; i++) {
+        var y = liuyaoUi.yaos[i];
+        pHtml += '<div class="ly-yao-pill ' + (y ? (y.isMoving ? 'is-done is-moving' : 'is-done') : '') + '">' +
+          '<div>' + LiuYao.YAO_POS_NAMES[i] + '</div>' +
+          '<div style="font-weight:600;margin-top:2px;">' + (y ? (y.typeLabel + y.mark) : '待摇') + '</div>' +
+          '</div>';
+      }
+      pillsEl.innerHTML = pHtml;
+    }
+
+    if (btnOnce) {
+      var busy = liuyaoUi.stage && liuyaoUi.stage.isBusy();
+      btnOnce.disabled = count >= 6 || busy || liuyaoUi.autoRolling;
+      btnOnce.textContent = count >= 6 ? '六爻已成' : ('摇' + LiuYao.YAO_POS_NAMES[count] + '爻');
+    }
+    if (btnAuto) {
+      btnAuto.disabled = count >= 6 || liuyaoUi.autoRolling;
+      btnAuto.textContent = liuyaoUi.autoRolling ? '连摇中…' : (count >= 6 ? '已成卦' : '连摇六爻');
+    }
+
+    if (hexEl) {
+      var res = liuyaoUi.result;
+      var baseName = res ? res.baseHex.fullName : ('本卦（' + count + '/6）');
+      var baseLuck = res ? (res.baseHex.luck + ' · ' + res.baseHex.upper.sym + '上' + res.baseHex.lower.sym + '下') : '自下而上成卦';
+      var chgName = res ? (res.changedHex ? res.changedHex.fullName : '六爻静卦') : '之卦待变';
+      var chgMeta = res && res.changedHex
+        ? (res.changedHex.luck + ' · ' + res.changedHex.upper.sym + '上' + res.changedHex.lower.sym + '下')
+        : '老阳○ · 老阴×';
+
+      hexEl.innerHTML =
+        '<div class="zw-section-kicker">' +
+        '  <span class="zw-section-title">★ 双卦手稿断语</span>' +
+        '  <span class="ws-badge">' + escHtml(liuyaoUi.sourceLabel) + '</span>' +
+        '</div>' +
+        '<div class="ly-stele-pair">' +
+        '  <div class="ly-stele">' +
+        '    <div class="ly-stele-tag"><span>本卦 · 现势</span><span>' + escHtml(baseLuck) + '</span></div>' +
+        '    <div class="ly-stele-name">' + escHtml(baseName) + '</div>' +
+        renderHexBarsHtml(liuyaoUi.yaos, false) +
+        '  </div>' +
+        '  <div class="ly-stele">' +
+        '    <div class="ly-stele-tag"><span>之卦 · 趋向</span><span>' + escHtml(chgMeta) + '</span></div>' +
+        '    <div class="ly-stele-name">' + escHtml(chgName) + '</div>' +
+        renderHexBarsHtml(liuyaoUi.yaos, true) +
+        '  </div>' +
+        '</div>' +
+        (res
+          ? '<div class="ly-oracle-scroll">' +
+            '  <div><strong style="color:var(--ws-cinnabar);">【' + escHtml(res.title) + '】</strong>' +
+            (res.movingLabels.length ? '<span style="margin-left:8px;color:var(--ws-cinnabar);font-size:12px;">动爻：' + escHtml(res.movingLabels.join('、')) + '</span>' : '<span style="margin-left:8px;color:var(--ws-ink-muted);font-size:12px;">六爻静稳</span>') +
+            '  </div>' +
+            '  <div style="margin-top:7px;"><strong>卦辞：</strong>' + escHtml(res.baseHex.judgement) + '</div>' +
+            '  <div style="margin-top:6px;"><strong>启示：</strong>' + escHtml(res.baseHex.advice) + '</div>' +
+            (res.changedHex
+              ? '<div style="margin-top:6px;"><strong>之卦（' + escHtml(res.changedHex.fullName) + '）：</strong>' + escHtml(res.changedHex.advice) + '</div>'
+              : '') +
+            '</div>' +
+            '<div style="margin-top:12px;">' +
+            '  <button class="ws-primary-btn ws-primary-btn--mao" id="btnLiuyaoToGuide" style="width:100%;">以此六爻卦象 → 右掌「实事问策」定策</button>' +
+            '</div>'
+          : '<div class="ly-oracle-scroll">' +
+            '三枚白描开元通宝按真 3D 物理抛掷落纸：<strong>三背老阳 ○（九）、两字一背少阳（七）、两背一字少阴（八）、三字老阴 ×（六）</strong>。手机倾斜或手指在盘面轻划，三钱将随重力真实滚动。' +
+            '</div>');
+
+      var btnBridgeLy = document.getElementById('btnLiuyaoToGuide');
+      if (btnBridgeLy && res) {
+        btnBridgeLy.addEventListener('click', function () {
+          var q = (liuyaoUi.question || '').trim() || ('围绕所卜【' + res.title + '】，请帮我梳理当下主要矛盾与第一步行动');
+          strategyUi.bridge = {
+            label: '六爻卦象 · ' + res.title,
+            branch: 'divine',
+            statement: res.summary.slice(0, 1180),
+            structuredHint: { hexagram: res.title }
+          };
+          strategyUi.tab = 'ask';
+          strategyUi.customQuery = q;
+          strategyUi.source = 'pending';
+          switchView('strategy', 'right');
+        });
+      }
+    }
+  }
+
+  function finishLiuyaoIfComplete() {
+    if (liuyaoUi.yaos.length < 6) return;
+    liuyaoUi.result = LiuYao.buildResult(liuyaoUi.yaos, liuyaoUi.question);
+    liuyaoUi.autoRolling = false;
+    updateLiuyaoPanelsInPlace();
+
+    // 预留对接 server-divine（未部署 404 时静默走本地引擎，零报错）
+    if (ApiClient && ApiClient.divineLiuyao) {
+      ApiClient.divineLiuyao({
+        method: 'liuyao',
+        question: liuyaoUi.question || '',
+        yaos: liuyaoUi.yaos.map(function (y) { return y.sum; })
+      }).then(function (r) {
+        if (r && !r.fallback && r.title) {
+          liuyaoUi.sourceLabel = 'server-divine 实时后端';
+          updateLiuyaoPanelsInPlace();
+        }
+      });
+    }
+  }
+
+  function tossLiuyaoOnce(continueAuto) {
+    if (!liuyaoUi.stage || liuyaoUi.yaos.length >= 6) {
+      liuyaoUi.autoRolling = false;
+      updateLiuyaoPanelsInPlace();
+      return;
+    }
+    if (liuyaoUi.stage.isBusy()) return;
+    var qInput = document.getElementById('liuyaoQuestion');
+    if (qInput) liuyaoUi.question = qInput.value;
+
+    var yao = LiuYao.castOneYao();
+    updateLiuyaoPanelsInPlace();
+    liuyaoUi.stage.triggerToss(yao, function (doneYao) {
+      liuyaoUi.yaos.push(doneYao);
+      if (liuyaoUi.yaos.length >= 6) {
+        finishLiuyaoIfComplete();
+      } else {
+        updateLiuyaoPanelsInPlace();
+        if (continueAuto && liuyaoUi.autoRolling) {
+          liuyaoUi.autoTimer = setTimeout(function () {
+            tossLiuyaoOnce(true);
+          }, 260);
+        }
+      }
+    });
+    updateLiuyaoPanelsInPlace();
+  }
+
+  function renderLiuyaoWorkspace() {
+    destroyLiuyaoStage();
+
+    var has3D = !!(ZQK.LiuYao3D && ZQK.LiuYao3D.createStage);
+    var leftCol =
+      '<div>' +
+      '  <div class="ly-topbar-status">' +
+      '    <span class="ws-badge" id="lyShakeBadge">◎ ' + (has3D ? '3D 纸上物理 · 倾屏可滚钱' : '宣纸雕版 · 轻晃摇卦') + '</span>' +
+      '    <span id="lyProgressText" style="font-family:var(--ws-font-kai);font-size:11.5px;color:var(--ws-cinnabar);letter-spacing:0.12em;">已成 ' + liuyaoUi.yaos.length + ' / 6 爻</span>' +
+      '  </div>' +
+      '  <div class="ly-q-row">' +
+      '    <span class="ws-seal-stamp">问</span>' +
+      '    <input class="ws-ink-line-input" id="liuyaoQuestion" placeholder="诚心题写所问之事（如：项目推进顺否？）" value="' + escHtml(liuyaoUi.question) + '" />' +
+      '  </div>' +
+      '  <div class="ly-canvas-stage" id="lyCanvasStage">' +
+      '    <canvas class="liuyao-canvas" id="liuyaoCanvas"></canvas>' +
+      '    <div class="ly-overlay-hex" id="lyOverlayHex"></div>' +
+      '    <div class="ly-tilt-indicator" id="lyTiltIndicator">倾角 0° · 轻划可拨钱</div>' +
+      '  </div>' +
+      '  <div class="ly-control-card">' +
+      '    <div class="ly-control-copy">' +
+      '      <span class="ly-control-hint">倾斜手机可令三钱沿纸面滚动</span>' +
+      '      <span class="ly-control-readout" id="lyControlReadout">轻晃手机或点右印倾甲起爻</span>' +
+      '    </div>' +
+      '    <div class="ly-control-btns">' +
+      '      <button class="ws-primary-btn ws-primary-btn--mao" id="btnLiuyaoOnce">摇初爻</button>' +
+      '      <button class="ws-ghost-btn" id="btnLiuyaoAuto">连摇六爻</button>' +
+      '      <button class="ws-ghost-btn" id="btnLiuyaoReset">清盘</button>' +
+      '    </div>' +
+      '  </div>' +
+      '  <div class="ly-yao-pills" id="liuyaoPills"></div>' +
+      '</div>';
+
+    var rightCol = '<div class="ly-result-folio" id="liuyaoRightPanel"></div>';
+
+    qimenMount.innerHTML =
+      '<div class="ly-paper-stage">' +
+      '  <div class="ly-wide-grid">' + leftCol + rightCol + '</div>' +
+      '</div>';
+
+    var lyCanvas = document.getElementById('liuyaoCanvas');
+    if (lyCanvas) {
+      var lastY = liuyaoUi.yaos.length ? liuyaoUi.yaos[liuyaoUi.yaos.length - 1] : null;
+      var stage3d = null;
+      if (ZQK.LiuYao3D && ZQK.LiuYao3D.createStage) {
+        try {
+          stage3d = ZQK.LiuYao3D.createStage(lyCanvas, { initialYao: lastY });
+        } catch (err3d) {
+          if (console && console.warn) console.warn('[ZQK.LiuYao3D] fallback to 2D:', err3d);
+        }
+      }
+      if (stage3d) {
+        liuyaoUi.stage = stage3d;
+        // 桌面端/触屏轻划拨动纸上铜钱
+        var dragPrev = null;
+        lyCanvas.addEventListener('pointerdown', function (e) {
+          dragPrev = { x: e.clientX, y: e.clientY };
+        });
+        lyCanvas.addEventListener('pointermove', function (e) {
+          if (!dragPrev || !liuyaoUi.stage || !liuyaoUi.stage.nudgeCoins) return;
+          var dx = (e.clientX - dragPrev.x) * 0.08;
+          var dz = (e.clientY - dragPrev.y) * 0.08;
+          dragPrev = { x: e.clientX, y: e.clientY };
+          if (Math.abs(dx) + Math.abs(dz) > 0.12) {
+            liuyaoUi.stage.nudgeCoins(dx, dz);
+          }
+        });
+        var clrDrag = function () { dragPrev = null; };
+        lyCanvas.addEventListener('pointerup', clrDrag);
+        lyCanvas.addEventListener('pointercancel', clrDrag);
+      } else if (LiuYao && LiuYao.createStage) {
+        liuyaoUi.stage = LiuYao.createStage(lyCanvas, { initialYao: lastY });
+      }
+    }
+
+    updateLiuyaoPanelsInPlace();
+
+    var btnOnce = document.getElementById('btnLiuyaoOnce');
+    if (btnOnce) {
+      btnOnce.addEventListener('click', function () {
+        liuyaoUi.autoRolling = false;
+        tossLiuyaoOnce(false);
+      });
+    }
+    var btnAuto = document.getElementById('btnLiuyaoAuto');
+    if (btnAuto) {
+      btnAuto.addEventListener('click', function () {
+        if (liuyaoUi.yaos.length >= 6) return;
+        liuyaoUi.autoRolling = true;
+        tossLiuyaoOnce(true);
+      });
+    }
+    var btnReset = document.getElementById('btnLiuyaoReset');
+    if (btnReset) {
+      btnReset.addEventListener('click', function () {
+        if (liuyaoUi.autoTimer) { clearTimeout(liuyaoUi.autoTimer); liuyaoUi.autoTimer = null; }
+        liuyaoUi.autoRolling = false;
+        liuyaoUi.yaos = [];
+        liuyaoUi.result = null;
+        liuyaoUi.sourceLabel = '本地六十四卦';
+        if (liuyaoUi.stage) liuyaoUi.stage.setSettled(null);
+        updateLiuyaoPanelsInPlace();
+      });
+    }
+  }
+
+  function renderQimenWorkspace() {
+    syncLeftHeaderNav();
+
+    if (qimenUi.tab === 'ziwei') {
+      destroyLiuyaoStage();
+      renderZiweiWorkspace();
+      return;
+    }
+
+    if (qimenUi.tab === 'liuyao') {
+      renderLiuyaoWorkspace();
+      return;
+    }
+
+    destroyLiuyaoStage();
+
+    if (!qimenUi.xlrResult) qimenUi.xlrResult = QiMen.divinateXiaoLiuRen('time');
+    if (!qimenUi.panResult) qimenUi.panResult = QiMen.buildQiMenPan(new Date(), 0);
+
+    var xlr = qimenUi.xlrResult;
+    var pan = qimenUi.panResult;
+    var selectedPalace = pan.palaces.filter(function (p) { return p.num === qimenUi.selectedPalaceNum; })[0] || pan.palaces[0];
+
+    // 严谨洛书九宫 3×3 顺序：巽4 离9 坤2 / 震3 中5 兑7 / 艮8 坎1 乾6
+    var LUOSHU_ORDER = [4, 9, 2, 3, 5, 7, 8, 1, 6];
+    var byNum = {};
+    for (var pi = 0; pi < pan.palaces.length; pi++) byNum[pan.palaces[pi].num] = pan.palaces[pi];
+
+    var brushCircleSvg =
+      '<svg class="qm-brush-circle" viewBox="0 0 100 100" aria-hidden="true">' +
+      '  <path d="M 52 8 C 76 7, 94 26, 92 52 C 90 77, 71 93, 47 92 C 22 90, 7 72, 9 47 C 11 22, 30 9, 55 10" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" opacity="0.82" />' +
+      '  <path d="M 48 11 C 74 10, 91 28, 89 53 C 87 76, 68 90, 46 89 C 24 88, 10 70, 12 48" fill="none" stroke="currentColor" stroke-width="1.0" stroke-linecap="round" opacity="0.40" />' +
+      '</svg>';
+
+    var compassBgSvg =
+      '<svg class="qm-compass-bg" viewBox="0 0 200 200" aria-hidden="true">' +
+      '  <circle cx="100" cy="100" r="94" fill="none" stroke="currentColor" stroke-width="0.6" opacity="0.55" />' +
+      '  <circle cx="100" cy="100" r="84" fill="none" stroke="currentColor" stroke-width="0.45" opacity="0.38" />' +
+      '  <circle cx="100" cy="100" r="68" fill="none" stroke="currentColor" stroke-width="0.45" stroke-dasharray="2 4" opacity="0.40" />' +
+      '  <circle cx="100" cy="100" r="46" fill="none" stroke="currentColor" stroke-width="0.4" opacity="0.28" />' +
+      '</svg>';
+
+    var isLuckDoor = selectedPalace && /开|休|生|景/.test(selectedPalace.door || '');
+    var sealGlyph = isLuckDoor ? '吉' : (/伤|杜/.test(selectedPalace.door || '') ? '平' : '慎');
+
+    var heroCol =
+      '<div>' +
+      '  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">' +
+      '    <span style="font-family:var(--ws-font-kai);font-size:11.5px;letter-spacing:0.14em;color:var(--ws-ink-muted);">' + escHtml(pan.dunLabel + ' · ' + xlr.shichen.hourGZ + '时') + '</span>' +
+      '    <span class="ws-badge">值符 ' + pan.zhiFuPalaceNum + '宫 · 值使 ' + escHtml(pan.zhiShiDoor) + '</span>' +
+      '  </div>' +
+      '  <div class="qm-luoshu-wrap">' +
+      compassBgSvg +
+      '    <div class="qm-luoshu-grid">' +
+      LUOSHU_ORDER.map(function (num) {
+        var p = byNum[num];
+        if (!p) return '<div></div>';
+        var sel = p.num === selectedPalace.num;
+        var godLabel = num === 5 ? '中宫' : p.god;
+        var doorLabel = num === 5 ? '寄坤' : p.door;
+        return (
+          '<button type="button" class="qm-cell ' + (sel ? 'is-selected' : '') + '" data-palace-num="' + p.num + '">' +
+          (sel ? brushCircleSvg : '') +
+          '  <span class="qm-cell-god">' + escHtml(godLabel) + '</span>' +
+          '  <span class="qm-cell-door">' + escHtml(doorLabel) + '</span>' +
+          '  <span class="qm-cell-sub">' + escHtml(p.gua + p.num + ' · ' + p.star) + '</span>' +
+          '</button>'
+        );
+      }).join('') +
+      '    </div>' +
+      '  </div>' +
+      '  <div class="qm-note-folio">' +
+      '    <div class="qm-note-head">' +
+      '      <div>' +
+      '        <span class="qm-note-title">' + escHtml(selectedPalace.gua + selectedPalace.num + ' · ' + (selectedPalace.num === 5 ? '中宫寄坤' : selectedPalace.door)) + '</span>' +
+      '        <span class="qm-note-meta">' + escHtml(selectedPalace.star + ' · ' + selectedPalace.god + ' · ' + selectedPalace.heavenStem + '/' + selectedPalace.earthStem) + '</span>' +
+      '      </div>' +
+      '      <span class="ws-seal-stamp">' + sealGlyph + '</span>' +
+      '    </div>' +
+      '    <p class="qm-note-prose">' + escHtml(selectedPalace.detail) + '</p>' +
+      '    <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
+      '      <span style="font-size:12px;color:var(--ws-ink-muted);">' +
+      (qimenUi.loading
+        ? '<span class="ws-ink-loading"><span class="ws-ink-dot"></span>正在研墨推演天机…</span>'
+        : qimenUi.aiText
+          ? escHtml(qimenUi.aiText).slice(0, 100) + (qimenUi.aiText.length > 100 ? '…' : '')
+          : '轻触洛书九宫任一宫位，即刻圈点门星神仪。') +
+      '      </span>' +
+      '      <button class="ws-primary-btn ws-primary-btn--mao" id="btnQimenToGuide">送入右掌定策 →</button>' +
+      '    </div>' +
+      '  </div>' +
+      '</div>';
+
+    var sideCol =
+      '<div class="qm-xlr-folio">' +
+      '  <div class="zw-section-kicker">' +
+      '    <span class="zw-section-title">★ 掌上小六壬 · 六神签筒</span>' +
+      '    <span class="ws-badge">' + escHtml(xlr.shichen.hourGZ) + '时</span>' +
+      '  </div>' +
+      '  <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;">' +
+      '    <button class="ws-pill-btn ' + (qimenUi.mode === 'time' ? 'is-active' : '') + '" data-xlr-mode="time">即时时辰</button>' +
+      '    <button class="ws-pill-btn ' + (qimenUi.mode === 'numbers' ? 'is-active' : '') + '" data-xlr-mode="numbers">心念三数</button>' +
+      '    <button class="ws-pill-btn ' + (qimenUi.mode === 'text' ? 'is-active' : '') + '" data-xlr-mode="text">问事起卦</button>' +
+      '  </div>' +
+      (qimenUi.mode === 'numbers'
+        ? '<div class="xlr-num-row">' +
+          '  <input class="ws-input" type="number" min="1" max="99" id="xlrN1" value="' + qimenUi.nums[0] + '" />' +
+          '  <input class="ws-input" type="number" min="1" max="99" id="xlrN2" value="' + qimenUi.nums[1] + '" />' +
+          '  <input class="ws-input" type="number" min="1" max="99" id="xlrN3" value="' + qimenUi.nums[2] + '" />' +
+          '</div>'
+        : '') +
+      (qimenUi.mode === 'text'
+        ? '<input class="ws-ink-line-input" id="xlrQuestion" style="margin-bottom:10px;" placeholder="题写所问之事（如：本周签约可成否）" value="' + escHtml(qimenUi.question) + '" />'
+        : '') +
+      '  <div class="xlr-god-hero">' +
+      '    <div>' +
+      '      <div style="font-family:var(--ws-font-kai);font-size:11px;color:var(--ws-ink-muted);">落宫神煞 · ' + escHtml(xlr.finalGod.finger) + '</div>' +
+      '      <div class="xlr-god-big" style="color:' + xlrToneColor(xlr.finalGod) + ';">' + escHtml(xlr.finalGod.name) + '</div>' +
+      '    </div>' +
+      '    <div style="text-align:right;font-family:var(--ws-font-kai);font-size:11.5px;line-height:1.65;color:var(--ws-ink-mid);">' +
+      '      <div>' + escHtml(xlr.finalGod.wuxing + ' · ' + xlr.finalGod.nature.split('·')[0].trim()) + '</div>' +
+      '      <div>利方：' + escHtml(xlr.finalGod.direction) + '</div>' +
+      '    </div>' +
+      '  </div>' +
+      '  <div class="xlr-steps">' +
+      xlr.steps.map(function (st) {
+        return '<div class="xlr-step"><div class="xlr-step-label">' + escHtml(st.stage) + '</div><div class="xlr-step-name" style="color:' + xlrToneColor(st.god) + '">' + escHtml(st.god.name) + '</div></div>';
+      }).join('') +
+      '  </div>' +
+      '  <div class="mini-palm-wrap">' + buildMiniPalmSvg(xlr.finalGod.fingerId) + '</div>' +
+      '  <div class="ly-oracle-scroll" style="margin:8px 0 12px;">' +
+      '    <div><strong>断语：</strong>' + escHtml(xlr.summary) + '</div>' +
+      '    <div style="margin-top:4px;"><strong>趋避：</strong>' + escHtml(xlr.finalGod.advice) + '</div>' +
+      '  </div>' +
+      '  <button class="ws-primary-btn ws-primary-btn--qimen" id="btnRunXlr" style="width:100%;" ' + (qimenUi.loading || qimenUi.streaming ? 'disabled' : '') + '>' +
+      (qimenUi.loading || qimenUi.streaming ? '正在掐诀推演…' : '重新掐诀起卦') + '</button>' +
+      (qimenUi.error
+        ? '<div class="ws-error-bar" style="margin:10px 0 0;"><div>' + escHtml(qimenUi.error) + '</div><div><button class="ws-ghost-btn" id="btnRetryQimen">重试</button> <button class="ws-ghost-btn" id="btnFallbackQimen">Mock</button></div></div>'
+        : '') +
+      '</div>';
+
+    qimenMount.innerHTML =
+      '<div class="qm-paper-stage">' +
+      '  <div class="qm-wide-grid">' + heroCol + sideCol + '</div>' +
+      '</div>';
+
+    var modeBtns = qimenMount.querySelectorAll('[data-xlr-mode]');
+    for (var i = 0; i < modeBtns.length; i++) {
+      modeBtns[i].addEventListener('click', function () {
+        qimenUi.mode = this.getAttribute('data-xlr-mode');
+        renderQimenWorkspace();
+      });
+    }
+
+    var runBtn = document.getElementById('btnRunXlr');
+    if (runBtn) {
+      runBtn.addEventListener('click', function () {
+        if (qimenUi.mode === 'numbers') {
+          qimenUi.nums = [
+            parseInt(document.getElementById('xlrN1').value, 10) || 1,
+            parseInt(document.getElementById('xlrN2').value, 10) || 1,
+            parseInt(document.getElementById('xlrN3').value, 10) || 1
+          ];
+        } else if (qimenUi.mode === 'text') {
+          qimenUi.question = document.getElementById('xlrQuestion').value || '';
+        }
+        runQimenQuery();
+      });
+    }
+
+    var retryQimen = document.getElementById('btnRetryQimen');
+    if (retryQimen) retryQimen.addEventListener('click', runQimenQuery);
+    var fbQimen = document.getElementById('btnFallbackQimen');
+    if (fbQimen) {
+      fbQimen.addEventListener('click', function () {
+        if (ApiClient) ApiClient.setConfig({ mode: 'mock' });
+        syncApiConfigUi();
+
+  // 前端一键热更新（OTA）按钮绑定
+  var otaVerEl = document.getElementById('otaCurrentVer');
+  var otaStatusEl = document.getElementById('otaStatusText');
+  var otaProgressWrap = document.getElementById('otaProgressWrap');
+  var otaProgressFill = document.getElementById('otaProgressFill');
+  var btnOtaCheck = document.getElementById('btnOtaCheckUpdate');
+  var btnOtaRollback = document.getElementById('btnOtaRollback');
+  var latestOtaInfo = null;
+
+  if (ZQK.OTA && otaVerEl) {
+    otaVerEl.textContent = 'v' + ZQK.OTA.getConfig().currentVersion;
+  }
+  if (btnOtaCheck && ZQK.OTA) {
+    btnOtaCheck.addEventListener('click', function () {
+      if (btnOtaCheck.disabled) return;
+      btnOtaCheck.disabled = true;
+      if (latestOtaInfo && latestOtaInfo.hasUpdate) {
+        if (otaProgressWrap) otaProgressWrap.style.display = 'block';
+        ZQK.OTA.applyHotUpdate(latestOtaInfo, function (pct, msg) {
+          if (otaProgressFill) otaProgressFill.style.width = Math.max(0, Math.min(100, pct)) + '%';
+          if (otaStatusEl && msg) otaStatusEl.textContent = msg;
+        }).then(function (r) {
+          btnOtaCheck.disabled = false;
+          if (r.ok) {
+            if (otaStatusEl) otaStatusEl.textContent = '已热更新至 v' + r.version + '，即将自动生效！';
+            if (otaVerEl) otaVerEl.textContent = 'v' + r.version;
+          } else {
+            if (otaStatusEl) otaStatusEl.textContent = r.message || ('热更新失败：' + (r.error || '未知错误'));
+          }
+        });
+        return;
+      }
+
+      if (otaStatusEl) otaStatusEl.textContent = '正在连接 GitHub 检查前端最新版本…';
+      ZQK.OTA.checkUpdate().then(function (res) {
+        btnOtaCheck.disabled = false;
+        if (!res.ok) {
+          if (otaStatusEl) otaStatusEl.textContent = '检查失败：' + res.error + '（推送首版后自动可用）';
+          return;
+        }
+        latestOtaInfo = res;
+        if (otaVerEl) otaVerEl.textContent = 'v' + res.currentVersion;
+        if (res.hasUpdate) {
+          if (otaStatusEl) otaStatusEl.textContent = '发现新版 v' + res.latestVersion + '：' + res.notes;
+          btnOtaCheck.textContent = '立即热更新至 v' + res.latestVersion;
+        } else {
+          if (otaStatusEl) otaStatusEl.textContent = '当前已是最新前端版本（v' + res.currentVersion + '）。';
+          btnOtaCheck.textContent = '重新检查热更新';
+        }
+      });
+    });
+  }
+  if (btnOtaRollback && ZQK.OTA) {
+    btnOtaRollback.addEventListener('click', function () {
+      ZQK.OTA.rollbackToBuiltin().then(function (r) {
+        if (otaStatusEl) {
+          otaStatusEl.textContent = r.ok ? '已回滚到安装包内置初始版本。' : (r.message || r.error || '当前环境无需回滚');
+        }
+      });
+    });
+  }
+        runQimenQuery();
+      });
+    }
+
+    var cells = qimenMount.querySelectorAll('[data-palace-num]');
+    for (var j = 0; j < cells.length; j++) {
+      cells[j].addEventListener('click', function () {
+        qimenUi.selectedPalaceNum = parseInt(this.getAttribute('data-palace-num'), 10);
+        renderQimenWorkspace();
+      });
+    }
+
+    var btnQmBridge = document.getElementById('btnQimenToGuide');
+    if (btnQmBridge) {
+      btnQmBridge.addEventListener('click', function () {
+        strategyUi.bridge = {
+          label: '小六壬 · ' + xlr.finalGod.name + ' / ' + pan.dunLabel,
+          branch: 'divine',
+          statement: ('小六壬落' + xlr.finalGod.name + '（' + xlr.summary + '），奇门' + pan.dunLabel + '值使' + pan.zhiShiDoor + '。' + xlr.finalGod.advice).slice(0, 1180),
+          structuredHint: { hexagram: xlr.finalGod.name + '·' + selectedPalace.gua + selectedPalace.num + '宫' }
+        };
+        strategyUi.tab = 'ask';
+        strategyUi.customQuery = (qimenUi.question || '').trim() || ('结合所起奇门局（' + xlr.finalGod.name + '），请给出具体行动方案');
+        strategyUi.source = 'pending';
+        switchView('strategy', 'right');
+      });
+    }
+  }
+
+  // =========================================================================
+  // 右掌工作台：实事问策 / 今日待办 / 历史档案（全量对接 server-chart/src/guide）
+  // =========================================================================
+  function runStrategyQuery() {
+    if (!ApiClient) return;
+    strategyUi.loading = true;
+    strategyUi.streaming = true;
+    strategyUi.error = '';
+    strategyUi.aiText = '';
+    strategyUi.reviewFeedback = '';
+    renderStrategyWorkspace();
+
+    var divHyp = null;
+    var bridgeChartId = undefined;
+    if (strategyUi.bridge && strategyUi.bridge.statement) {
+      divHyp = {
+        branch: strategyUi.bridge.branch || 'divine',
+        statement: strategyUi.bridge.statement
+      };
+      if (strategyUi.bridge.topic) divHyp.topic = strategyUi.bridge.topic;
+      if (strategyUi.bridge.source) {
+        var cleanSrc = {};
+        Object.keys(strategyUi.bridge.source).forEach(function (k) {
+          if (strategyUi.bridge.source[k]) cleanSrc[k] = strategyUi.bridge.source[k];
+        });
+        if (Object.keys(cleanSrc).length) divHyp.source = cleanSrc;
+      }
+      if (strategyUi.bridge.structuredHint) {
+        var cleanHint = {};
+        Object.keys(strategyUi.bridge.structuredHint).forEach(function (k) {
+          if (strategyUi.bridge.structuredHint[k] !== undefined) cleanHint[k] = strategyUi.bridge.structuredHint[k];
+        });
+        if (Object.keys(cleanHint).length) divHyp.structuredHint = cleanHint;
+      }
+      bridgeChartId = strategyUi.bridge.chartId;
+    }
+
+    ApiClient.analyzeStrategy(
+      {
+        query: strategyUi.customQuery,
+        presetId: strategyUi.selectedPresetId,
+        mood: strategyUi.mood,
+        horizon: strategyUi.horizon,
+        divinationHypothesis: divHyp,
+        chartId: bridgeChartId
+      },
+      {
+        onChunk: function (_delta, fullText) {
+          strategyUi.aiText = fullText;
+          strategyUi.loading = false;
+          updateStreamNode('strategyStreamText', fullText, true);
+        }
+      }
+    ).then(function (res) {
+      strategyUi.report = res.report;
+      strategyUi.aiText = res.aiText || strategyUi.aiText;
+      strategyUi.source = res.source || 'mock';
+      strategyUi.guideId = res.guideId || null;
+      strategyUi.loading = false;
+      strategyUi.streaming = false;
+      renderStrategyWorkspace();
+    }).catch(function (err) {
+      if (err && err.isAbort) return;
+      strategyUi.loading = false;
+      strategyUi.streaming = false;
+      strategyUi.error = (err && err.message) || '后端推演接口调用失败';
+      renderStrategyWorkspace();
+    });
+  }
+
+  function loadTodayGuides() {
+    if (!ApiClient || ApiClient.getConfig().mode !== 'live') {
+      strategyUi.todayItems = [];
+      renderStrategyWorkspace();
+      return;
+    }
+    strategyUi.loadingToday = true;
+    renderStrategyWorkspace();
+    ApiClient.getTodayGuides().then(function (res) {
+      strategyUi.loadingToday = false;
+      strategyUi.todayDate = (res && res.date) || '';
+      strategyUi.todayItems = (res && Array.isArray(res.items)) ? res.items : [];
+      renderStrategyWorkspace();
+    }).catch(function (err) {
+      strategyUi.loadingToday = false;
+      strategyUi.error = (err && err.message) || '加载今日待办失败';
+      renderStrategyWorkspace();
+    });
+  }
+
+  function loadGuideHistory() {
+    if (!ApiClient || ApiClient.getConfig().mode !== 'live') {
+      strategyUi.historyItems = [];
+      renderStrategyWorkspace();
+      return;
+    }
+    strategyUi.loadingHistory = true;
+    renderStrategyWorkspace();
+    ApiClient.listGuides(20).then(function (res) {
+      strategyUi.loadingHistory = false;
+      strategyUi.historyItems = (res && Array.isArray(res.items)) ? res.items : [];
+      renderStrategyWorkspace();
+    }).catch(function (err) {
+      strategyUi.loadingHistory = false;
+      strategyUi.error = (err && err.message) || '加载问策历史失败';
+      renderStrategyWorkspace();
+    });
+  }
+
+  function openGuideDetailById(id) {
+    if (!ApiClient || !id) return;
+    strategyUi.loading = true;
+    strategyUi.error = '';
+    strategyUi.tab = 'ask';
+    renderStrategyWorkspace();
+    ApiClient.getGuide(id).then(function (data) {
+      var fallback = MaoEngine.analyze('', 'career');
+      var mapped = ApiClient.mapGuideToReport(data, fallback);
+      strategyUi.report = mapped.report;
+      strategyUi.aiText = mapped.aiText;
+      strategyUi.guideId = data.guideId || id;
+      strategyUi.source = 'live';
+      strategyUi.reviewFeedback = '';
+      strategyUi.loading = false;
+      renderStrategyWorkspace();
+    }).catch(function (err) {
+      strategyUi.loading = false;
+      strategyUi.error = (err && err.message) || '读取问策详情失败';
+      renderStrategyWorkspace();
+    });
+  }
+
+  function submitGuideReview(guideId, result, note) {
+    if (!ApiClient || !guideId) return;
+    strategyUi.reviewBusy = true;
+    strategyUi.error = '';
+    renderStrategyWorkspace();
+    ApiClient.reviewGuide({
+      guideId: guideId,
+      result: result,
+      note: (note || '').trim() || undefined
+    }).then(function (res) {
+      strategyUi.reviewBusy = false;
+      var labelMap = { done: '已完成', partial: '部分完成', 'not-done': '未完成' };
+      strategyUi.reviewFeedback = '复盘已记录（' + (labelMap[result] || result) + '）' +
+        (res && res.nextSuggestion ? (' · 下步建议：' + res.nextSuggestion) : '');
+      strategyUi.reviewNote = '';
+      if (strategyUi.tab === 'today') loadTodayGuides();
+      else if (strategyUi.tab === 'history') loadGuideHistory();
+      else renderStrategyWorkspace();
+    }).catch(function (err) {
+      strategyUi.reviewBusy = false;
+      strategyUi.error = (err && err.message) || '复盘打卡失败';
+      renderStrategyWorkspace();
+    });
+  }
+
+  function removeGuideById(id) {
+    if (!ApiClient || !id) return;
+    ApiClient.deleteGuide(id).then(function () {
+      strategyUi.historyItems = strategyUi.historyItems.filter(function (x) { return x.id !== id; });
+      strategyUi.todayItems = strategyUi.todayItems.filter(function (x) { return x.id !== id; });
+      if (strategyUi.guideId === id) strategyUi.guideId = null;
+      renderStrategyWorkspace();
+    }).catch(function (err) {
+      strategyUi.error = (err && err.message) || '删除记录失败';
+      renderStrategyWorkspace();
+    });
+  }
+
+  function syncRightHeaderNav() {
+    if (rightWsHeading) {
+      rightWsHeading.textContent = strategyUi.tab === 'today'
+        ? '今日实践'
+        : strategyUi.tab === 'history'
+          ? '问策档案'
+          : '实事问策';
+    }
+    if (rightWsSub) {
+      rightWsSub.textContent = strategyUi.tab === 'today'
+        ? '今日实践 · 到期行动打卡'
+        : strategyUi.tab === 'history'
+          ? '问策档案 · 实践复盘脉络'
+          : '右掌策论 · 抓主要矛盾';
+    }
+    if (rightWsNav) {
+      var btns = rightWsNav.querySelectorAll('[data-right-tab]');
+      for (var i = 0; i < btns.length; i++) {
+        btns[i].classList.toggle('is-active', btns[i].getAttribute('data-right-tab') === strategyUi.tab);
+      }
+    }
+  }
+
+  function renderStrategyWorkspace() {
+    syncRightHeaderNav();
+
+    if (strategyUi.tab === 'today') {
+      var todayHtml =
+        '<div class="mao-paper-stage">' +
+        '  <div class="mao-rule-left" aria-hidden="true"></div>' +
+        '  <div class="mao-sec-head">' +
+        '    <span class="mao-sec-kicker"><span>★</span> 今日实践 · 行动清单</span>' +
+        '    <span class="ws-badge ws-badge--mao">' + escHtml(strategyUi.todayDate || '今日') + '</span>' +
+        '  </div>' +
+        (strategyUi.reviewFeedback ? '<div class="ws-bridge-ribbon"><div>' + escHtml(strategyUi.reviewFeedback) + '</div></div>' : '') +
+        (strategyUi.error ? '<div class="ws-error-bar" style="margin:8px 0;"><div>' + escHtml(strategyUi.error) + '</div></div>' : '') +
+        (strategyUi.loadingToday
+          ? '<div style="padding:36px;text-align:center;"><span class="ws-ink-loading"><span class="ws-ink-dot"></span>正在拉取今日待执行行动…</span></div>'
+          : strategyUi.todayItems.length
+            ? '<div class="mao-timeline">' +
+              strategyUi.todayItems.map(function (it) {
+                return '<div class="mao-timeline-node">' +
+                  '  <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;">' +
+                  '    <strong style="font-family:var(--ws-font-serif);font-size:14px;line-height:1.5;">' + escHtml(it.mainAction || '待执行行动') + '</strong>' +
+                  '    <span class="ws-badge ws-badge--mao">截止 ' + escHtml((it.actionDueAt || '').slice(0, 10) || '今日') + '</span>' +
+                  '  </div>' +
+                  '  <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:4px;">' +
+                  '    <button class="ws-ghost-btn" data-open-guide="' + escHtml(it.id) + '">查看策论</button>' +
+                  '    <button class="ws-ghost-btn" data-quick-review="' + escHtml(it.id) + '" data-rv-val="done">✓ 已完成</button>' +
+                  '    <button class="ws-ghost-btn" data-quick-review="' + escHtml(it.id) + '" data-rv-val="partial">◐ 部分</button>' +
+                  '    <button class="ws-ghost-btn" data-quick-review="' + escHtml(it.id) + '" data-rv-val="not-done">✕ 未成</button>' +
+                  '  </div>' +
+                  '</div>';
+              }).join('') +
+              '</div>'
+            : '<div class="ly-oracle-scroll">今日暂无到期未复盘行动。可切至「破局定策」生成今日主行动，或于「问策档案」回看历次实践记录。</div>') +
+        '</div>';
+
+      strategyMount.innerHTML = todayHtml;
+      bindGuideListActions();
+      return;
+    }
+
+    if (strategyUi.tab === 'history') {
+      var histHtml =
+        '<div class="mao-paper-stage">' +
+        '  <div class="mao-rule-left" aria-hidden="true"></div>' +
+        '  <div class="mao-sec-head">' +
+        '    <span class="mao-sec-kicker"><span>★</span> 问策档案 · 实践脉络</span>' +
+        '    <span class="ws-badge ws-badge--mao">' + strategyUi.historyItems.length + ' 条记录</span>' +
+        '  </div>' +
+        (strategyUi.reviewFeedback ? '<div class="ws-bridge-ribbon"><div>' + escHtml(strategyUi.reviewFeedback) + '</div></div>' : '') +
+        (strategyUi.error ? '<div class="ws-error-bar" style="margin:8px 0;"><div>' + escHtml(strategyUi.error) + '</div></div>' : '') +
+        (strategyUi.loadingHistory
+          ? '<div style="padding:36px;text-align:center;"><span class="ws-ink-loading"><span class="ws-ink-dot"></span>正在展开历史问策档案…</span></div>'
+          : strategyUi.historyItems.length
+            ? '<div class="mao-timeline">' +
+              strategyUi.historyItems.map(function (it) {
+                var isDone = it.reviewResult === 'done';
+                var rvTag = isDone ? '✓ 已完成' : it.reviewResult === 'partial' ? '◐ 部分完成' : it.reviewResult === 'not-done' ? '✕ 未完成' : '待复盘';
+                var titleText = it.situation || it.mainAction || '（历史问策）';
+                var subAction = (it.situation && it.mainAction && it.mainAction !== it.situation)
+                  ? '<div style="font-size:12px;color:var(--ws-ink-muted);line-height:1.5;">首步行动：' + escHtml(it.mainAction) + '</div>'
+                  : '';
+                return '<div class="mao-timeline-node ' + (isDone ? 'is-done' : '') + '">' +
+                  '  <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;">' +
+                  '    <strong style="font-family:var(--ws-font-serif);font-size:13.8px;line-height:1.5;">' + escHtml(titleText) + '</strong>' +
+                  '    <span class="ws-badge ' + (isDone ? 'ws-badge--mao' : '') + '">' + rvTag + '</span>' +
+                  '  </div>' +
+                  subAction +
+                  '  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;color:var(--ws-ink-muted);margin-top:2px;">' +
+                  '    <span>' + escHtml((it.createdAt || '').replace('T', ' ').slice(0, 16)) + (it.topic ? (' · ' + it.topic) : '') + '</span>' +
+                  '    <div style="display:flex;gap:6px;">' +
+                  '      <button class="ws-ghost-btn" data-open-guide="' + escHtml(it.id) + '">回看</button>' +
+                  '      <button class="ws-del-btn" data-del-guide="' + escHtml(it.id) + '">删除</button>' +
+                  '    </div>' +
+                  '  </div>' +
+                  '</div>';
+              }).join('') +
+              '</div>'
+            : '<div class="ly-oracle-scroll">暂无历史问策记录，于「破局定策」完成一次推演后自动归档。</div>') +
+        '</div>';
+
+      strategyMount.innerHTML = histHtml;
+      bindGuideListActions();
+      return;
+    }
+
+    if (!strategyUi.report) {
+      strategyUi.report = MaoEngine.analyze('', strategyUi.selectedPresetId);
+    }
+
+    var rep = strategyUi.report;
+
+    var leftCol =
+      '<div>' +
+      (strategyUi.bridge
+        ? '<div class="ws-bridge-ribbon">' +
+          '  <div><strong>左掌来象：</strong>' + escHtml(strategyUi.bridge.label) + '<div style="font-size:11px;opacity:0.78;margin-top:2px;">已作为象意参考融入本次辩证推演</div></div>' +
+          '  <button class="ws-ghost-btn" id="btnClearBridge" style="padding:4px 8px;font-size:11px;">清除</button>' +
+          '</div>'
+        : '') +
+      '  <div class="mao-input-strip">' +
+      '    <div class="mao-input-row">' +
+      '      <textarea class="ws-textarea" id="maoQueryInput" rows="3" placeholder="写下当下最卡顿的具体处境，直指主要矛盾…">' +
+      escHtml(strategyUi.customQuery || rep.prompt) +
+      '</textarea>' +
+      '      <button class="mao-submit-seal" id="btnAnalyzeMao" ' + (strategyUi.loading || strategyUi.streaming ? 'disabled' : '') + '>' +
+      (strategyUi.loading || strategyUi.streaming ? '研墨' : '起策') + '</button>' +
+      '    </div>' +
+      '    <div class="mao-preset-strip">' +
+      MaoEngine.PRESET_TOPICS.map(function (t) {
+        return '<button class="ws-pill-btn ws-pill-btn--mao ' + (strategyUi.selectedPresetId === t.id ? 'is-active' : '') + '" data-topic-id="' + t.id + '">' + t.label + '</button>';
+      }).join('') +
+      '    </div>' +
+      '    <div class="mao-opt-row">' +
+      '      <span class="mao-opt-label">周期</span>' +
+      HORIZON_OPTIONS.map(function (h) {
+        return '<button class="ws-pill-btn ws-pill-btn--mao ' + (strategyUi.horizon === h.id ? 'is-active' : '') + '" data-horizon="' + h.id + '">' + h.label + '</button>';
+      }).join('') +
+      '    </div>' +
+      '    <div class="mao-opt-row">' +
+      '      <span class="mao-opt-label">心境</span>' +
+      MOOD_OPTIONS.slice(0, 4).map(function (m) {
+        return '<button class="ws-pill-btn ws-pill-btn--mao ' + (strategyUi.mood === m.id ? 'is-active' : '') + '" data-mood="' + m.id + '">' + m.label + '</button>';
+      }).join('') +
+      '    </div>' +
+      '  </div>' +
+      (strategyUi.error
+        ? '<div class="ws-error-bar" style="margin:10px 0 0;"><div><strong>接口提示：</strong>' + escHtml(strategyUi.error) + '</div><div><button class="ws-ghost-btn" id="btnRetryMao">重试</button> <button class="ws-ghost-btn" id="btnFallbackMao">切本地</button></div></div>'
+        : '') +
+      (strategyUi.aiText || strategyUi.loading
+        ? '<div style="margin-top:14px;">' +
+          '  <div class="mao-sec-head"><span class="mao-sec-kicker"><span>★</span> 朱批原稿</span><span class="ws-badge ws-badge--mao">' + (strategyUi.source === 'live' ? 'DeepSeek 实时' : '本地辩证') + '</span></div>' +
+          '  <div class="zw-scroll-readout" id="strategyStreamText">' +
+          (strategyUi.loading
+            ? '<span class="ws-ink-loading"><span class="ws-ink-dot"></span>正在抓主要矛盾、起草破局朱批…</span>'
+            : escHtml(strategyUi.aiText).replace(/\n/g, '<br/>') + (strategyUi.streaming ? '<span class="ws-stream-cursor"></span>' : '')) +
+          '  </div>' +
+          '</div>'
+        : '') +
+      '</div>';
+
+    var rightCol =
+      '<div class="mao-folio-section">' +
+      '  <div class="mao-sec-head">' +
+      '    <span class="mao-sec-kicker"><span>★</span> 主要矛盾 · 朱笔定性</span>' +
+      '    <span class="ws-seal-stamp">策</span>' +
+      '  </div>' +
+      '  <div class="mao-zhubi-headline">' + escHtml(String(rep.quote || '').replace(/^[“"]+|[”"]+$/g, '')) + '</div>' +
+      '  <div class="mao-quote-sub">—— ' + escHtml(rep.source) + '</div>' +
+      '  <p class="mao-body-prose"><span class="r-highlight">' + escHtml(rep.mainContradiction) + '</span></p>' +
+      '  <div class="mao-sub-noise"><strong>暂缓次要干扰：</strong>' + escHtml(rep.subNoise) + '</div>' +
+      '  <div class="mao-steps-block">' +
+      '    <div class="mao-sec-head">' +
+      '      <span class="mao-sec-kicker"><span>★</span> 今日实践 · 落地步骤</span>' +
+      '      <span class="ws-badge ws-badge--mao">首步立行</span>' +
+      '    </div>' +
+      '    <ul class="mao-checklist">' +
+      rep.phases.map(function (ph, idx) {
+        var key = rep.id + '_' + idx;
+        var checked = !!strategyUi.checkedPhases[key];
+        return (
+          '<li><label class="mao-check-item">' +
+          '<input type="checkbox" data-phase-key="' + key + '" ' + (checked ? 'checked' : '') + ' />' +
+          '<span style="' + (checked ? 'text-decoration:line-through;opacity:0.54;' : '') + '">' + escHtml(ph) + '</span>' +
+          '</label></li>'
+        );
+      }).join('') +
+      '    </ul>' +
+      (strategyUi.guideId
+        ? '<div class="mao-inline-review">' +
+          '  <input class="ws-input" id="guideReviewNote" placeholder="写一句执行后的真实反馈…" value="' + escHtml(strategyUi.reviewNote) + '" />' +
+          '  <button class="ws-ghost-btn" data-cur-review="done" ' + (strategyUi.reviewBusy ? 'disabled' : '') + '>✓ 已完成</button>' +
+          '  <button class="ws-ghost-btn" data-cur-review="partial" ' + (strategyUi.reviewBusy ? 'disabled' : '') + '>◐ 部分</button>' +
+          '  <button class="ws-ghost-btn" data-cur-review="not-done" ' + (strategyUi.reviewBusy ? 'disabled' : '') + '>✕ 未成</button>' +
+          '</div>' +
+          (strategyUi.reviewFeedback ? '<div style="margin-top:8px;font-size:12px;color:var(--ws-cinnabar);">' + escHtml(strategyUi.reviewFeedback) + '</div>' : '')
+        : '') +
+      '  </div>' +
+      '  <div class="mao-intel-pair">' +
+      '    <div class="mao-intel-box">' +
+      '      <div class="mao-intel-title">摸清底数 · 事实核实</div>' +
+      '      <ol style="padding-left:16px;">' +
+      rep.research.map(function (q) { return '<li>' + escHtml(q) + '</li>'; }).join('') +
+      '      </ol>' +
+      '    </div>' +
+      '    <div class="mao-intel-box">' +
+      '      <div class="mao-intel-title">统一战线 · 态势剖析</div>' +
+      '      <div>• ' + escHtml(rep.unitedFront.allies) + '</div>' +
+      '      <div>• ' + escHtml(rep.unitedFront.neutral) + '</div>' +
+      '      <div>• ' + escHtml(rep.unitedFront.resistance) + '</div>' +
+      '    </div>' +
+      '  </div>' +
+      '</div>';
+
+    strategyMount.innerHTML =
+      '<div class="mao-paper-stage">' +
+      '  <div class="mao-rule-left" aria-hidden="true"></div>' +
+      '  <div class="mao-wide-grid">' + leftCol + rightCol + '</div>' +
+      '</div>';
+
+    var btnClearBridge = document.getElementById('btnClearBridge');
+    if (btnClearBridge) {
+      btnClearBridge.addEventListener('click', function () {
+        strategyUi.bridge = null;
+        renderStrategyWorkspace();
+      });
+    }
+
+    var chips = strategyMount.querySelectorAll('[data-topic-id]');
+    for (var i = 0; i < chips.length; i++) {
+      chips[i].addEventListener('click', function () {
+        var id = this.getAttribute('data-topic-id');
+        strategyUi.selectedPresetId = id;
+        strategyUi.customQuery = '';
+        strategyUi.report = MaoEngine.analyze('', id);
+        renderStrategyWorkspace();
+      });
+    }
+
+    var hBtns = strategyMount.querySelectorAll('[data-horizon]');
+    for (var hi = 0; hi < hBtns.length; hi++) {
+      hBtns[hi].addEventListener('click', function () {
+        strategyUi.horizon = this.getAttribute('data-horizon');
+        renderStrategyWorkspace();
+      });
+    }
+
+    var mBtns = strategyMount.querySelectorAll('[data-mood]');
+    for (var mi = 0; mi < mBtns.length; mi++) {
+      mBtns[mi].addEventListener('click', function () {
+        strategyUi.mood = this.getAttribute('data-mood');
+        renderStrategyWorkspace();
+      });
+    }
+
+    var analyzeBtn = document.getElementById('btnAnalyzeMao');
+    if (analyzeBtn) {
+      analyzeBtn.addEventListener('click', function () {
+        var val = document.getElementById('maoQueryInput').value.trim();
+        strategyUi.selectedPresetId = '';
+        strategyUi.customQuery = val;
+        runStrategyQuery();
+      });
+    }
+
+    var retryMao = document.getElementById('btnRetryMao');
+    if (retryMao) retryMao.addEventListener('click', runStrategyQuery);
+    var fbMao = document.getElementById('btnFallbackMao');
+    if (fbMao) {
+      fbMao.addEventListener('click', function () {
+        if (ApiClient) ApiClient.setConfig({ mode: 'mock' });
+        syncApiConfigUi();
+
+  // 前端一键热更新（OTA）按钮绑定
+  var otaVerEl = document.getElementById('otaCurrentVer');
+  var otaStatusEl = document.getElementById('otaStatusText');
+  var otaProgressWrap = document.getElementById('otaProgressWrap');
+  var otaProgressFill = document.getElementById('otaProgressFill');
+  var btnOtaCheck = document.getElementById('btnOtaCheckUpdate');
+  var btnOtaRollback = document.getElementById('btnOtaRollback');
+  var latestOtaInfo = null;
+
+  if (ZQK.OTA && otaVerEl) {
+    otaVerEl.textContent = 'v' + ZQK.OTA.getConfig().currentVersion;
+  }
+  if (btnOtaCheck && ZQK.OTA) {
+    btnOtaCheck.addEventListener('click', function () {
+      if (btnOtaCheck.disabled) return;
+      btnOtaCheck.disabled = true;
+      if (latestOtaInfo && latestOtaInfo.hasUpdate) {
+        if (otaProgressWrap) otaProgressWrap.style.display = 'block';
+        ZQK.OTA.applyHotUpdate(latestOtaInfo, function (pct, msg) {
+          if (otaProgressFill) otaProgressFill.style.width = Math.max(0, Math.min(100, pct)) + '%';
+          if (otaStatusEl && msg) otaStatusEl.textContent = msg;
+        }).then(function (r) {
+          btnOtaCheck.disabled = false;
+          if (r.ok) {
+            if (otaStatusEl) otaStatusEl.textContent = '已热更新至 v' + r.version + '，即将自动生效！';
+            if (otaVerEl) otaVerEl.textContent = 'v' + r.version;
+          } else {
+            if (otaStatusEl) otaStatusEl.textContent = r.message || ('热更新失败：' + (r.error || '未知错误'));
+          }
+        });
+        return;
+      }
+
+      if (otaStatusEl) otaStatusEl.textContent = '正在连接 GitHub 检查前端最新版本…';
+      ZQK.OTA.checkUpdate().then(function (res) {
+        btnOtaCheck.disabled = false;
+        if (!res.ok) {
+          if (otaStatusEl) otaStatusEl.textContent = '检查失败：' + res.error + '（推送首版后自动可用）';
+          return;
+        }
+        latestOtaInfo = res;
+        if (otaVerEl) otaVerEl.textContent = 'v' + res.currentVersion;
+        if (res.hasUpdate) {
+          if (otaStatusEl) otaStatusEl.textContent = '发现新版 v' + res.latestVersion + '：' + res.notes;
+          btnOtaCheck.textContent = '立即热更新至 v' + res.latestVersion;
+        } else {
+          if (otaStatusEl) otaStatusEl.textContent = '当前已是最新前端版本（v' + res.currentVersion + '）。';
+          btnOtaCheck.textContent = '重新检查热更新';
+        }
+      });
+    });
+  }
+  if (btnOtaRollback && ZQK.OTA) {
+    btnOtaRollback.addEventListener('click', function () {
+      ZQK.OTA.rollbackToBuiltin().then(function (r) {
+        if (otaStatusEl) {
+          otaStatusEl.textContent = r.ok ? '已回滚到安装包内置初始版本。' : (r.message || r.error || '当前环境无需回滚');
+        }
+      });
+    });
+  }
+        runStrategyQuery();
+      });
+    }
+
+    var rvBtns = strategyMount.querySelectorAll('[data-cur-review]');
+    for (var ri = 0; ri < rvBtns.length; ri++) {
+      rvBtns[ri].addEventListener('click', function () {
+        var noteEl = document.getElementById('guideReviewNote');
+        strategyUi.reviewNote = noteEl ? noteEl.value : '';
+        submitGuideReview(strategyUi.guideId, this.getAttribute('data-cur-review'), strategyUi.reviewNote);
+      });
+    }
+
+    var cbs = strategyMount.querySelectorAll('[data-phase-key]');
+    for (var k = 0; k < cbs.length; k++) {
+      cbs[k].addEventListener('change', function () {
+        var kName = this.getAttribute('data-phase-key');
+        strategyUi.checkedPhases[kName] = this.checked;
+        renderStrategyWorkspace();
+      });
+    }
+  }
+
+  function bindGuideListActions() {
+    var openBtns = strategyMount.querySelectorAll('[data-open-guide]');
+    for (var i = 0; i < openBtns.length; i++) {
+      openBtns[i].addEventListener('click', function () {
+        openGuideDetailById(this.getAttribute('data-open-guide'));
+      });
+    }
+    var qRvBtns = strategyMount.querySelectorAll('[data-quick-review]');
+    for (var j = 0; j < qRvBtns.length; j++) {
+      qRvBtns[j].addEventListener('click', function () {
+        submitGuideReview(this.getAttribute('data-quick-review'), this.getAttribute('data-rv-val'), '');
+      });
+    }
+    var delBtns = strategyMount.querySelectorAll('[data-del-guide]');
+    for (var k = 0; k < delBtns.length; k++) {
+      delBtns[k].addEventListener('click', function () {
+        removeGuideById(this.getAttribute('data-del-guide'));
+      });
+    }
+  }
+
+  // =========================================================================
+  // 顶栏控制：夜观/昼览双色主题切换 + 视口切换 + 后端接入配置抽屉
+  // =========================================================================
+  var colorBtns = document.querySelectorAll('[data-set-color-mode]');
+  function applyColorMode(mode) {
+    var m = mode === 'day' ? 'day' : 'night';
+    State.set({ colorMode: m });
+    document.body.setAttribute('data-color-mode', m);
+    for (var ci = 0; ci < colorBtns.length; ci++) {
+      colorBtns[ci].classList.toggle('is-active', colorBtns[ci].getAttribute('data-set-color-mode') === m);
+    }
+    if (State.data.view === 'qimen' && qimenUi.tab !== 'liuyao') renderQimenWorkspace();
+  }
+  for (var cmi = 0; cmi < colorBtns.length; cmi++) {
+    colorBtns[cmi].addEventListener('click', function () {
+      applyColorMode(this.getAttribute('data-set-color-mode'));
+    });
+  }
+  applyColorMode('day');
+
+  var vpBtns = document.querySelectorAll('[data-set-viewport]');
+  function applyViewport(vp) {
+    var mode = vp === 'mobile' ? 'mobile' : 'wide';
+    State.set({ viewport: mode });
+    document.body.setAttribute('data-viewport', mode);
+    for (var j = 0; j < vpBtns.length; j++) {
+      vpBtns[j].classList.toggle('is-active', vpBtns[j].getAttribute('data-set-viewport') === mode);
+    }
+  }
+  for (var v = 0; v < vpBtns.length; v++) {
+    vpBtns[v].addEventListener('click', function () {
+      applyViewport(this.getAttribute('data-set-viewport'));
+    });
+  }
+  // 手机真机访问自动切入 mobile 沉浸全屏态，桌面宽屏保留宣传展示大舞台
+  if (window.innerWidth <= 680) {
+    applyViewport('mobile');
+  }
+
+  // 传感器开关（水平仪召手 + 摇一摇摇龟 + 轻度 3D 视差）
+  var btnSensor = document.getElementById('btnSensorToggle');
+  var sensorIcon = document.getElementById('sensorIcon');
+  if (btnSensor) {
+    btnSensor.addEventListener('click', function () {
+      var next = !State.data.sensorEnabled;
+      State.set({ sensorEnabled: next });
+      if (sensorIcon) sensorIcon.textContent = next ? '◎' : '◌';
+      btnSensor.style.opacity = next ? '1' : '0.52';
+      if (next && Motion) Motion.requestPermission();
+    });
+  }
+
+  // 手机底部水平仪物理离合玄印台交互绑定
+  if (btnSummonClutch && Motion) {
+    btnSummonClutch.addEventListener('pointerdown', function (e) {
+      if (e.button && e.button !== 0) return;
+      e.preventDefault();
+      if (btnSummonClutch.setPointerCapture) {
+        try { btnSummonClutch.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+      Motion.engageClutch(e);
+    });
+    btnSummonClutch.addEventListener('pointermove', function (e) {
+      Motion.updateClutchPointer(e);
+    });
+    btnSummonClutch.addEventListener('pointerup', function () {
+      Motion.releaseClutch();
+    });
+    btnSummonClutch.addEventListener('pointercancel', function () {
+      Motion.releaseClutch();
+    });
+  }
+  if (btnQuickRight && Motion) {
+    btnQuickRight.addEventListener('click', function () {
+      Motion.setLockedHand(State.data.mobileSummon.lockedHand === 'right' ? null : 'right');
+    });
+  }
+  if (btnQuickLeft && Motion) {
+    btnQuickLeft.addEventListener('click', function () {
+      Motion.setLockedHand(State.data.mobileSummon.lockedHand === 'left' ? null : 'left');
+    });
+  }
+
+  // 六爻真摇手机起卦：监听加速度计 shake 事件
+  State.on('sensor:shake', function () {
+    if (State.data.view !== 'qimen' || qimenUi.tab !== 'liuyao') return;
+    if (liuyaoUi.yaos.length >= 6) return;
+    var badge = document.getElementById('lyShakeBadge');
+    if (badge) {
+      badge.classList.add('is-shaking');
+      badge.textContent = '✦ 感应到摇晃 · 正在摇动玄龟洒三钱…';
+      setTimeout(function () {
+        var b2 = document.getElementById('lyShakeBadge');
+        if (b2) {
+          b2.classList.remove('is-shaking');
+          b2.textContent = '✦ 手机轻晃即可物理摇龟洒三钱 · 点击下方亦可起卦';
+        }
+      }, 1100);
+    }
+    liuyaoUi.autoRolling = false;
+    tossLiuyaoOnce(false);
+  });
+
+  // 桌面指针轻度 3D 视差（背景星仪与器物层次，正文不晃动）
+  if (Motion) {
+    window.addEventListener('pointermove', function (e) {
+      if (e.pointerType === 'touch') return;
+      var nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
+      var ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
+      Motion.setPointerParallax(nx, ny);
+    }, { passive: true });
+  }
+
+  // 音效开关
+  var btnAudio = document.getElementById('btnAudioToggle');
+  var audioIcon = document.getElementById('audioIcon');
+  if (btnAudio) {
+    btnAudio.addEventListener('click', function () {
+      var next = !State.data.audioEnabled;
+      State.set({ audioEnabled: next });
+      if (audioIcon) audioIcon.textContent = next ? '♪' : '✕';
+      btnAudio.style.opacity = next ? '1' : '0.55';
+    });
+  }
+
+  // 后端接入配置抽屉
+  var apiDrawer = document.getElementById('apiDrawer');
+  var apiBackdrop = document.getElementById('apiBackdrop');
+  var apiModeLabel = document.getElementById('apiModeLabel');
+  var btnModeMock = document.getElementById('btnModeMock');
+  var btnModeLive = document.getElementById('btnModeLive');
+  var apiBaseUrlInput = document.getElementById('apiBaseUrlInput');
+  var apiTokenInput = document.getElementById('apiTokenInput');
+  var apiHealthStatus = document.getElementById('apiHealthStatus');
+  var pendingApiMode = ApiClient ? ApiClient.getConfig().mode : 'mock';
+
+  function syncApiConfigUi() {
+    if (!ApiClient) return;
+    var cfg = ApiClient.getConfig();
+    pendingApiMode = cfg.mode;
+    if (apiModeLabel) apiModeLabel.textContent = cfg.mode === 'live' ? 'Live' : 'Mock';
+    if (btnModeMock) btnModeMock.classList.toggle('is-active', cfg.mode === 'mock');
+    if (btnModeLive) btnModeLive.classList.toggle('is-active', cfg.mode === 'live');
+    if (apiBaseUrlInput) apiBaseUrlInput.value = cfg.baseUrl || '';
+    if (apiTokenInput) apiTokenInput.value = cfg.token || '';
+    if (apiHealthStatus) {
+      apiHealthStatus.className = 'api-status-pill';
+      apiHealthStatus.textContent = cfg.mode === 'live'
+        ? '当前模式：真实后端（' + (cfg.baseUrl || '同源 /api') + '）'
+        : '当前模式：离线 Mock（无需启动后端即可演示）';
+    }
+  }
+
+  function toggleApiDrawer(open) {
+    if (open) syncApiConfigUi();
+    if (apiDrawer) apiDrawer.classList.toggle('is-open', open);
+    if (apiBackdrop) apiBackdrop.classList.toggle('is-open', open);
+  }
+
+  var btnOpenApi = document.getElementById('btnOpenApiConfig');
+  var btnCloseApi = document.getElementById('btnCloseApiConfig');
+  if (btnOpenApi) btnOpenApi.addEventListener('click', function () { toggleApiDrawer(true); });
+  if (btnCloseApi) btnCloseApi.addEventListener('click', function () { toggleApiDrawer(false); });
+  if (apiBackdrop) apiBackdrop.addEventListener('click', function () { toggleApiDrawer(false); });
+
+  [btnModeMock, btnModeLive].forEach(function (btn) {
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      pendingApiMode = this.getAttribute('data-api-mode');
+      if (btnModeMock) btnModeMock.classList.toggle('is-active', pendingApiMode === 'mock');
+      if (btnModeLive) btnModeLive.classList.toggle('is-active', pendingApiMode === 'live');
+    });
+  });
+
+  var btnSaveApi = document.getElementById('btnSaveApiConfig');
+  if (btnSaveApi) {
+    btnSaveApi.addEventListener('click', function () {
+      if (!ApiClient) return;
+      ApiClient.setConfig({
+        mode: pendingApiMode,
+        baseUrl: apiBaseUrlInput ? apiBaseUrlInput.value : '',
+        token: apiTokenInput ? apiTokenInput.value : ''
+      });
+      syncApiConfigUi();
+
+  // 前端一键热更新（OTA）按钮绑定
+  var otaVerEl = document.getElementById('otaCurrentVer');
+  var otaStatusEl = document.getElementById('otaStatusText');
+  var otaProgressWrap = document.getElementById('otaProgressWrap');
+  var otaProgressFill = document.getElementById('otaProgressFill');
+  var btnOtaCheck = document.getElementById('btnOtaCheckUpdate');
+  var btnOtaRollback = document.getElementById('btnOtaRollback');
+  var latestOtaInfo = null;
+
+  if (ZQK.OTA && otaVerEl) {
+    otaVerEl.textContent = 'v' + ZQK.OTA.getConfig().currentVersion;
+  }
+  if (btnOtaCheck && ZQK.OTA) {
+    btnOtaCheck.addEventListener('click', function () {
+      if (btnOtaCheck.disabled) return;
+      btnOtaCheck.disabled = true;
+      if (latestOtaInfo && latestOtaInfo.hasUpdate) {
+        if (otaProgressWrap) otaProgressWrap.style.display = 'block';
+        ZQK.OTA.applyHotUpdate(latestOtaInfo, function (pct, msg) {
+          if (otaProgressFill) otaProgressFill.style.width = Math.max(0, Math.min(100, pct)) + '%';
+          if (otaStatusEl && msg) otaStatusEl.textContent = msg;
+        }).then(function (r) {
+          btnOtaCheck.disabled = false;
+          if (r.ok) {
+            if (otaStatusEl) otaStatusEl.textContent = '已热更新至 v' + r.version + '，即将自动生效！';
+            if (otaVerEl) otaVerEl.textContent = 'v' + r.version;
+          } else {
+            if (otaStatusEl) otaStatusEl.textContent = r.message || ('热更新失败：' + (r.error || '未知错误'));
+          }
+        });
+        return;
+      }
+
+      if (otaStatusEl) otaStatusEl.textContent = '正在连接 GitHub 检查前端最新版本…';
+      ZQK.OTA.checkUpdate().then(function (res) {
+        btnOtaCheck.disabled = false;
+        if (!res.ok) {
+          if (otaStatusEl) otaStatusEl.textContent = '检查失败：' + res.error + '（推送首版后自动可用）';
+          return;
+        }
+        latestOtaInfo = res;
+        if (otaVerEl) otaVerEl.textContent = 'v' + res.currentVersion;
+        if (res.hasUpdate) {
+          if (otaStatusEl) otaStatusEl.textContent = '发现新版 v' + res.latestVersion + '：' + res.notes;
+          btnOtaCheck.textContent = '立即热更新至 v' + res.latestVersion;
+        } else {
+          if (otaStatusEl) otaStatusEl.textContent = '当前已是最新前端版本（v' + res.currentVersion + '）。';
+          btnOtaCheck.textContent = '重新检查热更新';
+        }
+      });
+    });
+  }
+  if (btnOtaRollback && ZQK.OTA) {
+    btnOtaRollback.addEventListener('click', function () {
+      ZQK.OTA.rollbackToBuiltin().then(function (r) {
+        if (otaStatusEl) {
+          otaStatusEl.textContent = r.ok ? '已回滚到安装包内置初始版本。' : (r.message || r.error || '当前环境无需回滚');
+        }
+      });
+    });
+  }
+      if (apiHealthStatus) {
+        apiHealthStatus.className = 'api-status-pill is-ok';
+        apiHealthStatus.textContent = '配置已保存（' + (pendingApiMode === 'live' ? '实时后端' : '离线 Mock') + '）';
+      }
+    });
+  }
+
+  var btnTestHealth = document.getElementById('btnTestApiHealth');
+  if (btnTestHealth) {
+    btnTestHealth.addEventListener('click', function () {
+      if (!ApiClient) return;
+      ApiClient.setConfig({
+        baseUrl: apiBaseUrlInput ? apiBaseUrlInput.value : '',
+        token: apiTokenInput ? apiTokenInput.value : ''
+      });
+      if (apiHealthStatus) {
+        apiHealthStatus.className = 'api-status-pill';
+        apiHealthStatus.textContent = '正在探测 /healthz …';
+      }
+      ApiClient.checkHealth().then(function (r) {
+        if (!apiHealthStatus) return;
+        apiHealthStatus.className = 'api-status-pill ' + (r.ok ? 'is-ok' : 'is-err');
+        apiHealthStatus.textContent = r.ok
+          ? '后端连通正常（' + r.latencyMs + 'ms · ' + r.detail + '）'
+          : '无法连通后端：' + r.detail;
+      });
+    });
+  }
+  syncApiConfigUi();
+
+  // 前端一键热更新（OTA）按钮绑定
+  var otaVerEl = document.getElementById('otaCurrentVer');
+  var otaStatusEl = document.getElementById('otaStatusText');
+  var otaProgressWrap = document.getElementById('otaProgressWrap');
+  var otaProgressFill = document.getElementById('otaProgressFill');
+  var btnOtaCheck = document.getElementById('btnOtaCheckUpdate');
+  var btnOtaRollback = document.getElementById('btnOtaRollback');
+  var latestOtaInfo = null;
+
+  if (ZQK.OTA && otaVerEl) {
+    otaVerEl.textContent = 'v' + ZQK.OTA.getConfig().currentVersion;
+  }
+  if (btnOtaCheck && ZQK.OTA) {
+    btnOtaCheck.addEventListener('click', function () {
+      if (btnOtaCheck.disabled) return;
+      btnOtaCheck.disabled = true;
+      if (latestOtaInfo && latestOtaInfo.hasUpdate) {
+        if (otaProgressWrap) otaProgressWrap.style.display = 'block';
+        ZQK.OTA.applyHotUpdate(latestOtaInfo, function (pct, msg) {
+          if (otaProgressFill) otaProgressFill.style.width = Math.max(0, Math.min(100, pct)) + '%';
+          if (otaStatusEl && msg) otaStatusEl.textContent = msg;
+        }).then(function (r) {
+          btnOtaCheck.disabled = false;
+          if (r.ok) {
+            if (otaStatusEl) otaStatusEl.textContent = '已热更新至 v' + r.version + '，即将自动生效！';
+            if (otaVerEl) otaVerEl.textContent = 'v' + r.version;
+          } else {
+            if (otaStatusEl) otaStatusEl.textContent = r.message || ('热更新失败：' + (r.error || '未知错误'));
+          }
+        });
+        return;
+      }
+
+      if (otaStatusEl) otaStatusEl.textContent = '正在连接 GitHub 检查前端最新版本…';
+      ZQK.OTA.checkUpdate().then(function (res) {
+        btnOtaCheck.disabled = false;
+        if (!res.ok) {
+          if (otaStatusEl) otaStatusEl.textContent = '检查失败：' + res.error + '（推送首版后自动可用）';
+          return;
+        }
+        latestOtaInfo = res;
+        if (otaVerEl) otaVerEl.textContent = 'v' + res.currentVersion;
+        if (res.hasUpdate) {
+          if (otaStatusEl) otaStatusEl.textContent = '发现新版 v' + res.latestVersion + '：' + res.notes;
+          btnOtaCheck.textContent = '立即热更新至 v' + res.latestVersion;
+        } else {
+          if (otaStatusEl) otaStatusEl.textContent = '当前已是最新前端版本（v' + res.currentVersion + '）。';
+          btnOtaCheck.textContent = '重新检查热更新';
+        }
+      });
+    });
+  }
+  if (btnOtaRollback && ZQK.OTA) {
+    btnOtaRollback.addEventListener('click', function () {
+      ZQK.OTA.rollbackToBuiltin().then(function (r) {
+        if (otaStatusEl) {
+          otaStatusEl.textContent = r.ok ? '已回滚到安装包内置初始版本。' : (r.message || r.error || '当前环境无需回滚');
+        }
+      });
+    });
+  }
+
+  // 启动时自动探活 server-chart 后端并刷新顶栏状态
+  if (ApiClient && ApiClient.getConfig().mode === 'live') {
+    ApiClient.checkHealth().then(function (r) {
+      if (apiModeLabel) {
+        apiModeLabel.textContent = r.ok ? '在线 · DeepSeek' : 'Live（离线）';
+      }
+      if (apiHealthStatus && r.ok) {
+        apiHealthStatus.className = 'api-status-pill is-ok';
+        apiHealthStatus.textContent = '后端已连通（' + r.latencyMs + 'ms · ' + r.detail + '）';
+      }
+    });
+  }
+
+  // 绑定顶栏合并式流金导航切换
+  if (leftWsNav) {
+    var lNavBtns = leftWsNav.querySelectorAll('[data-left-tab]');
+    for (var li = 0; li < lNavBtns.length; li++) {
+      lNavBtns[li].addEventListener('click', function () {
+        var next = this.getAttribute('data-left-tab');
+        if (next === qimenUi.tab) return;
+        destroyLiuyaoStage();
+        qimenUi.tab = next;
+        renderQimenWorkspace();
+        if (qimenUi.tab === 'ziwei' && !ziweiUi.chartData && !ziweiUi.loadingChart && ApiClient && ApiClient.getConfig().mode === 'live') {
+          runZiweiChart(false);
+          loadZiweiHistory();
+        }
+      });
+    }
+  }
+  if (rightWsNav) {
+    var rNavBtns = rightWsNav.querySelectorAll('[data-right-tab]');
+    for (var ri = 0; ri < rNavBtns.length; ri++) {
+      rNavBtns[ri].addEventListener('click', function () {
+        var next = this.getAttribute('data-right-tab');
+        if (next === strategyUi.tab) return;
+        strategyUi.tab = next;
+        strategyUi.error = '';
+        renderStrategyWorkspace();
+        if (next === 'today') loadTodayGuides();
+        else if (next === 'history') loadGuideHistory();
+      });
+    }
+  }
+
+  // 绑定收页归掌按钮与空白遮罩，及 Esc 快捷键
+  var backBtns = document.querySelectorAll('[data-action="release-home"]');
+  for (var b = 0; b < backBtns.length; b++) {
+    backBtns[b].addEventListener('click', releaseToHome);
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && State.data.view !== 'portal') {
+      releaseToHome();
+    }
+  });
+
+  // 绑定两只手热区 + 掌上字区悬停命中检测
+  Clench.bindHotspot(hotspotLeft, 'left');
+  Clench.bindHotspot(hotspotRight, 'right');
+
+  var handCanvasWrap = document.getElementById('handCanvasWrap');
+  if (handCanvasWrap) {
+    handCanvasWrap.addEventListener('pointermove', function (e) {
+      if (State.data.view !== 'portal') return;
+      var hit = ZQK.HandArtV1.hitTest(canvasV1, e.clientX, e.clientY);
+      State.data.hoverZone = hit;
+      handCanvasWrap.style.cursor = hit ? 'pointer' : '';
+    });
+    handCanvasWrap.addEventListener('pointerleave', function () {
+      State.data.hoverZone = null;
+      handCanvasWrap.style.cursor = '';
+    });
+    handCanvasWrap.addEventListener('pointerdown', function (e) {
+      if (e.button && e.button !== 0) return;
+      if (State.data.view !== 'portal') return;
+      if (e.target === hotspotLeft || e.target === hotspotRight) return;
+      var hit = ZQK.HandArtV1.hitTest(canvasV1, e.clientX, e.clientY);
+      if (hit) {
+        State.data.activeZone = hit;
+        Clench.startAutoClench(hit.hand, 520);
+      }
+    });
+  }
+
+  // 初始化显示状态
+  canvasV1.style.display = 'block';
+  updateGanzhiClock();
+  setInterval(updateGanzhiClock, 30000);
+
+  // 主渲染循环
+  var lastFrame = performance.now();
+  var lastHoverAttr = '';
+  function tick(now) {
+    var dt = Math.min(0.05, (now - lastFrame) * 0.001);
+    lastFrame = now;
+
+    Clench.step(now, dt);
+    if (Motion) Motion.step(dt);
+    syncMobileSummonUi();
+
+    // 同步手机实时重力倾角到 3D 纸上六爻引擎（倾屏滚钱）
+    if (State.data.view === 'qimen' && qimenUi.tab === 'liuyao' && liuyaoUi.stage && liuyaoUi.stage.setTilt) {
+      var ms = State.data.mobileSummon;
+      liuyaoUi.stage.setTilt(ms.gammaDeg || 0, ms.betaDeg || 0);
+      var tiltEl = document.getElementById('lyTiltIndicator');
+      if (tiltEl) {
+        var gRound = Math.round(ms.gammaDeg || 0);
+        tiltEl.textContent = '倾角 ' + (gRound >= 0 ? '+' : '') + gRound + '° · 轻划可拨钱';
+      }
+    }
+
+    var hoverSide = State.data.hoverHand || (State.data.hoverZone ? State.data.hoverZone.hand : '') || '';
+    if (viewPortal && hoverSide !== lastHoverAttr) {
+      lastHoverAttr = hoverSide;
+      if (hoverSide) viewPortal.setAttribute('data-hover-hand', hoverSide);
+      else viewPortal.removeAttribute('data-hover-hand');
+    }
+
+    syncHotspots(ZQK.HandArtV1.render(canvasV1, State.data, now));
+
+    requestAnimationFrame(tick);
+  }
+
+  requestAnimationFrame(tick);
+})();

@@ -1,0 +1,372 @@
+{
+  "version": 1,
+  "generator": "scripts/build_liuyao_assets.py",
+  "supersample": 4,
+  "encoding": "Lossless WebP, RGBA white RGB with artwork in Alpha",
+  "geometry": {
+    "shell": {
+      "vertebral_scutes": 5,
+      "costal_scutes": 8,
+      "marginal_scutes": 22
+    },
+    "coin": {
+      "center_px": [
+        256,
+        256
+      ],
+      "outer_radius_px": 224,
+      "rim_inner_radius_px": 190,
+      "hole_half_px": 54,
+      "hole_corner_px": 3,
+      "hole_rim_half_px": 72
+    },
+    "tray": {
+      "outer_radius_px": 486,
+      "ticks": 72,
+      "major_ticks": 24
+    }
+  },
+  "glyph_sources": {
+    "開": "simkai.ttf",
+    "元": "simkai.ttf",
+    "通": "simkai.ttf",
+    "寶": "simkai.ttf",
+    "离": "simkai.ttf",
+    "坤": "simkai.ttf",
+    "兑": "simkai.ttf",
+    "乾": "simkai.ttf",
+    "坎": "simkai.ttf",
+    "艮": "simkai.ttf",
+    "震": "simkai.ttf",
+    "巽": "simkai.ttf",
+    "子": "simkai.ttf",
+    "丑": "simkai.ttf",
+    "寅": "simkai.ttf",
+    "卯": "simkai.ttf",
+    "辰": "simkai.ttf",
+    "巳": "simkai.ttf",
+    "午": "simkai.ttf",
+    "未": "simkai.ttf",
+    "申": "simkai.ttf",
+    "酉": "simkai.ttf",
+    "戌": "simkai.ttf",
+    "亥": "simkai.ttf"
+  },
+  "assets": {
+    "turtle-shell-mask.webp": {
+      "size_px": [
+        1024,
+        1024
+      ],
+      "mode": "RGBA",
+      "rgb": [
+        255,
+        255,
+        255
+      ],
+      "bounds_px": [
+        190,
+        102,
+        836,
+        914
+      ],
+      "max_alpha": 255,
+      "coverage_alpha_gt_0": 0.389447,
+      "coverage_alpha_ge_32": 0.388671,
+      "mean_alpha": 98.8268
+    },
+    "turtle-shell-ink.webp": {
+      "size_px": [
+        1024,
+        1024
+      ],
+      "mode": "RGBA",
+      "rgb": [
+        255,
+        255,
+        255
+      ],
+      "bounds_px": [
+        184,
+        96,
+        842,
+        920
+      ],
+      "max_alpha": 255,
+      "coverage_alpha_gt_0": 0.201138,
+      "coverage_alpha_ge_32": 0.114278,
+      "mean_alpha": 14.3261,
+      "coverage_alpha_ge_32_limits": [
+        0.08,
+        0.38
+      ]
+    },
+    "turtle-shell-accent.webp": {
+      "size_px": [
+        1024,
+        1024
+      ],
+      "mode": "RGBA",
+      "rgb": [
+        255,
+        255,
+        255
+      ],
+      "bounds_px": [
+        476,
+        362,
+        549,
+        665
+      ],
+      "max_alpha": 255,
+      "coverage_alpha_gt_0": 0.002641,
+      "coverage_alpha_ge_32": 0.00148,
+      "mean_alpha": 0.2362
+    },
+    "coin-front-mask.webp": {
+      "size_px": [
+        512,
+        512
+      ],
+      "mode": "RGBA",
+      "rgb": [
+        255,
+        255,
+        255
+      ],
+      "bounds_px": [
+        31,
+        31,
+        481,
+        481
+      ],
+      "max_alpha": 255,
+      "coverage_alpha_gt_0": 0.561188,
+      "coverage_alpha_ge_32": 0.559265,
+      "mean_alpha": 141.824
+    },
+    "coin-front-ink.webp": {
+      "size_px": [
+        512,
+        512
+      ],
+      "mode": "RGBA",
+      "rgb": [
+        255,
+        255,
+        255
+      ],
+      "bounds_px": [
+        30,
+        30,
+        483,
+        483
+      ],
+      "max_alpha": 255,
+      "coverage_alpha_gt_0": 0.289173,
+      "coverage_alpha_ge_32": 0.20792,
+      "mean_alpha": 30.4684,
+      "coverage_alpha_ge_32_limits": [
+        0.1,
+        0.45
+      ]
+    },
+    "coin-front-accent.webp": {
+      "size_px": [
+        512,
+        512
+      ],
+      "mode": "RGBA",
+      "rgb": [
+        255,
+        255,
+        255
+      ],
+      "bounds_px": [
+        148,
+        147,
+        364,
+        365
+      ],
+      "max_alpha": 192,
+      "coverage_alpha_gt_0": 0.001175,
+      "coverage_alpha_ge_32": 0.000637,
+      "mean_alpha": 0.0909
+    },
+    "coin-back-mask.webp": {
+      "size_px": [
+        512,
+        512
+      ],
+      "mode": "RGBA",
+      "rgb": [
+        255,
+        255,
+        255
+      ],
+      "bounds_px": [
+        31,
+        31,
+        481,
+        481
+      ],
+      "max_alpha": 255,
+      "coverage_alpha_gt_0": 0.561188,
+      "coverage_alpha_ge_32": 0.559265,
+      "mean_alpha": 141.824
+    },
+    "coin-back-ink.webp": {
+      "size_px": [
+        512,
+        512
+      ],
+      "mode": "RGBA",
+      "rgb": [
+        255,
+        255,
+        255
+      ],
+      "bounds_px": [
+        30,
+        30,
+        483,
+        483
+      ],
+      "max_alpha": 255,
+      "coverage_alpha_gt_0": 0.281689,
+      "coverage_alpha_ge_32": 0.196541,
+      "mean_alpha": 28.279,
+      "coverage_alpha_ge_32_limits": [
+        0.1,
+        0.45
+      ]
+    },
+    "coin-back-accent.webp": {
+      "size_px": [
+        512,
+        512
+      ],
+      "mode": "RGBA",
+      "rgb": [
+        255,
+        255,
+        255
+      ],
+      "bounds_px": [
+        106,
+        86,
+        407,
+        261
+      ],
+      "max_alpha": 255,
+      "coverage_alpha_gt_0": 0.007473,
+      "coverage_alpha_ge_32": 0.004993,
+      "mean_alpha": 0.9873
+    },
+    "bagua-tray-ink.webp": {
+      "size_px": [
+        1024,
+        1024
+      ],
+      "mode": "RGBA",
+      "rgb": [
+        255,
+        255,
+        255
+      ],
+      "bounds_px": [
+        22,
+        22,
+        1002,
+        1002
+      ],
+      "max_alpha": 253,
+      "coverage_alpha_gt_0": 0.163387,
+      "coverage_alpha_ge_32": 0.068145,
+      "mean_alpha": 7.3284,
+      "coverage_alpha_ge_32_limits": [
+        0.03,
+        0.22
+      ]
+    },
+    "bagua-tray-accent.webp": {
+      "size_px": [
+        1024,
+        1024
+      ],
+      "mode": "RGBA",
+      "rgb": [
+        255,
+        255,
+        255
+      ],
+      "bounds_px": [
+        28,
+        28,
+        996,
+        996
+      ],
+      "max_alpha": 255,
+      "coverage_alpha_gt_0": 0.000964,
+      "coverage_alpha_ge_32": 0.000494,
+      "mean_alpha": 0.0695
+    }
+  },
+  "checks": {
+    "webp_count": 11,
+    "all_rgba_white_rgb_nonempty": true,
+    "shell_mask": {
+      "components_by_alpha_threshold": {
+        "1": 1,
+        "128": 1
+      },
+      "outer_8px_max_alpha": 0,
+      "sdf_inset_px": 1.8
+    },
+    "coins": {
+      "hole_channels": {
+        "coin-front-mask.webp": {
+          "center_90px_max_alpha": 0,
+          "center_96px_max_alpha": 0,
+          "rounded_hole_max_alpha": 0
+        },
+        "coin-front-ink.webp": {
+          "center_90px_max_alpha": 0,
+          "center_96px_max_alpha": 0,
+          "rounded_hole_max_alpha": 0
+        },
+        "coin-front-accent.webp": {
+          "center_90px_max_alpha": 0,
+          "center_96px_max_alpha": 0,
+          "rounded_hole_max_alpha": 0
+        },
+        "coin-back-mask.webp": {
+          "center_90px_max_alpha": 0,
+          "center_96px_max_alpha": 0,
+          "rounded_hole_max_alpha": 0
+        },
+        "coin-back-ink.webp": {
+          "center_90px_max_alpha": 0,
+          "center_96px_max_alpha": 0,
+          "rounded_hole_max_alpha": 0
+        },
+        "coin-back-accent.webp": {
+          "center_90px_max_alpha": 0,
+          "center_96px_max_alpha": 0,
+          "rounded_hole_max_alpha": 0
+        }
+      },
+      "mask_iou": 1.0,
+      "mask_pixel_identical": true
+    }
+  },
+  "preview": {
+    "file": "_qa_preview.png",
+    "size_px": [
+      2200,
+      1400
+    ],
+    "stage_coin_diameter_px": 42,
+    "detail_scale": 3
+  }
+}
