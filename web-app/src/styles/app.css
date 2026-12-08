@@ -1599,3 +1599,415 @@ textarea {
     padding: 12px;
   }
 }
+
+/* 六爻问卦页面 */
+.divine-top-layout {
+  display: grid;
+  grid-template-columns: 380px 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.coin-box {
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.coin-box-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12.5px;
+  color: var(--primary);
+}
+
+.coins-stage {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  padding: 6px 0;
+}
+
+.ancient-coin {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #f5d076 0%, #c99432 70%, #9b6c1c 100%);
+  border: 2px solid #8a5c14;
+  display: grid;
+  place-items: center;
+  position: relative;
+  box-shadow: 0 3px 8px rgba(155, 108, 28, 0.25);
+  transition: transform 0.25s ease;
+}
+
+.ancient-coin.back {
+  background: radial-gradient(circle at 35% 30%, #e4d4b0 0%, #a58958 75%, #735c35 100%);
+}
+
+.coins-stage.spinning .ancient-coin {
+  transform: rotateY(540deg) scale(1.06);
+}
+
+.coin-hole {
+  width: 12px;
+  height: 12px;
+  background: var(--surface-soft);
+  border: 1.5px solid #785012;
+}
+
+.coin-text {
+  position: absolute;
+  bottom: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #3f2806;
+}
+
+.coin-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.coin-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.coin-slot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: #fff;
+  border: 1px dashed var(--border-strong);
+  font-size: 12px;
+}
+
+.coin-slot.filled {
+  border-style: solid;
+  border-color: var(--primary);
+}
+
+.slot-pos {
+  color: var(--text-muted);
+}
+
+.slot-val {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.slot-empty {
+  color: #9ca3af;
+}
+
+.divine-history-mini {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.mini-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mini-history-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 7px;
+  background: var(--surface-soft);
+}
+
+.mini-history-item.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.mini-history-btn {
+  flex: 1;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  padding: 0;
+  min-width: 0;
+}
+
+.mini-history-btn strong {
+  display: block;
+  font-size: 12.5px;
+  color: var(--primary);
+}
+
+.mini-history-btn small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 六爻排盘结果表 */
+.tag-good,
+.tag-warn,
+.tag-trend {
+  font-size: 11.5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.tag-good {
+  background: var(--jade-soft);
+  color: var(--jade);
+}
+
+.tag-warn {
+  background: var(--cinnabar-soft);
+  color: var(--cinnabar);
+}
+
+.tag-trend {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.divine-cal-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  margin-bottom: 12px;
+  align-items: center;
+}
+
+.xunkong-pill {
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.yongshen-pill {
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.liuyao-table {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow-x: auto;
+  background: #fff;
+}
+
+.liuyao-row {
+  display: grid;
+  grid-template-columns: 52px 92px 46px 140px 115px 1fr 165px;
+  gap: 8px;
+  align-items: center;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+  min-width: 720px;
+}
+
+.liuyao-row:last-child {
+  border-bottom: none;
+}
+
+.liuyao-head {
+  background: var(--surface-soft);
+  font-weight: 700;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.liuyao-row.is-shi {
+  background: #fcfaf4;
+}
+
+.liuyao-row.is-moving {
+  background: #fff9f8;
+}
+
+.col-liushen {
+  color: var(--text-muted);
+}
+
+.fushen-badge {
+  display: inline-block;
+  font-size: 11px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: var(--indigo-soft);
+  color: var(--indigo);
+}
+
+.col-shiying {
+  display: flex;
+  gap: 3px;
+}
+
+.col-yao {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.yao-label {
+  width: 34px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.yao-bar-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.yao-bar {
+  width: 68px;
+  height: 9px;
+}
+
+.yao-bar.yang {
+  background: var(--primary);
+  border-radius: 2px;
+}
+
+.yao-bar.yin {
+  display: flex;
+  justify-content: space-between;
+}
+
+.yao-bar.yin span {
+  width: 29px;
+  height: 9px;
+  background: var(--primary);
+  border-radius: 2px;
+}
+
+.yao-bar.moving.yang,
+.yao-bar.moving.yin span {
+  background: var(--cinnabar);
+}
+
+.yao-move-symbol {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--cinnabar);
+}
+
+.col-liuqin {
+  display: flex;
+  flex-direction: column;
+}
+
+.col-liuqin small {
+  color: var(--text-muted);
+  margin-left: 2px;
+}
+
+.col-statuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.st-chip {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+}
+
+.st-chip.good {
+  background: var(--jade-soft);
+  border-color: #bbf7d0;
+  color: var(--jade);
+}
+
+.st-chip.bad {
+  background: var(--cinnabar-soft);
+  border-color: #fecaca;
+  color: var(--cinnabar);
+}
+
+.st-none {
+  color: #9ca3af;
+}
+
+.changed-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.changed-cell .yao-bar {
+  width: 34px;
+  height: 6px;
+}
+
+.changed-cell .yao-bar.yin span {
+  width: 14px;
+  height: 6px;
+}
+
+.rel-tag {
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.rule-highlights-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+}
+
+.rule-highlights-box ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+@media (max-width: 1120px) {
+  .divine-top-layout {
+    grid-template-columns: 1fr;
+  }
+}

@@ -27,4 +27,4 @@ docker compose up -d --build
 3. **跨域与安卓端对接**：
    - 网页端通过同域 Nginx 访问 `/api/*`，无需额外跨域处理；
    - 若后续打包安卓 APK（如 Capacitor）直连云端域名/IP，需确认服务器已配置 HTTPS 证书（推荐 Caddy 或 Nginx + Certbot），并按需在 `server-chart` 中开启 CORS。
-4. **问卦服务接入（M6 后）**：当算法同学交付 `server-divine/` 后，在 `docker-compose.yml` 中新增 `server-divine` 服务并取消 `nginx.conf` 中 `/api/divine` 注释即可无痛上线。
+4. **问卦服务已接入**：`docker-compose.yml` 与 `nginx.conf` 已配置 `server-divine`（`8788` 端口）及 `/api/divine` 路由转发，直接和 `server-chart` 同栈运行、无需 Python 环境。

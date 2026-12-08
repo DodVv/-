@@ -1,7 +1,7 @@
-import { Activity, BookOpen, Compass, History, RefreshCw, Sparkles, UserCheck } from 'lucide-react';
+import { Activity, BookOpen, Coins, Compass, History, RefreshCw, Sparkles, UserCheck } from 'lucide-react';
 import type { HealthStatus } from '../types/chart';
 
-export type ActiveTab = 'chart' | 'guide' | 'history';
+export type ActiveTab = 'chart' | 'divine' | 'guide' | 'history';
 
 interface HeaderBarProps {
   activeTab: ActiveTab;
@@ -49,7 +49,15 @@ export function HeaderBar({
             onClick={() => onSelectTab('chart')}
           >
             <Sparkles size={16} />
-            <span>排盘与解读</span>
+            <span>紫微排盘</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-tab ${activeTab === 'divine' ? 'active' : ''}`}
+            onClick={() => onSelectTab('divine')}
+          >
+            <Coins size={16} />
+            <span>六爻问卦</span>
           </button>
           <button
             type="button"

@@ -32,6 +32,24 @@ services:
       LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-60000}
       INTERPRET_CACHE: ${INTERPRET_CACHE:-1}
 
+  server-divine:
+    build:
+      context: ../server-divine
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8788
+      DATABASE_URL: postgres://${POSTGRES_USER:-meiri}:${POSTGRES_PASSWORD:-change_me_in_prod}@postgres:5432/${POSTGRES_DB:-meiriyisuan}
+      LLM_MODE: ${LLM_MODE:-mock}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
+      LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-900}
+      LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-60000}
+      INTERPRET_CACHE: ${INTERPRET_CACHE:-1}
+
   web-app:
     build:
       context: ../web-app
@@ -42,6 +60,7 @@ services:
     restart: unless-stopped
     depends_on:
       - server-chart
+      - server-divine
       - web-app
     ports:
       - '${GATEWAY_PORT:-80}:80'

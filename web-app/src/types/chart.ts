@@ -341,6 +341,7 @@ export interface GuideRequest {
       wuxingJuName?: string;
       mainStars?: string[];
       patterns?: string[];
+      hexagram?: string;
     };
   };
   userQuestion?: string;

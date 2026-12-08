@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Info } from 'lucide-react';
 import { chartApi, getStoredUserId, setStoredUserId } from './api/client';
 import { BirthFormPanel } from './components/BirthFormPanel';
+import { DivinePanel, type DivineGuidePayload } from './components/DivinePanel';
 import { GuidePanel } from './components/GuidePanel';
 import { HeaderBar, type ActiveTab } from './components/HeaderBar';
 import { HistoryPanel } from './components/HistoryPanel';
@@ -99,6 +100,7 @@ export default function App() {
   const [selectedBranch, setSelectedBranch] = useState<number>(0);
   const [activeDaXian, setActiveDaXian] = useState<DaXian | null>(null);
   const [seedInterpret, setSeedInterpret] = useState<InterpretResponse | null>(null);
+  const [seedDivine, setSeedDivine] = useState<DivineGuidePayload | null>(null);
 
   const refreshHealth = useCallback(async () => {
     try {
@@ -237,6 +239,7 @@ export default function App() {
                   chartId={chartId}
                   chart={chart}
                   onSendToGuide={(interpret) => {
+                    setSeedDivine(null);
                     setSeedInterpret(interpret);
                     setActiveTab('guide');
                   }}
@@ -246,12 +249,26 @@ export default function App() {
           </div>
         )}
 
+        {activeTab === 'divine' && (
+          <DivinePanel
+            onSendToGuide={(payload) => {
+              setSeedInterpret(null);
+              setSeedDivine(payload);
+              setActiveTab('guide');
+            }}
+          />
+        )}
+
         {activeTab === 'guide' && (
           <GuidePanel
             chartId={chartId}
             chart={chart}
             seedInterpret={seedInterpret}
-            onClearSeed={() => setSeedInterpret(null)}
+            seedDivine={seedDivine}
+            onClearSeed={() => {
+              setSeedInterpret(null);
+              setSeedDivine(null);
+            }}
           />
         )}
 

@@ -1,0 +1,25 @@
+{
+  "name": "server-divine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "六爻纳甲问卦后端服务 —— 纯 TypeScript + lunar-javascript + Fastify",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "smoke": "tsx scripts/divine-smoke.ts",
+    "test": "node scripts/run-tests.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "fastify": "^5.12.8",
+    "lunar-javascript": "^1.7.3",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.19.0",
+    "typescript": "^5"
+  }
+}

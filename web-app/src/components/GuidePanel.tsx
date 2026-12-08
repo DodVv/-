@@ -22,10 +22,13 @@ import {
   type ZiweiChart,
 } from '../types/chart';
 
+import type { DivineGuidePayload } from './DivinePanel';
+
 interface GuidePanelProps {
   chartId: string | null;
   chart: ZiweiChart | null;
   seedInterpret: InterpretResponse | null;
+  seedDivine: DivineGuidePayload | null;
   onClearSeed: () => void;
 }
 
@@ -47,6 +50,7 @@ export function GuidePanel({
   chartId,
   chart,
   seedInterpret,
+  seedDivine,
   onClearSeed,
 }: GuidePanelProps) {
   const [userQuestion, setUserQuestion] = useState('');
@@ -71,6 +75,13 @@ export function GuidePanel({
       }
     }
   }, [seedInterpret]);
+
+  useEffect(() => {
+    if (seedDivine) {
+      setHypothesisText(seedDivine.statement);
+      setUserQuestion(seedDivine.question);
+    }
+  }, [seedDivine]);
 
   const loadHistory = async () => {
     try {
@@ -97,14 +108,15 @@ export function GuidePanel({
     setReviewMsg(null);
     try {
       const mingPalace = chart?.palaces.find((p) => p.branch === chart.mingGongBranch);
+      const isDivine = Boolean(seedDivine);
       const res = await chartApi.createGuide({
         ...(hypothesisText.trim()
           ? {
               divinationHypothesis: {
-                branch: 'chart',
-                topic,
+                branch: isDivine ? 'divine' : 'chart',
+                ...(!isDivine ? { topic } : {}),
                 statement: hypothesisText.trim().slice(0, 1200),
-                ...(seedInterpret
+                ...(seedInterpret && !isDivine
                   ? {
                       source: {
                         endpoint: '/api/chart/interpret',
@@ -114,18 +126,23 @@ export function GuidePanel({
                       },
                     }
                   : {}),
-                ...(chart
+                ...(isDivine && seedDivine
                   ? {
-                      structuredHint: {
-                        mingGongBranch: chart.mingGongBranch,
-                        wuxingJuName: chart.wuxingJuName,
-                        mainStars: mingPalace?.stars
-                          .filter((s) => s.type === 'major')
-                          .map((s) => s.name)
-                          .slice(0, 6),
-                      },
+                      source: { endpoint: '/api/divine/interpret' },
+                      structuredHint: { hexagram: seedDivine.hexagram },
                     }
-                  : {}),
+                  : chart
+                    ? {
+                        structuredHint: {
+                          mingGongBranch: chart.mingGongBranch,
+                          wuxingJuName: chart.wuxingJuName,
+                          mainStars: mingPalace?.stars
+                            .filter((s) => s.type === 'major')
+                            .map((s) => s.name)
+                            .slice(0, 6),
+                        },
+                      }
+                    : {}),
               },
             }
           : {}),
@@ -194,7 +211,7 @@ export function GuidePanel({
           <div className="field">
             <div className="label-between">
               <span>待检验的命理假说文本（可选，可从排盘解读页一键带入）</span>
-              {seedInterpret && (
+              {(seedInterpret || seedDivine) && (
                 <button type="button" className="mini-btn" onClick={() => { setHypothesisText(''); onClearSeed(); }}>
                   清除带入
                 </button>

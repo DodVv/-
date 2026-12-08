@@ -12,6 +12,17 @@ import type {
   PromptPreviewResponse,
   ReviewResult,
 } from '../types/chart';
+import type {
+  CastMethod,
+  DivineCastResponse,
+  DivineDetailRecord,
+  DivineInterpretResponse,
+  DivinePromptPreview,
+  DivineSummary,
+  DivineTossResponse,
+  LiuyaoChart,
+  YaoThrowValue,
+} from '../types/divine';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, '') ?? '';
 const USER_ID_STORAGE_KEY = 'meiriyisuan_user_id';
@@ -134,6 +145,49 @@ export const chartApi = {
 
   reviewGuide: (payload: { guideId: string; result: ReviewResult; note?: string }) =>
     requestJson<{ ok: boolean; reviewId: string; nextSuggestion?: string }>('/api/guide/review', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+};
+
+export const divineApi = {
+  tossCoins: () =>
+    requestJson<DivineTossResponse>('/api/divine/toss', {
+      method: 'POST',
+    }),
+
+  cast: (payload: {
+    datetime: string;
+    question: string;
+    method: CastMethod;
+    throws?: YaoThrowValue[];
+    save?: boolean;
+  }) =>
+    requestJson<DivineCastResponse>('/api/divine', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  list: (limit = 15, offset = 0) =>
+    requestJson<{ items: DivineSummary[]; limit: number; offset: number; nextOffset: number | null }>(
+      `/api/divines?limit=${limit}&offset=${offset}`,
+    ),
+
+  get: (id: string) => requestJson<DivineDetailRecord>(`/api/divines/${encodeURIComponent(id)}`),
+
+  remove: (id: string) =>
+    requestJson<{ deleted: boolean; id: string }>(`/api/divines/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  interpret: (payload: { divineId?: string; chart?: LiuyaoChart; refresh?: boolean }) =>
+    requestJson<DivineInterpretResponse>('/api/divine/interpret', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  previewPrompt: (payload: { divineId?: string; chart?: LiuyaoChart }) =>
+    requestJson<DivinePromptPreview>('/api/divine/prompt', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
