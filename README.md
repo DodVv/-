@@ -21,14 +21,27 @@
 打开两个 PowerShell 终端分别启动后端与网页端：
 
 ```powershell
-# 终端 1：启动后端（默认 http://127.0.0.1:8787）
+# 终端 1：启动排盘与行动引导后端（默认 http://127.0.0.1:8787）
 cd e:\wengua\server-chart
 npm install
 npm run dev
 ```
 
 ```powershell
-# 终端 2：启动网页端（默认 http://127.0.0.1:5173，自动代理 /api 至 8787）
+# 终端 2：启动六爻问卦后端（默认 http://127.0.0.1:8788）
+cd e:\wengua\server-divine
+npm install
+npm run dev
+```
+
+```powershell
+# 终端 3（方案 A）：启动根目录「掌中乾坤」双掌网页版（http://127.0.0.1:8080）
+cd e:\wengua
+npm run dev:web
+```
+
+```powershell
+# 终端 3（方案 B）：启动 React 工作台网页版（http://127.0.0.1:5173）
 cd e:\wengua\web-app
 npm install
 npm run dev

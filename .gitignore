@@ -2,7 +2,16 @@
 .projectmem/
 node_modules/
 www/
+dist/
 scratch/
+.env
+.env.local
+.local-certs/
+*.log
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+ziwei-doushu/
 ota/www-bundle.zip
 assets/clench51/
 assets/video_ref/

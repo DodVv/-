@@ -4,6 +4,7 @@
   "private": true,
   "description": "掌中乾坤 · 素宣白描东方术数与辩证策论移动应用",
   "scripts": {
+    "dev:web": "node scripts/serve_web.mjs",
     "build:vendor": "esbuild js/vendor/entry-three-cannon.mjs --bundle --format=iife --minify --outfile=js/vendor/three-cannon.js",
     "build:web": "node scripts/build_web_dist.mjs",
     "build:ota": "node scripts/build_ota_bundle.mjs",

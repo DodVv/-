@@ -18,12 +18,13 @@
   }
 
   var _localDesktop = isLocalDesktopHost();
+  var _hasWebProxyPort = !!(root.location && root.location.port && root.location.port !== '8787');
   var DEFAULT_CONFIG = {
     mode: _localDesktop ? 'live' : 'mock', // 桌面本地默认联调 live；手机真机与公网网页默认本地全功能引擎，配置后端后可随时切 live
-    baseUrl: _localDesktop ? 'http://127.0.0.1:8788' : '',
+    baseUrl: _localDesktop ? (_hasWebProxyPort ? '' : 'http://127.0.0.1:8787') : '',
     token: '',
     userId: 'zqk_web_user', // 对应后端 x-user-id 请求头（字母/数字/_/-，≤64 字符）
-    timeoutMs: 12000
+    timeoutMs: 60000
   };
 
   function loadConfig() {
@@ -40,7 +41,11 @@
         var parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') {
           if (parsed.mode === 'live' || parsed.mode === 'mock') cfg.mode = parsed.mode;
-          if (typeof parsed.baseUrl === 'string') cfg.baseUrl = parsed.baseUrl.trim().replace(/\/+$/, '');
+          if (typeof parsed.baseUrl === 'string') {
+            var trimmed = parsed.baseUrl.trim().replace(/\/+$/, '');
+            // 自动纠正早期默认填错的 8788 端口缓存
+            cfg.baseUrl = trimmed === 'http://127.0.0.1:8788' ? DEFAULT_CONFIG.baseUrl : trimmed;
+          }
           if (typeof parsed.token === 'string') cfg.token = parsed.token.trim();
           if (typeof parsed.userId === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(parsed.userId.trim())) {
             cfg.userId = parsed.userId.trim();
@@ -90,7 +95,12 @@
 
   function buildUrl(path) {
     var cleanPath = path.charAt(0) === '/' ? path : '/' + path;
-    return config.baseUrl ? config.baseUrl + cleanPath : cleanPath;
+    if (!config.baseUrl) return cleanPath;
+    // 若直连本地 server-chart(8787)，六爻接口自动路由到 server-divine(8788)
+    if (cleanPath.indexOf('/api/divine') === 0 && /:8787$/.test(config.baseUrl)) {
+      return config.baseUrl.replace(/:8787$/, ':8788') + cleanPath;
+    }
+    return config.baseUrl + cleanPath;
   }
 
   function buildHeaders() {
@@ -977,17 +987,67 @@
     });
   }
 
-  // server-divine 六爻占卜契约预留（未上线 404 时平滑交由本地六十四卦引擎处理）
+  function formatShanghaiIso(date) {
+    var d = date || new Date();
+    var pad = function (n) { return n < 10 ? '0' + n : String(n); };
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+      'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()) + '+08:00';
+  }
+
+  // 对接 server-divine 六爻占卜与大模型解卦（不可达或异常时平滑回退本地六十四卦引擎）
   function divineLiuyao(body) {
     if (config.mode !== 'live') {
       return Promise.resolve({ fallback: true });
     }
-    return requestJson('liuyao_divine', 'POST', '/api/divine', body || {}).catch(function (err) {
-      if (err && (err.status === 404 || err.status === 502 || err.status === 503)) {
-        return { fallback: true };
-      }
-      return { fallback: true, notice: err && err.message };
-    });
+    var src = body || {};
+    var throwsList = Array.isArray(src.throws) ? src.throws : (Array.isArray(src.yaos) ? src.yaos : undefined);
+    var method = src.method === 'time' ? 'time' : (throwsList && throwsList.length === 6 ? 'coin' : 'time');
+    var payload = {
+      datetime: src.datetime || formatShanghaiIso(new Date()),
+      question: String(src.question || '').trim() || '当前事项综合问卦',
+      method: method,
+      save: src.save !== false
+    };
+    if (method === 'coin' && throwsList) payload.throws = throwsList;
+
+    return requestJson('liuyao_divine', 'POST', '/api/divine', payload)
+      .then(function (castRes) {
+        var chart = castRes && castRes.chart;
+        if (!chart || !chart.benGua) return { fallback: true };
+        var title = chart.bianGua
+          ? (chart.benGua.name + ' 之 ' + chart.bianGua.name)
+          : chart.benGua.name;
+        var out = {
+          fallback: false,
+          divineId: castRes.divineId || null,
+          title: title,
+          chart: chart,
+          aiText: '',
+          guideSeed: null
+        };
+        return requestJson('liuyao_interpret', 'POST', '/api/divine/interpret', {
+          divineId: castRes.divineId || undefined,
+          chart: castRes.divineId ? undefined : chart
+        })
+          .then(function (interp) {
+            if (interp) {
+              out.aiText = interp.text || '';
+              out.model = interp.model || '';
+              out.cached = !!interp.cached;
+              out.guideSeed = interp.guideSeed || null;
+            }
+            return out;
+          })
+          .catch(function () {
+            return out;
+          });
+      })
+      .catch(function (err) {
+        if (err && (err.status === 404 || err.status === 502 || err.status === 503)) {
+          return { fallback: true };
+        }
+        return { fallback: true, notice: err && err.message };
+      });
   }
 
   ZQK.ApiClient = {

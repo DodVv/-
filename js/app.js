@@ -136,6 +136,10 @@
     result: null,
     autoRolling: false,
     sourceLabel: '本地六十四卦',
+    serverChart: null,
+    aiText: '',
+    guideSeed: null,
+    loadingBackend: false,
     stage: null,
     autoTimer: null
   };
@@ -1786,6 +1790,21 @@
             '  <div><strong style="color:var(--ws-cinnabar);">【' + escHtml(res.title) + '】</strong>' +
             (res.movingLabels.length ? '<span style="margin-left:8px;color:var(--ws-cinnabar);font-size:12px;">动爻：' + escHtml(res.movingLabels.join('、')) + '</span>' : '<span style="margin-left:8px;color:var(--ws-ink-muted);font-size:12px;">六爻静稳</span>') +
             '  </div>' +
+            (liuyaoUi.serverChart
+              ? '<div style="margin-top:8px;padding:8px 10px;border:1px dashed var(--ws-border-strong);border-radius:6px;background:rgba(255,255,255,0.55);font-size:12px;">' +
+                '  <div><strong>京房装卦：</strong>' + escHtml(liuyaoUi.serverChart.benGua.palaceName + '·' + liuyaoUi.serverChart.benGua.rank) +
+                '（世' + liuyaoUi.serverChart.benGua.shiPosition + '/应' + liuyaoUi.serverChart.benGua.yingPosition + '） · ' +
+                escHtml(liuyaoUi.serverChart.calendar.monthBranch + '月 ' + liuyaoUi.serverChart.calendar.dayStem + liuyaoUi.serverChart.calendar.dayBranch + '日 · 旬空 ' + liuyaoUi.serverChart.calendar.xunKong.join('')) + '</div>' +
+                (liuyaoUi.serverChart.analysis && liuyaoUi.serverChart.analysis.highlights && liuyaoUi.serverChart.analysis.highlights.length
+                  ? '<div style="margin-top:4px;color:var(--ws-ink-muted);">' + escHtml(liuyaoUi.serverChart.analysis.highlights.slice(0, 3).join(' ')) + '</div>'
+                  : '') +
+                '</div>'
+              : '') +
+            (liuyaoUi.loadingBackend
+              ? '<div style="margin-top:8px;font-size:12.5px;color:var(--ws-ink-muted);">正在请求 server-divine 京房装卦与 DeepSeek 文化解读…</div>'
+              : liuyaoUi.aiText
+                ? '<div style="margin-top:8px;white-space:pre-wrap;line-height:1.65;"><strong>实时断卦解读：</strong>\n' + escHtml(liuyaoUi.aiText) + '</div>'
+                : '') +
             '  <div style="margin-top:7px;"><strong>卦辞：</strong>' + escHtml(res.baseHex.judgement) + '</div>' +
             '  <div style="margin-top:6px;"><strong>启示：</strong>' + escHtml(res.baseHex.advice) + '</div>' +
             (res.changedHex
@@ -1803,11 +1822,13 @@
       if (btnBridgeLy && res) {
         btnBridgeLy.addEventListener('click', function () {
           var q = (liuyaoUi.question || '').trim() || ('围绕所卜【' + res.title + '】，请帮我梳理当下主要矛盾与第一步行动');
+          var liveStmt = (liuyaoUi.guideSeed && liuyaoUi.guideSeed.statement) || liuyaoUi.aiText || res.summary;
+          var liveHex = (liuyaoUi.guideSeed && liuyaoUi.guideSeed.structuredHint && liuyaoUi.guideSeed.structuredHint.hexagram) || res.title;
           strategyUi.bridge = {
-            label: '六爻卦象 · ' + res.title,
+            label: '六爻卦象 · ' + liveHex,
             branch: 'divine',
-            statement: res.summary.slice(0, 1180),
-            structuredHint: { hexagram: res.title }
+            statement: String(liveStmt || res.summary).slice(0, 1180),
+            structuredHint: { hexagram: liveHex }
           };
           strategyUi.tab = 'ask';
           strategyUi.customQuery = q;
@@ -1822,20 +1843,34 @@
     if (liuyaoUi.yaos.length < 6) return;
     liuyaoUi.result = LiuYao.buildResult(liuyaoUi.yaos, liuyaoUi.question);
     liuyaoUi.autoRolling = false;
-    updateLiuyaoPanelsInPlace();
+    liuyaoUi.serverChart = null;
+    liuyaoUi.aiText = '';
+    liuyaoUi.guideSeed = null;
 
-    // 预留对接 server-divine（未部署 404 时静默走本地引擎，零报错）
-    if (ApiClient && ApiClient.divineLiuyao) {
+    if (ApiClient && ApiClient.divineLiuyao && ApiClient.getConfig().mode === 'live') {
+      liuyaoUi.loadingBackend = true;
+      liuyaoUi.sourceLabel = 'server-divine 推演中…';
+      updateLiuyaoPanelsInPlace();
       ApiClient.divineLiuyao({
-        method: 'liuyao',
+        method: 'coin',
         question: liuyaoUi.question || '',
         yaos: liuyaoUi.yaos.map(function (y) { return y.sum; })
       }).then(function (r) {
+        liuyaoUi.loadingBackend = false;
         if (r && !r.fallback && r.title) {
-          liuyaoUi.sourceLabel = 'server-divine 实时后端';
-          updateLiuyaoPanelsInPlace();
+          liuyaoUi.sourceLabel = r.model ? ('server-divine · ' + r.model) : 'server-divine 实时后端';
+          liuyaoUi.serverChart = r.chart || null;
+          liuyaoUi.aiText = r.aiText || '';
+          liuyaoUi.guideSeed = r.guideSeed || null;
+        } else {
+          liuyaoUi.sourceLabel = '本地六十四卦（后端未连通）';
         }
+        updateLiuyaoPanelsInPlace();
       });
+    } else {
+      liuyaoUi.loadingBackend = false;
+      liuyaoUi.sourceLabel = '本地六十四卦';
+      updateLiuyaoPanelsInPlace();
     }
   }
 
@@ -1966,6 +2001,10 @@
         liuyaoUi.autoRolling = false;
         liuyaoUi.yaos = [];
         liuyaoUi.result = null;
+        liuyaoUi.serverChart = null;
+        liuyaoUi.aiText = '';
+        liuyaoUi.guideSeed = null;
+        liuyaoUi.loadingBackend = false;
         liuyaoUi.sourceLabel = '本地六十四卦';
         if (liuyaoUi.stage) liuyaoUi.stage.setSettled(null);
         updateLiuyaoPanelsInPlace();
