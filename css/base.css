@@ -18,6 +18,8 @@
   --ease-clench: cubic-bezier(0.16, 1, 0.3, 1);
 
   --topbar-h: 54px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 html, body {
@@ -44,12 +46,12 @@ html, body {
   top: 0;
   left: 0;
   right: 0;
-  height: var(--topbar-h);
+  height: calc(var(--topbar-h) + var(--safe-top));
   z-index: 60;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 18px;
+  padding: var(--safe-top) 18px 0;
   pointer-events: none;
 }
 
@@ -372,15 +374,18 @@ body[data-viewport="mobile"] .mobile-notch {
 
 /* 响应式移动视口自然适配（真机窄屏直接打开时） */
 @media (max-width: 760px) {
+  :root {
+    --topbar-h: 44px;
+  }
   .global-topbar {
-    padding: 0 10px;
+    padding: var(--safe-top) 12px 0;
   }
   .topbar-brand-sub,
   .hide-on-mobile {
     display: none;
   }
   .ctrl-btn {
-    padding: 6px 8px;
+    padding: 5px 8px;
     font-size: 11px;
   }
 }

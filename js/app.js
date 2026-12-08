@@ -271,11 +271,11 @@
       if (tilt < 0) {
         summonArcFill.style.left = pct.toFixed(2) + '%';
         summonArcFill.style.width = (50 - pct).toFixed(2) + '%';
-        summonArcFill.style.background = 'linear-gradient(90deg, #E04B3E, #E8C987)';
+        summonArcFill.style.background = 'linear-gradient(90deg, rgba(184, 56, 47, 0.78), rgba(182, 137, 62, 0.68))';
       } else {
         summonArcFill.style.left = '50%';
         summonArcFill.style.width = (pct - 50).toFixed(2) + '%';
-        summonArcFill.style.background = 'linear-gradient(90deg, #E8C987, #77BBD1)';
+        summonArcFill.style.background = 'linear-gradient(90deg, rgba(182, 137, 62, 0.68), rgba(36, 76, 99, 0.76))';
       }
     }
 
@@ -299,12 +299,12 @@
 
     if (clutchGlyph && clutchLabel) {
       if (ms.clutchActive) {
-        clutchGlyph.textContent = activeZone === 'right' ? '右掌' : activeZone === 'left' ? '左掌' : '水准';
+        clutchGlyph.textContent = activeZone === 'right' ? '右掌' : activeZone === 'left' ? '左掌' : '乾坤';
         clutchLabel.textContent = activeZone === 'right'
-          ? '松手锁定右掌'
+          ? '松手定右掌'
           : activeZone === 'left'
-            ? '松手锁定左掌'
-            : '左右倾斜召手…';
+            ? '松手定左掌'
+            : '轻摆选掌…';
       } else if (ms.lockedHand === 'right') {
         clutchGlyph.textContent = '右掌';
         clutchLabel.textContent = '按住换掌 · 轻点归盘';
@@ -313,7 +313,7 @@
         clutchLabel.textContent = '按住换掌 · 轻点归盘';
       } else {
         clutchGlyph.textContent = '乾坤';
-        clutchLabel.textContent = '按住 · 倾斜召手';
+        clutchLabel.textContent = '按住 · 召掌';
       }
     }
 
@@ -321,11 +321,11 @@
       if (!State.data.sensorEnabled) {
         summonSubhint.textContent = '传感已静默 · 按住玄印左右轻拖（或点两侧）召出单掌';
       } else if (ms.lockedHand) {
-        summonSubhint.textContent = '单掌已锁定 · 直接点按掌上字铭入局，按住玄印可倾斜换手';
+        summonSubhint.textContent = '点按掌上字铭入局 · 按住玄印换掌';
       } else if (ms.sensorSource === 'insecure') {
-        summonSubhint.textContent = '按住玄印左右轻拖召手（HTTPS 真机访问自动启用水平仪）';
+        summonSubhint.textContent = '按住玄印左右轻拖召出单掌';
       } else {
-        summonSubhint.textContent = '按住玄印左倾手机召右手 · 右倾召左手（支持按住左右轻拖）';
+        summonSubhint.textContent = '按住玄印轻摆或轻拖 · 召出左右单掌';
       }
     }
   }
@@ -1518,7 +1518,7 @@
       if (lastYao) {
         readoutEl.innerHTML = escHtml(lastYao.coinDesc) + ' · <span style="color:var(--ws-cinnabar);">' + escHtml(lastYao.typeLabel) + '（' + lastYao.sum + '）</span>';
       } else {
-        readoutEl.textContent = '轻晃手机或点右印倾甲起爻';
+        readoutEl.textContent = '轻晃手机或点下方朱印倾甲起爻';
       }
     }
 
@@ -1696,7 +1696,7 @@
       '  <div class="ly-control-card">' +
       '    <div class="ly-control-copy">' +
       '      <span class="ly-control-hint">倾斜手机可令三钱沿纸面滚动</span>' +
-      '      <span class="ly-control-readout" id="lyControlReadout">轻晃手机或点右印倾甲起爻</span>' +
+      '      <span class="ly-control-readout" id="lyControlReadout">轻晃手机或点下方朱印倾甲起爻</span>' +
       '    </div>' +
       '    <div class="ly-control-btns">' +
       '      <button class="ws-primary-btn ws-primary-btn--mao" id="btnLiuyaoOnce">摇初爻</button>' +
@@ -3045,36 +3045,41 @@
   updateGanzhiClock();
   setInterval(updateGanzhiClock, 30000);
 
-  // 主渲染循环
+  // 主渲染循环（进入子页面时停止首页重绘，彻底消除后台空转卡顿）
   var lastFrame = performance.now();
   var lastHoverAttr = '';
+  var lastTiltDegText = null;
   function tick(now) {
     var dt = Math.min(0.05, (now - lastFrame) * 0.001);
     lastFrame = now;
 
-    Clench.step(now, dt);
     if (Motion) Motion.step(dt);
-    syncMobileSummonUi();
 
-    // 同步手机实时重力倾角到 3D 纸上六爻引擎（倾屏滚钱）
-    if (State.data.view === 'qimen' && qimenUi.tab === 'liuyao' && liuyaoUi.stage && liuyaoUi.stage.setTilt) {
+    if (State.data.view === 'portal') {
+      Clench.step(now, dt);
+      syncMobileSummonUi();
+
+      var hoverSide = State.data.hoverHand || (State.data.hoverZone ? State.data.hoverZone.hand : '') || '';
+      if (viewPortal && hoverSide !== lastHoverAttr) {
+        lastHoverAttr = hoverSide;
+        if (hoverSide) viewPortal.setAttribute('data-hover-hand', hoverSide);
+        else viewPortal.removeAttribute('data-hover-hand');
+      }
+
+      syncHotspots(ZQK.HandArtV1.render(canvasV1, State.data, now));
+    } else if (State.data.view === 'qimen' && qimenUi.tab === 'liuyao' && liuyaoUi.stage && liuyaoUi.stage.setTilt) {
+      // 同步手机实时重力倾角到 3D 纸上六爻引擎（倾屏滚钱）
       var ms = State.data.mobileSummon;
       liuyaoUi.stage.setTilt(ms.gammaDeg || 0, ms.betaDeg || 0);
-      var tiltEl = document.getElementById('lyTiltIndicator');
-      if (tiltEl) {
-        var gRound = Math.round(ms.gammaDeg || 0);
-        tiltEl.textContent = '倾角 ' + (gRound >= 0 ? '+' : '') + gRound + '° · 轻划可拨钱';
+      var gRound = Math.round(ms.gammaDeg || 0);
+      if (gRound !== lastTiltDegText) {
+        lastTiltDegText = gRound;
+        var tiltEl = document.getElementById('lyTiltIndicator');
+        if (tiltEl) {
+          tiltEl.textContent = '倾角 ' + (gRound >= 0 ? '+' : '') + gRound + '° · 轻划可拨钱';
+        }
       }
     }
-
-    var hoverSide = State.data.hoverHand || (State.data.hoverZone ? State.data.hoverZone.hand : '') || '';
-    if (viewPortal && hoverSide !== lastHoverAttr) {
-      lastHoverAttr = hoverSide;
-      if (hoverSide) viewPortal.setAttribute('data-hover-hand', hoverSide);
-      else viewPortal.removeAttribute('data-hover-hand');
-    }
-
-    syncHotspots(ZQK.HandArtV1.render(canvasV1, State.data, now));
 
     requestAnimationFrame(tick);
   }

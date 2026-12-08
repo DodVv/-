@@ -547,11 +547,11 @@ body[data-theme="v1"][data-color-mode="day"] .summon-meter-readout {
   border-color: rgba(162, 118, 48, 0.30);
 }
 
-/* 弧形水准轨道与实时滑移灵珠 */
+/* 极细泥金水准游标尺（素宣手稿风，去彩虹发光球） */
 .summon-arc-track {
   position: relative;
-  width: min(296px, 84%);
-  height: 16px;
+  width: min(276px, 80%);
+  height: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -563,62 +563,66 @@ body[data-theme="v1"][data-color-mode="day"] .summon-meter-readout {
   left: 0;
   right: 0;
   top: 50%;
-  height: 1.5px;
+  height: 1px;
   transform: translateY(-50%);
-  background: linear-gradient(90deg, rgba(224, 75, 62, 0.52) 0%, rgba(217, 179, 108, 0.42) 50%, rgba(119, 187, 209, 0.56) 100%);
-  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(184, 56, 47, 0.34) 0%, rgba(182, 137, 62, 0.42) 50%, rgba(36, 76, 99, 0.36) 100%);
 }
 
 .summon-arc-fill {
   position: absolute;
   top: 50%;
   left: 50%;
-  height: 3px;
+  height: 1.6px;
   width: 0;
   transform: translateY(-50%);
   border-radius: 999px;
-  background: linear-gradient(90deg, #E04B3E, #E8C987);
+  background: rgba(182, 137, 62, 0.72);
   transition: background 0.18s ease;
 }
 
 .summon-detent {
   position: absolute;
   top: 50%;
-  width: 5px;
-  height: 5px;
+  width: 3.5px;
+  height: 3.5px;
   border-radius: 50%;
   transform: translate(-50%, -50%);
-  background: rgba(217, 179, 108, 0.42);
+  background: rgba(182, 137, 62, 0.45);
 }
-.summon-detent--left { left: 22%; background: rgba(224, 75, 62, 0.72); }
-.summon-detent--mid { left: 50%; width: 6px; height: 6px; }
-.summon-detent--right { left: 78%; background: rgba(119, 187, 209, 0.78); }
+.summon-detent--left { left: 22%; background: rgba(184, 56, 47, 0.56); }
+.summon-detent--mid { left: 50%; width: 4.5px; height: 4.5px; }
+.summon-detent--right { left: 78%; background: rgba(36, 76, 99, 0.56); }
 
 .summon-bead {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 13px;
-  height: 13px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
   transform: translate(-50%, -50%);
-  background: radial-gradient(circle at 35% 35%, #FFF8E6, #E5BE74 62%, #9A6D29 100%);
-  box-shadow: 0 0 12px rgba(232, 201, 135, 0.85), 0 0 0 2px rgba(10, 12, 18, 0.75);
-  transition: box-shadow 0.18s ease;
+  background: #FAF6EC;
+  border: 1.5px solid #B6893E;
+  box-shadow: 0 1px 4px rgba(38, 35, 31, 0.16);
+  transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+body[data-theme="v1"][data-color-mode="night"] .summon-bead {
+  background: #141926;
+  border-color: #DFB96E;
 }
 
 .mobile-summon-dock.is-clutch .summon-bead {
-  width: 16px;
-  height: 16px;
-  box-shadow: 0 0 20px rgba(242, 210, 139, 1), 0 0 0 3px rgba(224, 75, 62, 0.45);
+  transform: translate(-50%, -50%) scale(1.22);
+  border-color: #B8382F;
+  background: #FDF7F3;
 }
 
-/* 中央立体玄印离合器扳机（圆形非方框） */
+/* 中央素宣题签玄印扳机（宣纸细线牌 + 朱砂阳文小方印） */
 .summon-clutch-wrap {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .summon-clutch-btn {
@@ -626,68 +630,68 @@ body[data-theme="v1"][data-color-mode="day"] .summon-meter-readout {
   appearance: none;
   border: none;
   background: transparent;
-  width: 172px;
-  height: 58px;
+  min-width: 176px;
+  height: 44px;
+  padding: 0 16px 0 10px;
   border-radius: 999px;
   cursor: grab;
   touch-action: none;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   -webkit-tap-highlight-color: transparent;
-  transition: transform 0.24s var(--ease-spring);
+  transition: transform 0.2s var(--ease-spring);
 }
 
 .summon-clutch-btn:active,
 .mobile-summon-dock.is-clutch .summon-clutch-btn {
   cursor: grabbing;
-  transform: scale(0.96);
+  transform: scale(0.97);
 }
 
 .clutch-ring-outer {
   position: absolute;
   inset: 0;
   border-radius: 999px;
-  background: radial-gradient(circle at 50% 0%, rgba(232, 201, 135, 0.22), rgba(14, 17, 26, 0.86) 72%);
-  border: 1.2px solid rgba(217, 179, 108, 0.56);
-  box-shadow:
-    0 12px 30px rgba(0, 0, 0, 0.56),
-    inset 0 1px 0 rgba(255, 240, 200, 0.24),
-    0 0 24px rgba(217, 179, 108, 0.16);
-  backdrop-filter: blur(14px);
-  transition: border-color 0.22s ease, box-shadow 0.22s ease;
+  background: rgba(16, 20, 30, 0.88);
+  border: 0.9px solid rgba(223, 185, 110, 0.42);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.34);
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
 }
 
 .clutch-ring-inner {
   position: absolute;
-  inset: 4px;
+  inset: 3px;
   border-radius: 999px;
-  border: 1px dashed rgba(217, 179, 108, 0.30);
+  border: 0.65px solid rgba(223, 185, 110, 0.18);
   pointer-events: none;
 }
 
 .mobile-summon-dock.is-clutch .clutch-ring-outer {
-  border-color: rgba(242, 210, 139, 0.92);
-  box-shadow:
-    0 10px 32px rgba(217, 179, 108, 0.30),
-    0 0 0 6px rgba(217, 179, 108, 0.14),
-    inset 0 0 18px rgba(232, 201, 135, 0.24);
+  border-color: rgba(230, 90, 78, 0.72);
+  box-shadow: 0 0 0 3px rgba(230, 90, 78, 0.14);
 }
 
 .mobile-summon-dock[data-locked-hand="right"] .clutch-ring-outer {
-  border-color: rgba(224, 75, 62, 0.76);
-  box-shadow: 0 10px 28px rgba(224, 75, 62, 0.24), inset 0 1px 0 rgba(255, 195, 185, 0.22);
+  border-color: rgba(184, 56, 47, 0.46);
 }
 
 .mobile-summon-dock[data-locked-hand="left"] .clutch-ring-outer {
-  border-color: rgba(119, 187, 209, 0.76);
-  box-shadow: 0 10px 28px rgba(119, 187, 209, 0.22), inset 0 1px 0 rgba(215, 244, 255, 0.22);
+  border-color: rgba(36, 76, 99, 0.42);
 }
 
 body[data-theme="v1"][data-color-mode="day"] .clutch-ring-outer {
-  background: radial-gradient(circle at 50% 0%, rgba(255, 253, 248, 0.96), rgba(238, 232, 218, 0.92) 82%);
-  border-color: rgba(162, 118, 48, 0.56);
-  box-shadow: 0 10px 26px rgba(30, 26, 18, 0.14), inset 0 1px 0 #FFFFFF;
+  background: rgba(252, 249, 242, 0.94);
+  border-color: rgba(182, 137, 62, 0.46);
+  box-shadow: 0 3px 12px rgba(38, 35, 31, 0.08);
+}
+body[data-theme="v1"][data-color-mode="day"] .clutch-ring-inner {
+  border-color: rgba(182, 137, 62, 0.18);
+}
+body[data-theme="v1"][data-color-mode="day"] .mobile-summon-dock.is-clutch .clutch-ring-outer {
+  background: #FFFBF4;
+  border-color: rgba(184, 56, 47, 0.62);
+  box-shadow: 0 0 0 3px rgba(184, 56, 47, 0.10);
 }
 
 .clutch-core {
@@ -695,51 +699,74 @@ body[data-theme="v1"][data-color-mode="day"] .clutch-ring-outer {
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
 }
 
+/* 阳文细框小方印（取代厚重立体红/蓝大圆球） */
 .clutch-glyph {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
+  min-width: 34px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 3px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-family: var(--font-serif);
+  font-family: var(--font-kai);
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: #FFF7E4;
-  background: linear-gradient(145deg, #C83E32 0%, #8E1F17 100%);
-  box-shadow: 0 3px 10px rgba(183, 40, 31, 0.42), inset 0 1px 0 rgba(255, 218, 196, 0.35);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: #B8382F;
+  background: rgba(184, 56, 47, 0.07);
+  border: 0.9px solid rgba(184, 56, 47, 0.52);
+  box-shadow: none;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+body[data-theme="v1"][data-color-mode="night"] .clutch-glyph {
+  color: #F07B6F;
+  background: rgba(230, 90, 78, 0.12);
+  border-color: rgba(230, 90, 78, 0.56);
 }
 
 .mobile-summon-dock[data-locked-hand="left"] .clutch-glyph {
-  background: linear-gradient(145deg, #2D6E84 0%, #194456 100%);
-  box-shadow: 0 3px 10px rgba(45, 110, 132, 0.42);
+  color: #244C63;
+  background: rgba(36, 76, 99, 0.07);
+  border-color: rgba(36, 76, 99, 0.48);
+}
+body[data-theme="v1"][data-color-mode="night"] .mobile-summon-dock[data-locked-hand="left"] .clutch-glyph {
+  color: #82C2D8;
+  background: rgba(130, 194, 216, 0.12);
+  border-color: rgba(130, 194, 216, 0.48);
+}
+
+.mobile-summon-dock.is-clutch .clutch-glyph {
+  background: #B8382F;
+  color: #FAF6EC;
+  border-color: #B8382F;
 }
 
 .clutch-label {
-  font-family: var(--font-serif);
+  font-family: var(--font-kai);
   font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  color: #F4E7CA;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  color: #EFE7D8;
   white-space: nowrap;
 }
 
 body[data-theme="v1"][data-color-mode="day"] .clutch-label {
-  color: #1F1D19;
+  color: #26231F;
 }
 
 .summon-subhint {
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  color: rgba(217, 179, 108, 0.68);
+  font-family: var(--font-kai);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: rgba(217, 179, 108, 0.66);
   text-align: center;
 }
 body[data-theme="v1"][data-color-mode="day"] .summon-subhint {
-  color: rgba(94, 86, 74, 0.78);
+  color: rgba(102, 94, 82, 0.78);
 }
 
 body[data-theme="v1"][data-viewport="mobile"] .hand-canvas-wrap::after {
@@ -775,8 +802,25 @@ body[data-theme="v1"][data-viewport="mobile"] .charge-badge {
 }
 
 @media (max-width: 680px) {
+  /* iOS/移动端关闭叠在全屏动态 Canvas 之上的实时 SVG 噪点混合滤镜与高半径模糊，显著提升帧率 */
+  body[data-theme="v1"] .app-stage::after {
+    display: none;
+  }
+  body[data-theme="v1"] .segmented-group,
+  body[data-theme="v1"] .ctrl-btn--outline,
+  body[data-theme="v1"] .charge-badge,
+  body[data-theme="v1"] .summon-wing,
+  body[data-theme="v1"] .summon-meter-readout,
+  body[data-theme="v1"] .summon-clutch-btn {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  body[data-theme="v1"][data-color-mode="day"] .segmented-group,
+  body[data-theme="v1"][data-color-mode="day"] .ctrl-btn--outline {
+    background: rgba(252, 250, 244, 0.92);
+  }
   body[data-theme="v1"] .global-topbar {
-    padding: 0 10px;
+    padding: calc(var(--safe-top) + 2px) 12px 0;
     justify-content: flex-end;
   }
   body[data-theme="v1"] .topbar-brand {
@@ -791,7 +835,7 @@ body[data-theme="v1"][data-viewport="mobile"] .charge-badge {
   body[data-theme="v1"] .segmented-group--viewport {
     display: none;
   }
-  body[data-theme="v1"] .v1-center-crest { top: 58px; }
+  body[data-theme="v1"] .v1-center-crest { top: calc(var(--safe-top) + 48px); }
   body[data-theme="v1"] .v1-seal-stamp,
   body[data-theme="v1"] .v1-side-plaque,
   body[data-theme="v1"] .v1-bottom-tip { display: none !important; }
@@ -806,7 +850,7 @@ body[data-theme="v1"][data-viewport="mobile"] .charge-badge {
     position: absolute;
     left: 14px;
     right: 14px;
-    bottom: max(14px, env(safe-area-inset-bottom));
+    bottom: max(14px, var(--safe-bottom));
     z-index: 26;
     pointer-events: none;
   }

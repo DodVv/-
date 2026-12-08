@@ -1517,7 +1517,7 @@
     return null;
   }
 
-  function drawHandGraphic(ctx, hand, clench, mode, pal, hoverVal, screenScale) {
+  function drawHandGraphic(ctx, hand, clench, mode, pal, hoverVal, screenScale, isMobileHand) {
     var isLeft = hand === 'left';
     var c = clamp(clench, 0, 1);
     var k = screenScale || 0.5;
@@ -1558,8 +1558,8 @@
 
     if (!canvasToDraw) return 0;
 
-    // 1. 悬停外沿鎏金轮廓光（使用同体色着色剪影 + 微内缩投射纯外光，彻底消除纯白 Mask 渗边与抠图感）
-    if (hoverVal > 0.015 && isImgReady(maskForRim)) {
+    // 1. 悬停外沿鎏金轮廓光（桌面端开启；移动端无悬停且省去离屏 shadowBlur）
+    if (!isMobileHand && hoverVal > 0.015 && isImgReady(maskForRim)) {
       var rw = Math.round(IMG_W * 0.5);
       var rh = Math.round(IMG_H * 0.5);
       var rKey = mode + ':' + (c <= 0.001 ? 'open' : seqIdx);
@@ -1591,12 +1591,14 @@
       ctx.restore();
     }
 
-    // 2. 单次 100% 锐利主手稿绘制 + 克制景深投影（Canvas 阴影仅柔化背景投影、不模糊主图，杜绝双次叠边硬化）
+    // 2. 单次 100% 锐利主手稿绘制（移动端跳过重型 CoreGraphics shadowBlur 显著提升帧率）
     ctx.save();
-    ctx.shadowColor = pal.isNight ? 'rgba(0, 0, 0, 0.64)' : 'rgba(28, 25, 20, 0.18)';
-    ctx.shadowBlur = Math.max(8, (pal.isNight ? 24 : 16) * k);
-    ctx.shadowOffsetX = (isLeft ? 7 : -7) * k;
-    ctx.shadowOffsetY = (14 * (1 - c * 0.25)) * k;
+    if (!isMobileHand) {
+      ctx.shadowColor = pal.isNight ? 'rgba(0, 0, 0, 0.64)' : 'rgba(28, 25, 20, 0.18)';
+      ctx.shadowBlur = Math.max(8, (pal.isNight ? 24 : 16) * k);
+      ctx.shadowOffsetX = (isLeft ? 7 : -7) * k;
+      ctx.shadowOffsetY = (14 * (1 - c * 0.25)) * k;
+    }
     ctx.imageSmoothingEnabled = true;
     if (ctx.imageSmoothingQuality) ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(canvasToDraw, 0, 0, IMG_W, IMG_H);
@@ -2130,19 +2132,23 @@
   }
 
   // 手机端中央浑天大星仪（待机主角 & 内页推进活体底座）
-  function drawCenterAstrolabe(ctx, w, h, timeSec, pal, state, alpha, scaleMul, isMobile) {
+  function drawCenterAstrolabe(ctx, w, h, timeSec, pal, state, alpha, scaleMul, isMobile, handBlend) {
     if (alpha <= 0.01) return;
     var ms = state.mobileSummon || {};
-    var px = (ms.parallaxX || 0) * (isMobile ? 14 : 20);
-    var py = (ms.parallaxY || 0) * (isMobile ? 10 : 14);
+    var px = (ms.parallaxX || 0) * (isMobile ? 9 : 14);
+    var py = (ms.parallaxY || 0) * (isMobile ? 7 : 10);
     var tilt = ms.smoothTilt || 0;
     var cx = w * 0.5 + px;
-    var cy = h * (isMobile ? 0.475 : 0.53) + py;
-    var baseR = Math.min(w * (isMobile ? 0.43 : 0.32), h * (isMobile ? 0.275 : 0.38)) * (scaleMul || 1);
+    var cy = h * (isMobile ? 0.485 : 0.53) + py;
+    var baseR = Math.min(w * (isMobile ? 0.44 : 0.32), h * (isMobile ? 0.285 : 0.38)) * (scaleMul || 1);
     if (baseR < 40) return;
 
     var mode = pal.isNight ? 'night' : 'day';
+    var rightWeight = handBlend ? clamp(handBlend.right || 0, 0, 1) : 0;
+    var leftWeight = handBlend ? clamp(handBlend.left || 0, 0, 1) : 0;
+    var activeHandSide = rightWeight > leftWeight ? 'right' : 'left';
     var cachedL = getCompassSprites('left', mode, pal, baseR, false);
+    var cachedR = rightWeight > 0.04 ? getCompassSprites('right', mode, pal, baseR, false) : null;
     var sprites = cachedL.sprites;
     var drawScale = baseR / cachedL.qR;
     var drawSize = sprites.size * drawScale;
@@ -2155,43 +2161,73 @@
     ctx.globalAlpha = clamp(alpha, 0, 1);
 
     // 深邃星云光晕
-    var auraR = baseR * (1.42 + clutchGlow * 0.12);
+    var auraR = baseR * (1.38 + clutchGlow * 0.10);
     var aura = ctx.createRadialGradient(0, 0, baseR * 0.05, 0, 0, auraR);
-    var accentRgb = tilt < -0.15 ? pal.ringCinnabar : tilt > 0.15 ? pal.ringCyan : pal.ringGold;
-    aura.addColorStop(0, 'rgba(' + pal.ringGold + ', ' + ((pal.isNight ? 0.24 : 0.13) + clutchGlow * 0.12).toFixed(3) + ')');
-    aura.addColorStop(0.45, 'rgba(' + accentRgb + ', ' + ((pal.isNight ? 0.12 : 0.06) + clutchGlow * 0.08).toFixed(3) + ')');
+    var accentRgb = (rightWeight > 0.3 || tilt < -0.15) ? pal.ringCinnabar : (leftWeight > 0.3 || tilt > 0.15) ? pal.ringCyan : pal.ringGold;
+    aura.addColorStop(0, 'rgba(' + pal.ringGold + ', ' + ((pal.isNight ? 0.24 : 0.12) + clutchGlow * 0.10).toFixed(3) + ')');
+    aura.addColorStop(0.45, 'rgba(' + accentRgb + ', ' + ((pal.isNight ? 0.12 : 0.055) + clutchGlow * 0.07).toFixed(3) + ')');
     aura.addColorStop(1, 'rgba(' + pal.ringGold + ', 0)');
     ctx.fillStyle = aura;
     ctx.beginPath();
     ctx.arc(0, 0, auraR, 0, Math.PI * 2);
     ctx.fill();
 
-    // 四层咬合盘片（受水平仪倾角牵引旋转）
+    // 单一中央主星仪（左右掌切换时平滑交叉渐变，彻底消除双轮盘重影）
     var rsL = ringState.left;
     var rsR = ringState.right;
-    var layers = [
-      { img: sprites.outer, ang: rsL.aOuter + tiltBoost * 0.45, a: 0.94 },
-      { img: sprites.subOuter, ang: rsR.aOuter2 - tiltBoost * 0.72, a: 0.86 },
-      { img: sprites.mid, ang: rsL.aMid + tiltBoost * 1.05, a: 0.92 },
-      { img: sprites.inner, ang: rsR.aInner - tiltBoost * 1.4, a: 0.82 }
-    ];
-    for (var i = 0; i < layers.length; i++) {
-      ctx.save();
-      ctx.globalAlpha = clamp(alpha * layers[i].a, 0, 1);
-      ctx.rotate(layers[i].ang);
-      ctx.drawImage(layers[i].img, -halfDraw, -halfDraw, drawSize, drawSize);
-      ctx.restore();
+    var leftPanAlpha = cachedR ? (1 - smoothstep(0.15, 0.85, rightWeight)) : 1;
+    var rightPanAlpha = cachedR ? smoothstep(0.15, 0.85, rightWeight) : 0;
+
+    if (leftPanAlpha > 0.02) {
+      var layersL = [
+        { img: sprites.outer, ang: rsL.aOuter + tiltBoost * 0.45, a: 0.92 },
+        { img: sprites.subOuter, ang: rsR.aOuter2 - tiltBoost * 0.72, a: 0.84 },
+        { img: sprites.mid, ang: rsL.aMid + tiltBoost * 1.05, a: 0.90 },
+        { img: sprites.inner, ang: rsR.aInner - tiltBoost * 1.4, a: 0.80 }
+      ];
+      for (var i = 0; i < layersL.length; i++) {
+        ctx.save();
+        ctx.globalAlpha = clamp(alpha * leftPanAlpha * layersL[i].a, 0, 1);
+        ctx.rotate(layersL[i].ang);
+        ctx.drawImage(layersL[i].img, -halfDraw, -halfDraw, drawSize, drawSize);
+        ctx.restore();
+      }
     }
 
-    // 三道立体进动黄道浑天环（随 3D 视差动态倾斜）
-    var orbAlpha = clamp(alpha * (0.68 + clutchGlow * 0.24), 0, 1);
-    drawArmillaryOrbit(ctx, baseR * 1.08, baseR * (0.34 + Math.abs(ms.parallaxY || 0) * 0.06), 0.34 + tilt * 0.24, timeSec * 0.65, pal.ringGold, pal.ringIvory, orbAlpha, pal.isNight);
-    drawArmillaryOrbit(ctx, baseR * 0.96, baseR * 0.28, -0.52 + tilt * 0.18, -timeSec * 0.82 + 1.4, pal.ringCinnabar, pal.ringGold, orbAlpha * 0.9, pal.isNight);
-    drawArmillaryOrbit(ctx, baseR * 0.78, baseR * 0.24, 1.12 - tilt * 0.16, timeSec * 1.05 + 2.6, pal.ringCyan, pal.ringIvory, orbAlpha * 0.8, pal.isNight);
+    if (cachedR && rightPanAlpha > 0.02) {
+      var spR = cachedR.sprites;
+      var scaleR = baseR / cachedR.qR;
+      var sizeR = spR.size * scaleR;
+      var halfR = sizeR * 0.5;
+      var layersR = [
+        { img: spR.outer, ang: rsR.aOuter + tiltBoost * 0.45, a: 0.92 },
+        { img: spR.subOuter, ang: rsL.aOuter2 - tiltBoost * 0.72, a: 0.84 },
+        { img: spR.mid, ang: rsR.aMid + tiltBoost * 1.05, a: 0.90 },
+        { img: spR.inner, ang: rsL.aInner - tiltBoost * 1.4, a: 0.80 }
+      ];
+      for (var ri = 0; ri < layersR.length; ri++) {
+        ctx.save();
+        ctx.globalAlpha = clamp(alpha * rightPanAlpha * layersR[ri].a, 0, 1);
+        ctx.rotate(layersR[ri].ang);
+        ctx.drawImage(layersR[ri].img, -halfR, -halfR, sizeR, sizeR);
+        ctx.restore();
+      }
+    }
 
-    // 中央玄金水准灵珠指针（仅手机首页中立/离合态显化）
-    if (isMobile && state.view === 'portal') {
+    // 立体进动黄道浑天环（手掌完全显化后柔淡退居次层，保持画面干净利落）
+    var revealMax = Math.max(leftWeight, rightWeight);
+    var orbFade = 1 - smoothstep(0.25, 0.92, revealMax) * 0.58;
+    var orbAlpha = clamp(alpha * orbFade * (0.64 + clutchGlow * 0.22), 0, 1);
+    if (orbAlpha > 0.03) {
+      drawArmillaryOrbit(ctx, baseR * 1.06, baseR * (0.32 + Math.abs(ms.parallaxY || 0) * 0.05), 0.34 + tilt * 0.22, timeSec * 0.62, pal.ringGold, pal.ringIvory, orbAlpha, pal.isNight);
+      drawArmillaryOrbit(ctx, baseR * 0.94, baseR * 0.26, -0.52 + tilt * 0.16, -timeSec * 0.78 + 1.4, activeHandSide === 'right' ? pal.ringCinnabar : pal.ringCyan, pal.ringGold, orbAlpha * 0.88, pal.isNight);
+    }
+
+    // 中央玄金水准灵珠指针（仅手机首页中立/离合态显化，锁定单掌后随弧轨同步优雅淡隐）
+    var levelGaugeAlpha = clutchGlow ? 1 : (1 - smoothstep(0.45, 0.82, revealMax));
+    if (isMobile && state.view === 'portal' && levelGaugeAlpha > 0.02) {
       ctx.save();
+      ctx.globalAlpha *= levelGaugeAlpha;
       var arcR = baseR * 1.18;
       // 底部弧形水平刻度线
       ctx.beginPath();
@@ -2292,22 +2328,25 @@
     ctx.save();
     ctx.globalAlpha = armAlpha;
 
-    // 背后星环圆心对齐掌心正中略偏上，并按中轴与屏边距动态限幅确保双盘永不碰撞裁切
-    var ringCenter = toScreen(geom.palm[0], geom.palm[1] - 42, anchorX, anchorY + floatY * 0.4);
-    var desiredR = drawW * (skipAxisClamp ? 0.52 : (isMobile ? 0.45 : 0.545));
-    var ringBaseR = desiredR;
-    if (stageW > 0) {
-      var distToEdge = Math.min(ringCenter[0], stageW - ringCenter[0]);
-      var maxEdgeR = Math.max(88, (distToEdge - (isMobile ? 6 : 14)) / 1.12);
-      if (skipAxisClamp) {
-        ringBaseR = Math.max(72, Math.min(desiredR, stageW * 0.46));
-      } else {
-        var distToAxis = Math.abs(stageW * 0.5 - ringCenter[0]);
-        var maxAxisR = (distToAxis - (isMobile ? 8 : 16)) / 1.18;
-        ringBaseR = Math.max(56, Math.min(desiredR, maxAxisR, maxEdgeR));
+    // 背后星环圆心对齐掌心正中略偏上（手机端由中央唯一主星仪承载，彻底消除双轮盘重影）
+    var ringBaseR = drawW * 0.48;
+    if (!opts.skipRing) {
+      var ringCenter = toScreen(geom.palm[0], geom.palm[1] - 42, anchorX, anchorY + floatY * 0.4);
+      var desiredR = drawW * (skipAxisClamp ? 0.52 : (isMobile ? 0.45 : 0.545));
+      ringBaseR = desiredR;
+      if (stageW > 0) {
+        var distToEdge = Math.min(ringCenter[0], stageW - ringCenter[0]);
+        var maxEdgeR = Math.max(88, (distToEdge - (isMobile ? 6 : 14)) / 1.12);
+        if (skipAxisClamp) {
+          ringBaseR = Math.max(72, Math.min(desiredR, stageW * 0.46));
+        } else {
+          var distToAxis = Math.abs(stageW * 0.5 - ringCenter[0]);
+          var maxAxisR = (distToAxis - (isMobile ? 8 : 16)) / 1.18;
+          ringBaseR = Math.max(56, Math.min(desiredR, maxAxisR, maxEdgeR));
+        }
       }
+      drawBehindHaloRing(ctx, hand, ringCenter[0], ringCenter[1], ringBaseR, timeSec, pal, state, isMobile && !skipAxisClamp);
     }
-    drawBehindHaloRing(ctx, hand, ringCenter[0], ringCenter[1], ringBaseR, timeSec, pal, state, isMobile && !skipAxisClamp);
 
     // 绘制超清 2K 双掌 + 掌面文化字墨
     ctx.save();
@@ -2317,7 +2356,7 @@
     ctx.translate(-CUFF_X, -CUFF_Y + pullBack);
 
     drawGatherMotes(ctx, geom.palm, c, timeSec, isLeft, pal);
-    var trackFrame = drawHandGraphic(ctx, hand, c, mode, pal, hov, k);
+    var trackFrame = drawHandGraphic(ctx, hand, c, mode, pal, hov, k, isMobile);
 
     // 悬停时掌心微弱流光（位于清晰双掌之上，增强仪式感）
     if (hov > 0.02 && c < 0.15) {
@@ -2411,7 +2450,8 @@
     var rect = canvas.getBoundingClientRect();
     if (rect.width < 10 || rect.height < 10) return;
 
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var isMobilePre = state.viewport === 'mobile' || rect.width < 680;
+    var dpr = Math.min(window.devicePixelRatio || 1, isMobilePre ? 1.75 : 2);
     var w = Math.round(rect.width * dpr);
     var h = Math.round(rect.height * dpr);
     if (canvas.width !== w || canvas.height !== h) {
@@ -2456,32 +2496,31 @@
     var leftBox, rightBox;
 
     if (isMobile) {
-      // 手机端：中央超大浑天星仪待机 + 水平仪离合召出超大单掌（左倾召右手，右倾召左手）
+      // 手机端：中央唯一主星仪平滑交叉渐变 + 单掌丝滑淡入舒展（零双轮盘重影）
       var leftRev = clamp(ms.leftReveal || 0, 0, 1);
       var rightRev = clamp(ms.rightReveal || 0, 0, 1);
       var maxRev = Math.max(leftRev, rightRev);
-      var idleWeight = 1 - smoothstep(0, 0.85, maxRev);
+      var idleWeight = 1 - smoothstep(0, 0.9, maxRev);
 
-      // 中央浑天星仪（待机 100% 霸屏，召掌时优雅微退淡化融入背景）
+      // 唯一中央主星仪（待机居中，召掌时平滑渐变为对应掌仪并略微收柔衬托手掌）
       drawCenterAstrolabe(
         ctx, rect.width, rect.height, timeSec, pal, state,
-        0.18 + idleWeight * 0.82,
-        lerp(1.16, 1.0, idleWeight),
-        true
+        0.58 + idleWeight * 0.42,
+        lerp(1.06, 0.96, idleWeight),
+        true,
+        { left: leftRev, right: rightRev }
       );
 
-      // 超大单掌几何参数（比旧版并排双掌放大近 2 倍，所有掌铭清晰可点）
+      // 超大单掌几何参数（丝滑缓出 + 透明度柔和淡入，手下不重复绘制第二枚轮盘）
       var drawW = Math.min(rect.width * 0.88, rect.height * 0.62);
-      var k = drawW / IMG_W;
-      var targetPalmY = rect.height * 0.505 + paraY * 0.45;
+      var targetPalmY = rect.height * 0.484 + paraY * 0.45;
       var targetCenterX = rect.width * 0.5 + paraX * 0.55;
 
-      // 左手：右倾/右拖召出，自左侧下方沿优雅弧线伸展至屏中
-      var eL = smoothstep(0, 1, leftRev);
-      var leftPalmX = lerp(-rect.width * 0.44, targetCenterX - rect.width * 0.02, eL);
-      var leftPalmY = lerp(rect.height * 0.90, targetPalmY, eL);
-      var leftRot = lerp(-0.46, 0.035, eL);
-      var leftDrawW = drawW * lerp(0.84, 1.0, eL);
+      var eL = 1 - Math.pow(1 - smoothstep(0, 1, leftRev), 2.2);
+      var leftPalmX = lerp(-rect.width * 0.34, targetCenterX - rect.width * 0.015, eL);
+      var leftPalmY = lerp(rect.height * 0.82, targetPalmY, eL);
+      var leftRot = lerp(-0.32, 0.025, eL);
+      var leftDrawW = drawW * lerp(0.88, 1.0, eL);
       var kL = leftDrawW / IMG_W;
 
       leftBox = drawArm(
@@ -2493,15 +2532,14 @@
         state.burstTime.left,
         state.bloomTime ? state.bloomTime.left : 0,
         now, true, hoveredId, mode, pal, state, rect.width,
-        { alpha: smoothstep(0.02, 0.36, leftRev), registerZones: leftRev >= 0.62 && !ms.clutchActive, skipAxisClamp: true }
+        { alpha: smoothstep(0.05, 0.56, leftRev), registerZones: leftRev >= 0.62 && !ms.clutchActive, skipAxisClamp: true, skipRing: true }
       );
 
-      // 右手：左倾/左拖召出，自右侧下方沿优雅弧线伸展至屏中
-      var eR = smoothstep(0, 1, rightRev);
-      var rightPalmX = lerp(rect.width * 1.44, targetCenterX + rect.width * 0.02, eR);
-      var rightPalmY = lerp(rect.height * 0.90, targetPalmY, eR);
-      var rightRot = lerp(0.46, -0.035, eR);
-      var rightDrawW = drawW * lerp(0.84, 1.0, eR);
+      var eR = 1 - Math.pow(1 - smoothstep(0, 1, rightRev), 2.2);
+      var rightPalmX = lerp(rect.width * 1.34, targetCenterX + rect.width * 0.015, eR);
+      var rightPalmY = lerp(rect.height * 0.82, targetPalmY, eR);
+      var rightRot = lerp(0.32, -0.025, eR);
+      var rightDrawW = drawW * lerp(0.88, 1.0, eR);
       var kR = rightDrawW / IMG_W;
 
       rightBox = drawArm(
@@ -2513,7 +2551,7 @@
         state.burstTime.right,
         state.bloomTime ? state.bloomTime.right : 0,
         now, true, hoveredId, mode, pal, state, rect.width,
-        { alpha: smoothstep(0.02, 0.36, rightRev), registerZones: rightRev >= 0.62 && !ms.clutchActive, skipAxisClamp: true }
+        { alpha: smoothstep(0.05, 0.56, rightRev), registerZones: rightRev >= 0.62 && !ms.clutchActive, skipAxisClamp: true, skipRing: true }
       );
     } else {
       // 桌面宽屏宣传展示模式：大气对称双掌 + 轻度 3D 视差层次

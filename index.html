@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>掌中乾坤 · 双掌玄仪</title>
   <link rel="stylesheet" href="css/base.css" />
   <link rel="stylesheet" href="css/v1-jinshi.css" />
@@ -83,16 +83,16 @@
           轻点掌上任意字铭直达对应功能 · 攥拳展掌推入无框星仪空间
         </div>
 
-        <!-- 手机端专属：水平仪物理离合召手玄印台（按住左倾召右手，右倾召左手，支持左右拖曳无缝兜底） -->
-        <div class="mobile-summon-dock" id="mobileSummonDock" aria-label="手机水平仪召手玄印台">
+        <!-- 手机端专属：水平仪物理离合召手玄印台（按住轻摆召出左右单掌，支持左右拖曳） -->
+        <div class="mobile-summon-dock" id="mobileSummonDock" aria-label="手机召手玄印台">
           <div class="summon-level-rail">
-            <button type="button" class="summon-wing summon-wing--right" id="btnQuickRight" title="左倾或轻点召右手">
+            <button type="button" class="summon-wing summon-wing--right" id="btnQuickRight" title="召出右掌 · 实事问策">
               <span class="wing-arrow">←</span>
-              <span class="wing-copy"><strong>左倾召右</strong><em>实事问策</em></span>
+              <span class="wing-copy"><strong>右掌</strong><em>实事问策</em></span>
             </button>
             <div class="summon-meter-readout" id="summonReadout">中立星仪 · 0°</div>
-            <button type="button" class="summon-wing summon-wing--left" id="btnQuickLeft" title="右倾或轻点召左手">
-              <span class="wing-copy"><strong>右倾召左</strong><em>术数天机</em></span>
+            <button type="button" class="summon-wing summon-wing--left" id="btnQuickLeft" title="召出左掌 · 术数天机">
+              <span class="wing-copy"><strong>左掌</strong><em>术数天机</em></span>
               <span class="wing-arrow">→</span>
             </button>
           </div>
@@ -106,15 +106,15 @@
           </div>
 
           <div class="summon-clutch-wrap">
-            <button type="button" class="summon-clutch-btn" id="btnSummonClutch" aria-label="按住启动水平仪倾斜召手">
+            <button type="button" class="summon-clutch-btn" id="btnSummonClutch" aria-label="按住启动玄印召手">
               <span class="clutch-ring-outer" aria-hidden="true"></span>
               <span class="clutch-ring-inner" aria-hidden="true"></span>
               <span class="clutch-core">
                 <span class="clutch-glyph" id="clutchGlyph">乾坤</span>
-                <span class="clutch-label" id="clutchLabel">按住 · 倾斜召手</span>
+                <span class="clutch-label" id="clutchLabel">按住 · 召掌</span>
               </span>
             </button>
-            <div class="summon-subhint" id="summonSubhint">按住玄印左右倾手机（或按住左右轻拖）召出单掌</div>
+            <div class="summon-subhint" id="summonSubhint">按住玄印轻摆或轻拖 · 召出左右单掌</div>
           </div>
         </div>
 

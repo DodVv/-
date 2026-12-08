@@ -9,11 +9,11 @@
   const COIN_RADIUS = 0.68;
   const COIN_THICKNESS = 0.12;
   const BOX_HALF = 54 * 1.08 * 2 / 512;
-  const TIME_STEP = 1 / 120;
-  const SHAKE_TIME = 0.52;
-  const FIRST_RELEASE = 0.17;
-  const RELEASE_GAP = 0.16;
-  const TOSS_LIMIT = 2.4;
+  const TIME_STEP = 1 / 90;
+  const SHAKE_TIME = 0.60;
+  const FIRST_RELEASE = 0.16;
+  const RELEASE_GAP = 0.15;
+  const TOSS_LIMIT = 3.6;
   const KAITI = '"Kaiti SC", STKaiti, KaiTi, "楷体", FangSong, serif';
   const ART = ['turtle-shell-mask', 'turtle-shell-ink', 'turtle-shell-accent',
     'coin-front-ink', 'coin-front-accent', 'coin-back-ink', 'coin-back-accent'];
@@ -195,8 +195,18 @@
       ctx.fill();
     }
     if (images['turtle-shell-ink']) {
+      // 为白描龟甲补一层柔和穹顶素描明暗与泥金脊光，立体感更温润
+      const domeShade = ctx.createRadialGradient(470, 440, 40, 512, 508, 410);
+      domeShade.addColorStop(0, 'rgba(255, 252, 244, 0.14)');
+      domeShade.addColorStop(0.62, 'rgba(182, 137, 62, 0.05)');
+      domeShade.addColorStop(1, 'rgba(41, 37, 32, 0.16)');
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-atop';
+      ctx.fillStyle = domeShade;
+      ctx.fillRect(0, 0, size, size);
+      ctx.restore();
       tint(ctx, images['turtle-shell-ink'], palette.shellInk, 0, size, 1);
-      tint(ctx, images['turtle-shell-accent'], palette.gold, 0, size, 0.88);
+      tint(ctx, images['turtle-shell-accent'], palette.gold, 0, size, 0.92);
       return;
     }
 
@@ -251,10 +261,11 @@
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 40);
-    const sun = new THREE.DirectionalLight(0xfff7e8, 1.25);
+    const isCompactMobile = (canvas.clientWidth || root.innerWidth || 0) < 680;
+    const sun = new THREE.DirectionalLight(0xfff7e8, 1.28);
     sun.position.set(-3.2, 8, 3);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.mapSize.set(isCompactMobile ? 512 : 1024, isCompactMobile ? 512 : 1024);
     Object.assign(sun.shadow.camera, { left: -3.7, right: 3.7, top: 3.7, bottom: -3.7, near: 0.5, far: 17 });
     sun.shadow.camera.updateProjectionMatrix();
     sun.shadow.bias = -0.0003;
@@ -277,18 +288,64 @@
     shadow.position.y = 0.002;
     scene.add(disk, shadow);
 
-    const shellGeometry = new THREE.PlaneGeometry(3.25, 3.25, 36, 36).rotateX(-Math.PI / 2);
+    // 立体厚壳古龟甲组合（饱满拱背穹顶 + 立体裙边壳缘 + 古朴深色内腔底）
+    const shell = new THREE.Group();
+    const shellGeometry = new THREE.PlaneGeometry(3.25, 3.25, 40, 40).rotateX(-Math.PI / 2);
     const shellVertices = shellGeometry.getAttribute('position');
     for (let i = 0; i < shellVertices.count; i++) {
-      const x = shellVertices.getX(i) / 1.04;
-      const z = shellVertices.getZ(i) / 1.30;
-      shellVertices.setY(i, 0.60 * Math.max(0, 1 - x * x - z * z));
+      const x = shellVertices.getX(i) / 1.03;
+      const z = shellVertices.getZ(i) / 1.29;
+      const r2 = x * x + z * z;
+      if (r2 < 1) {
+        const dome = 0.68 * Math.pow(1 - r2, 0.72);
+        const ridge = 0.055 * Math.exp(-x * x * 13) * (1 - r2);
+        shellVertices.setY(i, dome + ridge);
+      } else {
+        shellVertices.setY(i, 0);
+      }
     }
     shellGeometry.computeVertexNormals();
-    const shell = new THREE.Mesh(shellGeometry, new THREE.MeshStandardMaterial({
-      map: shellMap.texture, alphaTest: 0.38, roughness: 1, side: THREE.DoubleSide
+    const shellTop = new THREE.Mesh(shellGeometry, new THREE.MeshStandardMaterial({
+      map: shellMap.texture, alphaTest: 0.36, roughness: 0.92, side: THREE.FrontSide
     }));
-    shell.castShadow = true;
+    shellTop.castShadow = true;
+
+    // 立体椭圆甲缘裙边（赋予龟壳真实厚度，告别薄纸片观感）
+    const rimSegs = 48;
+    const rimPositions = [];
+    const rimIndices = [];
+    const rimRx = 1.01, rimRz = 1.26, rimH = 0.14;
+    for (let i = 0; i <= rimSegs; i++) {
+      const a = (i / rimSegs) * TAU;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      rimPositions.push(ca * rimRx, 0.06, sa * rimRz);
+      rimPositions.push(ca * (rimRx * 0.94), -rimH, sa * (rimRz * 0.94));
+      if (i < rimSegs) {
+        const base = i * 2;
+        rimIndices.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
+      }
+    }
+    const shellRimGeom = new THREE.BufferGeometry();
+    shellRimGeom.setAttribute('position', new THREE.Float32BufferAttribute(rimPositions, 3));
+    shellRimGeom.setIndex(rimIndices);
+    shellRimGeom.computeVertexNormals();
+    const shellRimMat = new THREE.MeshStandardMaterial({
+      color: 0x8e7451, roughness: 0.94, side: THREE.DoubleSide
+    });
+    const shellRim = new THREE.Mesh(shellRimGeom, shellRimMat);
+    shellRim.castShadow = false;
+
+    // 温润古褐内腔底面（倾倒时现立体空腔，并投射均匀实心龟甲投影，消除空心环影）
+    const cavityGeom = new THREE.CircleGeometry(1, 40).rotateX(Math.PI / 2);
+    cavityGeom.scale(0.95, 1, 1.19);
+    const cavityMat = new THREE.MeshStandardMaterial({
+      color: 0x6a5844, roughness: 1, side: THREE.DoubleSide
+    });
+    const shellCavity = new THREE.Mesh(cavityGeom, cavityMat);
+    shellCavity.position.y = 0.03;
+    shellCavity.castShadow = true;
+
+    shell.add(shellTop, shellRim, shellCavity);
     scene.add(shell);
 
     const coinGeometry = new THREE.CylinderGeometry(COIN_RADIUS, COIN_RADIUS, COIN_THICKNESS, 64);
@@ -318,7 +375,11 @@
     const holeMaterial = new THREE.MeshStandardMaterial({ side: THREE.BackSide, roughness: 1 });
 
     const up = new CANNON.Vec3(0, 1, 0);
+    const rightAxis = new CANNON.Vec3(1, 0, 0);
     const faceNormal = new CANNON.Vec3();
+    const tmpRight = new CANNON.Vec3();
+    const slerpFrom = new THREE.Quaternion();
+    const slerpTo = new THREE.Quaternion();
     const world = new CANNON.World({
       gravity: new CANNON.Vec3(0, -24, 0),
       frictionGravity: new CANNON.Vec3(0, -24, 0),
@@ -355,7 +416,7 @@
       mesh.add(new THREE.Mesh(holeGeometry, holeMaterial));
       mesh.castShadow = true;
       scene.add(mesh);
-      return { body: body, mesh: mesh };
+      return { body: body, mesh: mesh, flatten: null };
     });
 
     const ringGeometry = new THREE.RingGeometry(0.976, 1, 48).rotateX(-Math.PI / 2);
@@ -473,6 +534,8 @@
         rim.ctx.fillRect(0, 56, 128, 4);
         rim.texture.needsUpdate = true;
         holeMaterial.color.set(palette.rim);
+        shellRimMat.color.set(night ? 0x5c5346 : 0xa38964);
+        cavityMat.color.set(night ? 0x252a36 : 0x6a5844);
         shadow.material.color.set(palette.shadow);
         shadow.material.opacity = night ? 0.22 : 0.16;
         for (const ripple of ripples) ripple.mesh.material.color.set(ripple.strong ? palette.red : palette.ink);
@@ -494,7 +557,8 @@
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
       if (!width || !height) return;
-      renderer.setPixelRatio(Math.min(root.devicePixelRatio || 1, 2));
+      const maxPr = width < 680 ? 1.75 : 2;
+      renderer.setPixelRatio(Math.min(root.devicePixelRatio || 1, maxPr));
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
       const distance = 10.4 * Math.max(1, 1 / camera.aspect);
@@ -517,6 +581,7 @@
       released = 0;
       lastClink = -Infinity;
       for (const coin of coins) {
+        coin.flatten = null;
         world.removeBody(coin.body);
         coin.mesh.visible = false;
       }
@@ -539,6 +604,7 @@
       const positions = [[-1.21, 0.65], [0.50, 0.13], [0.40, 1.59]];
       for (let i = 0; i < coins.length; i++) {
         const coin = coins[i];
+        coin.flatten = null;
         const backUp = sides[i] === 1 || sides[i] === 3 || sides[i] === true;
         coin.body.position.set(positions[i][0], COIN_THICKNESS / 2 + 0.002, positions[i][1]);
         coin.body.quaternion.setFromEuler(backUp ? Math.PI : 0, (i - 1) * 0.23, 0, 'YXZ');
@@ -554,18 +620,35 @@
     function poseShell(elapsed) {
       let lift = 0;
       let tip = 0;
-      let shake = 0;
+      let shakeX = 0;
+      let shakeY = 0;
+      let shakeRoll = 0;
+      let shakePitch = 0;
       if (phase === 'shaking') {
-        lift = 0.68 * ease(elapsed / 0.21);
-        shake = Math.sin(Math.PI * clamp(elapsed / SHAKE_TIME, 0, 1));
+        const p = clamp(elapsed / SHAKE_TIME, 0, 1);
+        lift = 0.76 * ease(elapsed / 0.16);
+        const env = Math.sin(Math.PI * p);
+        // 三拍错落掌中摇晃（起手、蓄势、收摇），比单一高频抖动更自然
+        const beat = Math.sin(p * Math.PI * 5.0);
+        const cross = Math.cos(p * Math.PI * 3.0);
+        shakeX = (0.19 * beat + 0.05 * cross) * env;
+        shakeY = (0.08 * Math.abs(beat) + 0.04 * cross) * env;
+        shakePitch = 0.22 * beat * env;
+        shakeRoll = 0.18 * Math.sin(p * Math.PI * 6.0) * env;
       } else if (phase === 'pouring') {
-        lift = 0.68 * (1 - ease((elapsed - 0.54) / 0.33));
-        tip = ease(elapsed / FIRST_RELEASE) * (1 - ease((elapsed - 0.51) / 0.32));
+        lift = 0.76 * (1 - ease((elapsed - 0.56) / 0.36));
+        tip = ease(elapsed / FIRST_RELEASE) * (1 - ease((elapsed - 0.52) / 0.34));
       }
-      shell.position.set(-1.26 + 0.16 * Math.sin(elapsed * 79) * shake + 0.13 * tip,
-        0.44 + lift + 0.075 * Math.sin(elapsed * 92) * shake, -1.60 + 0.1 * tip);
-      shell.rotation.set(-0.13 + 0.70 * tip + 0.24 * Math.sin(elapsed * 61) * shake,
-        0.52 + 0.20 * Math.sin(elapsed * 75) * shake, 0.13 * Math.sin(elapsed * 87) * shake - 0.11);
+      shell.position.set(
+        -1.26 + shakeX + 0.16 * tip,
+        0.48 + lift + shakeY,
+        -1.58 + 0.14 * tip
+      );
+      shell.rotation.set(
+        -0.12 + 0.74 * tip + shakePitch,
+        0.52 + shakeRoll * 0.45,
+        shakeRoll - 0.10
+      );
     }
 
     function releaseCoin(index) {
@@ -586,8 +669,59 @@
       coin.mesh.visible = true;
     }
 
-    function finishToss(timedOut) {
+    function computeFlatQuaternion(bodyQuat, backUp) {
+      // 保留铜钱落地时原本绕 Y 轴的真实平面朝向，绝不强行旋转跳变
+      bodyQuat.vmult(rightAxis, tmpRight);
+      const planarLen = Math.hypot(tmpRight.x, tmpRight.z);
+      const yaw = planarLen > 0.05 ? Math.atan2(-tmpRight.z, tmpRight.x) : 0;
+      const flat = new CANNON.Quaternion();
+      flat.setFromEuler(backUp ? Math.PI : 0, yaw, 0, 'YXZ');
+      return flat;
+    }
+
+    function resolveSeparatedTargets() {
+      const minDist = COIN_RADIUS * 2.16;
+      const maxR = TRAY_RADIUS - COIN_RADIUS - 0.14;
+      const pts = coins.map(function (c) {
+        return { x: c.body.position.x, z: c.body.position.z };
+      });
+      for (let iter = 0; iter < 10; iter++) {
+        for (let i = 0; i < pts.length; i++) {
+          for (let j = i + 1; j < pts.length; j++) {
+            let dx = pts[j].x - pts[i].x;
+            let dz = pts[j].z - pts[i].z;
+            let d = Math.hypot(dx, dz);
+            if (d < minDist) {
+              if (d < 0.001) {
+                const ang = (i + j) * 2.09;
+                dx = Math.cos(ang);
+                dz = Math.sin(ang);
+                d = 1;
+              }
+              const push = (minDist - d) * 0.52;
+              const nx = dx / d;
+              const nz = dz / d;
+              pts[i].x -= nx * push;
+              pts[i].z -= nz * push;
+              pts[j].x += nx * push;
+              pts[j].z += nz * push;
+            }
+          }
+        }
+        for (let i = 0; i < pts.length; i++) {
+          const r = Math.hypot(pts[i].x, pts[i].z);
+          if (r > maxR) {
+            pts[i].x *= maxR / r;
+            pts[i].z *= maxR / r;
+          }
+        }
+      }
+      return pts;
+    }
+
+    function finishToss() {
       const toss = pending;
+      const now = root.performance.now() / 1000;
       const faces = coins.map(function (coin) {
         return coin.body.quaternion.vmult(up, faceNormal).dot(up);
       });
@@ -597,26 +731,40 @@
         : toss.hint;
       pending = null;
       phase = 'settled';
-      if (timedOut) {
-        setSettled(yao);
-      } else {
-        // 确保三枚铜钱在原地彻底放平，绝不立边卡停
-        for (let i = 0; i < coins.length; i++) {
-          const coin = coins[i];
-          const backUp = faces[i] < 0;
-          const yaw = Math.atan2(coin.body.position.x, coin.body.position.z) * 0.35 + (i - 1) * 0.28;
-          coin.body.position.y = COIN_THICKNESS / 2 + 0.002;
-          coin.body.velocity.set(0, 0, 0);
-          coin.body.angularVelocity.set(0, 0, 0);
-          coin.body.quaternion.setFromEuler(backUp ? Math.PI : 0, yaw, 0, 'YXZ');
-          coin.body.aabbNeedsUpdate = true;
-          coin.body.sleep();
-          coin.mesh.position.copy(coin.body.position);
-          coin.mesh.quaternion.copy(coin.body.quaternion);
+      const targetY = COIN_THICKNESS / 2 + 0.002;
+      const targets = resolveSeparatedTargets();
+      for (let i = 0; i < coins.length; i++) {
+        const coin = coins[i];
+        const dot = faces[i];
+        const backUp = dot < 0;
+        const dx = targets[i].x - coin.body.position.x;
+        const dz = targets[i].z - coin.body.position.z;
+        const needMove = Math.hypot(dx, dz) > 0.015;
+        const needFlat = Math.abs(dot) < 0.985 || Math.abs(coin.body.position.y - targetY) >= 0.02;
+        coin.body.velocity.set(0, 0, 0);
+        coin.body.angularVelocity.set(0, 0, 0);
+        coin.body.sleep();
+        // 已水平且未叠压则原样静止零跳动；若轻微叠压或微倾，仅原地 200ms 平滑舒展贴平
+        if (!needMove && !needFlat) {
+          coin.flatten = null;
+        } else {
+          const toQ = computeFlatQuaternion(coin.body.quaternion, backUp);
+          coin.flatten = {
+            start: now,
+            dur: 0.20,
+            fromQ: coin.body.quaternion.clone(),
+            toQ: toQ,
+            fromX: coin.body.position.x,
+            toX: targets[i].x,
+            fromZ: coin.body.position.z,
+            toZ: targets[i].z,
+            fromY: coin.body.position.y,
+            toY: targetY
+          };
         }
-        dirty = true;
       }
-      if (toss.done) toss.done(yao);
+      dirty = true;
+      if (toss && toss.done) toss.done(yao);
     }
 
     function setTilt(gamma, beta) {
@@ -792,10 +940,28 @@
       const moving = coins.some(function (coin) {
         return coin.body.world && coin.body.sleepState !== CANNON.Body.SLEEPING;
       });
-      if (moving) world.step(TIME_STEP, dt, 8);
+      if (moving) world.step(TIME_STEP, dt, 5);
+      // 平滑原地贴平与防叠压分离（0 跳动 0 重置 0 重叠）
+      let flattening = false;
+      for (let fi = 0; fi < coins.length; fi++) {
+        const coin = coins[fi];
+        if (!coin.flatten) continue;
+        flattening = true;
+        const fl = coin.flatten;
+        const k = ease((now - fl.start) / fl.dur);
+        coin.body.position.x = fl.fromX + (fl.toX - fl.fromX) * k;
+        coin.body.position.y = fl.fromY + (fl.toY - fl.fromY) * k;
+        coin.body.position.z = fl.fromZ + (fl.toZ - fl.fromZ) * k;
+        slerpFrom.set(fl.fromQ.x, fl.fromQ.y, fl.fromQ.z, fl.fromQ.w);
+        slerpTo.set(fl.toQ.x, fl.toQ.y, fl.toQ.z, fl.toQ.w);
+        slerpFrom.slerp(slerpTo, k);
+        coin.body.quaternion.set(slerpFrom.x, slerpFrom.y, slerpFrom.z, slerpFrom.w);
+        coin.body.aabbNeedsUpdate = true;
+        if (k >= 1) coin.flatten = null;
+      }
       showImpacts(now);
       const fading = updateRipples(now);
-      if (isBusy() || moving || fading || dirty) {
+      if (isBusy() || moving || flattening || fading || dirty) {
         for (const coin of coins) {
           coin.mesh.position.copy(coin.body.position);
           coin.mesh.quaternion.copy(coin.body.quaternion);
@@ -805,6 +971,28 @@
       }
 
       if (phase === 'pouring' && released === coins.length) {
+        // 物理收敛阶段温柔推开彼此过近的两枚铜钱，避免落地同高叠压
+        const sepDist = COIN_RADIUS * 2.12;
+        for (let a = 0; a < coins.length; a++) {
+          for (let b = a + 1; b < coins.length; b++) {
+            const ba = coins[a].body;
+            const bb = coins[b].body;
+            const dx = bb.position.x - ba.position.x;
+            const dz = bb.position.z - ba.position.z;
+            const d = Math.hypot(dx, dz);
+            if (d < sepDist && ba.position.y < 0.45 && bb.position.y < 0.45) {
+              const nx = d > 0.01 ? dx / d : Math.cos(a + b);
+              const nz = d > 0.01 ? dz / d : Math.sin(a + b);
+              const push = (sepDist - d) * 2.4;
+              ba.wakeUp();
+              bb.wakeUp();
+              ba.velocity.x -= nx * push * dt * 10;
+              ba.velocity.z -= nz * push * dt * 10;
+              bb.velocity.x += nx * push * dt * 10;
+              bb.velocity.z += nz * push * dt * 10;
+            }
+          }
+        }
         let allFlatAndQuiet = true;
         for (let i = 0; i < coins.length; i++) {
           const body = coins[i].body;
@@ -822,8 +1010,7 @@
           }
         }
         quietTime = allFlatAndQuiet ? quietTime + dt : 0;
-        if (quietTime >= 0.22) finishToss(false);
-        else if (now >= tossDeadline) finishToss(true);
+        if (quietTime >= 0.22 || now >= tossDeadline) finishToss();
       }
     }
 
