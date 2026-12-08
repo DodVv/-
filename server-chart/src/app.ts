@@ -16,7 +16,7 @@ import {
   TOPICS,
 } from './services/interpret-service';
 import type { LlmClient } from './services/llm';
-import { guideRoutes } from './guide-routes';
+import { guideRoutes } from './guide/routes';
 
 export interface AppDeps {
   config: AppConfig;

@@ -1,17 +1,20 @@
 # 每日一算 —— 双端命理应用（毕业设计）
 
 传统术数文化科普与算法演示工具：**网页端（网页版排盘 + Web 管理后台）+ 安卓端（Android）**。
-完整需求、技术路线变更（v1.0）与里程碑见 [开发计划-鸿蒙双端算命应用.md](开发计划-鸿蒙双端算命应用.md)。
+完整需求、三人分工与里程碑见 [开发计划-鸿蒙双端算命应用.md](开发计划-鸿蒙双端算命应用.md)，各模块接手与协作规范见 [docs/交接与协作指南.md](docs/交接与协作指南.md)。
 
-## 目录
+## 项目结构（按三人职责清晰划分）
 
-| 路径 | 说明 | 状态 |
+| 路径 | 归属 / 说明 | 状态 |
 |---|---|---|
-| [server-chart/](server-chart/README.md) | 排盘与行动引导后端（Node.js + TypeScript + Fastify）：排盘、规则格局、大模型流年/提问解读、行动引导，sqlite/PostgreSQL 双存储 | ✅ M1–M3 + M6.5 完成（24/24 回归全绿，DeepSeek 实测通过） |
-| [web-app/](web-app/README.md) | 网页端（TypeScript + React + Vite）：出生录入（谷歌风格年月下拉）、十二宫传统方盘、单宫与格局详情、流年解读、行动引导与历史切换 | ✅ M3.5 排盘与行动引导核心界面跑通（待补 `/admin` 管理后台） |
+| [server-chart/](server-chart/README.md) | **排盘后端（成员 A）**：紫微斗数引擎、规则格局、流年/提问大模型解读、sqlite/PostgreSQL 双存储 | ✅ M1–M3 完成（24/24 回归全绿，DeepSeek 实测通过） |
+| [server-chart/src/guide/](server-chart/src/guide/README.md) | **问卜后实际建议模块（成员 C）**：行动引导分支（三栏事实分离、主要矛盾、可执行主攻行动、18 条校验与复盘） | ✅ M6.5 后端就绪（已独立模块化，方便接手扩展） |
+| [server-divine/](server-divine/README.md) | **占卜后端契约占位（成员 A）**：Python + FastAPI（六爻 `ichingshifa` / 大六壬 `kinliuren`）接口规范 | 📝 M5–M6 待开发（契约已定） |
+| [web-app/](web-app/README.md) | **网页端与安卓端基础（成员 B）**：TypeScript + React + Vite，排盘方盘、流年解读、行动引导与历史切换 | ✅ M3.5 核心界面跑通（待补 `/admin` 与 APK 打包） |
+| [deploy/](deploy/README.md) | **后端上云编排（成员 B）**：Docker Compose、Nginx 统一网关、PostgreSQL 与生产环境变量模板 | ✅ 上云模板就绪 |
+| [docs/交接与协作指南.md](docs/交接与协作指南.md) | **三方交接总览**：目录归属、各自调试命令与接口契约 | ✅ 已就绪 |
 | [archive/](archive/README.md) | 历史原型归档包：`harmony-arkts-archive.zip`（原 ArkTS M3 原型与脚本） | 📦 已冻结打包归档 |
 | [ziwei-doushu](https://github.com/Renhuai123/ziwei-doushu) | 上游排盘引擎仓库（MIT），仅作抽取来源与对照参考 | 参考（未入库，需要时自行 clone） |
-| [开发计划-鸿蒙双端算命应用.md](开发计划-鸿蒙双端算命应用.md) | 开发计划书 v1.0（已更新为网页端先行 + 安卓端路线） | 持续更新 |
 
 ## 快速开始
 
@@ -35,18 +38,10 @@ npm run dev
 
 ## 文档索引
 
+- 团队交接与协作指南：[docs/交接与协作指南.md](docs/交接与协作指南.md)
 - 后端使用入门：[server-chart/docs/使用指南.md](server-chart/docs/使用指南.md)
 - 接口文档：[server-chart/docs/接口文档.md](server-chart/docs/接口文档.md)
 - 排盘口径（时辰 / 真太阳时 / 闰月 / 晚子时）：[server-chart/docs/排盘口径说明.md](server-chart/docs/排盘口径说明.md)
+- 行动引导模块交接：[server-chart/src/guide/README.md](server-chart/src/guide/README.md)
 - 网页端说明：[web-app/README.md](web-app/README.md)
-
-## 当前进度
-
-- **M1–M2（后端基础完成）**：`lib/ziwei/` 引擎独立抽取、7 个 HTTP 接口 + 13 主题解读 + sqlite/PostgreSQL 双存储、20 引擎 + 3 HTTP 回归全绿
-- **M3 & M6.5（分析深化与行动引导后端）**：
-  - 排盘同步输出格局/四化/当前大限骨架；支持流年（`targetYear`）与关注问题（`question`）大模型解读及结构化 `basis` 回显，接入 DeepSeek 实测通过
-  - 行动引导分支后端（唯物主义侧，6 接口 + 规则版降级 + 18 条校验 + 22 测试断言）已落地
-- **v1.0 端侧切换与 M3.5（当前主线）**：
-  - 毕设取消 ArkTS 强制约束，原 `harmony-app/` M3 原型已完整打包归档至 [archive/harmony-arkts-archive.zip](archive/harmony-arkts-archive.zip)
-  - 新建 `web-app/`（React + TypeScript + Vite），完成网页版排盘（传统十二宫方盘、三方四正联动、大限切换、谷歌风格年月选择）、大模型流年解读（含 Prompt 核对）、行动引导界面与历史记录切换
-- **待办**：Web 管理后台（M4 `/admin`）、问卦后端（M5–M6 Python 六爻/大六壬）、安卓手机端打包/适配（M7）
+- 上云部署说明：[deploy/README.md](deploy/README.md)

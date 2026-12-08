@@ -12,19 +12,19 @@
  */
 
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { TOPIC_LABEL } from '../lib/ziwei/db-analysis';
-import type { AppConfig } from './config';
-import { BadRequestError, NotFoundError } from './errors';
-import type { Repo } from './repo/types';
-import type { LlmClient } from './services/llm';
+import { TOPIC_LABEL } from '../../lib/ziwei/db-analysis';
+import type { AppConfig } from '../config';
+import { BadRequestError, NotFoundError } from '../errors';
+import type { Repo } from '../repo/types';
+import type { LlmClient } from '../services/llm';
 import {
   deleteGuide,
   guide,
   getGuide,
   listGuides,
   reviewGuide,
-} from './services/guide-service';
-import type { GuideRequest, GuideTopic } from './services/guide-types';
+} from './service';
+import type { GuideRequest, GuideTopic } from './types';
 
 const TOPIC_KEYS = Object.keys(TOPIC_LABEL);
 

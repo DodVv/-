@@ -11,7 +11,7 @@
  *  - 明确「命理结论是假说」，位置+标签双保险
  */
 
-import type { GuideRequest } from './guide-types';
+import type { GuideRequest } from './types';
 
 export interface GuidePrompt {
   system: string;

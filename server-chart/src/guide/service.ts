@@ -15,7 +15,7 @@ import { randomUUID } from 'node:crypto';
 import type { AppConfig } from '../config';
 import { BadRequestError, UpstreamError } from '../errors';
 import type { Repo } from '../repo/types';
-import type { LlmClient } from './llm';
+import type { LlmClient } from '../services/llm';
 import type {
   GuideRecord,
   GuideRequest,
@@ -23,10 +23,10 @@ import type {
   GuideMode,
   ReviewInput,
   ReviewResult_,
-} from './guide-types';
-import { buildRuleOnlyGuide } from './guide-rule';
-import { applyNonBlockingFixes, hasBlocking, validateGuide } from './guide-validate';
-import { buildGuidePrompt } from './guide-prompt';
+} from './types';
+import { buildRuleOnlyGuide } from './rule';
+import { applyNonBlockingFixes, hasBlocking, validateGuide } from './validate';
+import { buildGuidePrompt } from './prompt';
 
 export const GUIDE_PROMPT_VERSION = 'guide-v1';
 

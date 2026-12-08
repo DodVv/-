@@ -18,7 +18,7 @@ import type {
   GuideResponse,
   FactItem,
   UnknownItem,
-} from './guide-types';
+} from './types';
 
 /**
  * 从一个中文句子里拆出「可核实的陈述」的极简规则。

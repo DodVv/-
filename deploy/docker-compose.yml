@@ -1,0 +1,52 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-meiriyisuan}
+      POSTGRES_USER: ${POSTGRES_USER:-meiri}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_prod}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-meiri} -d ${POSTGRES_DB:-meiriyisuan}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  server-chart:
+    build:
+      context: ../server-chart
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8787
+      DATABASE_URL: postgres://${POSTGRES_USER:-meiri}:${POSTGRES_PASSWORD:-change_me_in_prod}@postgres:5432/${POSTGRES_DB:-meiriyisuan}
+      LLM_MODE: ${LLM_MODE:-mock}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
+      LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-900}
+      LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-60000}
+      INTERPRET_CACHE: ${INTERPRET_CACHE:-1}
+
+  web-app:
+    build:
+      context: ../web-app
+    restart: unless-stopped
+
+  gateway:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - server-chart
+      - web-app
+    ports:
+      - '${GATEWAY_PORT:-80}:80'
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+
+volumes:
+  pg_data:

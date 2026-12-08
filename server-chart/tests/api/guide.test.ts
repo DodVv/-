@@ -9,10 +9,10 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildRuleOnlyGuide } from '../../src/services/guide-rule';
-import { validateGuide, hasBlocking, applyNonBlockingFixes } from '../../src/services/guide-validate';
-import { parseGuideJson } from '../../src/services/guide-service';
-import type { GuideRequest, GuideResponse } from '../../src/services/guide-types';
+import { buildRuleOnlyGuide } from '../../src/guide/rule';
+import { validateGuide, hasBlocking, applyNonBlockingFixes } from '../../src/guide/validate';
+import { parseGuideJson } from '../../src/guide/service';
+import type { GuideRequest, GuideResponse } from '../../src/guide/types';
 
 const BASE_REQ: GuideRequest = {
   userQuestion: '我这周被领导否了两次方案，是不是该换工作？',

@@ -12,7 +12,7 @@ import type {
   GuideRequest,
   StructuredHint,
   GuideMode,
-} from './guide-types';
+} from './types';
 
 /** 单条校验问题 */
 export interface Violation {
