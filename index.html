@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>掌中乾坤 · 双掌玄仪</title>
-  <link rel="stylesheet" href="css/base.css?v=103" />
-  <link rel="stylesheet" href="css/v1-jinshi.css?v=103" />
-  <link rel="stylesheet" href="css/workspace.css?v=103" />
+  <link rel="stylesheet" href="css/base.css?v=104" />
+  <link rel="stylesheet" href="css/v1-jinshi.css?v=104" />
+  <link rel="stylesheet" href="css/workspace.css?v=104" />
 </head>
 <body data-theme="v1" data-color-mode="day" data-viewport="wide">
 
@@ -244,7 +244,7 @@
 
       <div class="api-form-group">
         <label class="api-form-label" for="apiBaseUrlInput">后端服务地址（Base URL，手机端请填局域网 IP 或公网域名）</label>
-        <input class="ws-input" id="apiBaseUrlInput" placeholder="例如 http://192.168.1.10:8788 或公网 HTTPS 域名（不可填 127.0.0.1）" />
+        <input class="ws-input" id="apiBaseUrlInput" placeholder="例如 http://192.168.1.10:8080 或公网 HTTPS 域名（同源代理排盘+六爻）" />
       </div>
 
       <div class="api-form-group">
@@ -272,26 +272,26 @@
           <tr><td><code>POST /api/guide</code></td><td>右掌·实事问策与左右掌直通定策（已接入）</td></tr>
           <tr><td><code>GET /api/guides · /today</code></td><td>右掌·问策历史、详情、删除与今日待办（已接入）</td></tr>
           <tr><td><code>POST /api/guide/review</code></td><td>右掌·行动复盘打卡与下步建议（已接入）</td></tr>
-          <tr><td><code>POST /api/divine</code></td><td>左掌·六爻摇钱占卜（<code>server-divine</code> 契约已预留，自动本地推演兜底）</td></tr>
+          <tr><td><code>POST /api/divine · /interpret</code></td><td>左掌·六爻京房装卦与 DeepSeek 解卦（<code>server-divine</code> 已接入）</td></tr>
         </tbody>
       </table>
     </div>
   </aside>
 
   <!-- 离线 3D 物理引擎（Three.js + cannon-es）与经典脚本按依赖顺序加载 -->
-  <script defer src="js/vendor/three-cannon.js?v=103"></script>
-  <script defer src="js/core/state.js?v=103"></script>
-  <script defer src="js/core/otaUpdater.js?v=103"></script>
-  <script defer src="js/core/motionController.js?v=103"></script>
-  <script defer src="js/core/qimen.js?v=103"></script>
-  <script defer src="js/core/liuyao.js?v=103"></script>
-  <script defer src="js/core/liuyao3d.js?v=103"></script>
-  <script defer src="js/core/maoEngine.js?v=103"></script>
-  <script defer src="js/core/apiClient.js?v=103"></script>
-  <script defer src="js/core/clenchController.js?v=103"></script>
-  <script defer src="js/v1/fontsV1.js?v=103"></script>
-  <script defer src="js/v1/handTrack.js?v=103"></script>
-  <script defer src="js/v1/handArtV1.js?v=103"></script>
-  <script defer src="js/app.js?v=103"></script>
+  <script defer src="js/vendor/three-cannon.js?v=104"></script>
+  <script defer src="js/core/state.js?v=104"></script>
+  <script defer src="js/core/otaUpdater.js?v=104"></script>
+  <script defer src="js/core/motionController.js?v=104"></script>
+  <script defer src="js/core/qimen.js?v=104"></script>
+  <script defer src="js/core/liuyao.js?v=104"></script>
+  <script defer src="js/core/liuyao3d.js?v=104"></script>
+  <script defer src="js/core/maoEngine.js?v=104"></script>
+  <script defer src="js/core/apiClient.js?v=104"></script>
+  <script defer src="js/core/clenchController.js?v=104"></script>
+  <script defer src="js/v1/fontsV1.js?v=104"></script>
+  <script defer src="js/v1/handTrack.js?v=104"></script>
+  <script defer src="js/v1/handArtV1.js?v=104"></script>
+  <script defer src="js/app.js?v=104"></script>
 </body>
 </html>

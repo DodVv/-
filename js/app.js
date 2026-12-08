@@ -138,6 +138,7 @@
     sourceLabel: '本地六十四卦',
     serverChart: null,
     aiText: '',
+    aiError: '',
     guideSeed: null,
     loadingBackend: false,
     stage: null,
@@ -856,7 +857,8 @@
       var modelShort = (res && res.model) ? String(res.model).replace('本地紫微引擎', '本地引擎') : 'LLM';
       ziweiUi.interpretMeta = modelShort +
         (res && res.targetYear ? (' · ' + res.targetYear + '年') : '') +
-        (res && res.cached ? ' · 缓存' : '');
+        (res && res.cached ? ' · 缓存' : '') +
+        (res && res.fallbackNotice ? (' · 降级(' + res.fallbackNotice + ')') : '');
       ziweiUi.loadingInterpret = false;
       renderQimenWorkspace();
     }).catch(function (err) {
@@ -1804,7 +1806,9 @@
               ? '<div style="margin-top:8px;font-size:12.5px;color:var(--ws-ink-muted);">正在请求 server-divine 京房装卦与 DeepSeek 文化解读…</div>'
               : liuyaoUi.aiText
                 ? '<div style="margin-top:8px;white-space:pre-wrap;line-height:1.65;"><strong>实时断卦解读：</strong>\n' + escHtml(liuyaoUi.aiText) + '</div>'
-                : '') +
+                : liuyaoUi.aiError
+                  ? '<div style="margin-top:8px;font-size:12px;color:var(--ws-cinnabar);">云端大模型解卦暂未返回（' + escHtml(liuyaoUi.aiError) + '），已展示京房装卦与本卦断语。</div>'
+                  : '') +
             '  <div style="margin-top:7px;"><strong>卦辞：</strong>' + escHtml(res.baseHex.judgement) + '</div>' +
             '  <div style="margin-top:6px;"><strong>启示：</strong>' + escHtml(res.baseHex.advice) + '</div>' +
             (res.changedHex
@@ -1845,6 +1849,7 @@
     liuyaoUi.autoRolling = false;
     liuyaoUi.serverChart = null;
     liuyaoUi.aiText = '';
+    liuyaoUi.aiError = '';
     liuyaoUi.guideSeed = null;
 
     if (ApiClient && ApiClient.divineLiuyao && ApiClient.getConfig().mode === 'live') {
@@ -1858,9 +1863,12 @@
       }).then(function (r) {
         liuyaoUi.loadingBackend = false;
         if (r && !r.fallback && r.title) {
-          liuyaoUi.sourceLabel = r.model ? ('server-divine · ' + r.model) : 'server-divine 实时后端';
+          liuyaoUi.sourceLabel = r.model
+            ? ('server-divine · ' + r.model)
+            : (r.aiError ? 'server-divine · 装卦成功' : 'server-divine 实时后端');
           liuyaoUi.serverChart = r.chart || null;
           liuyaoUi.aiText = r.aiText || '';
+          liuyaoUi.aiError = r.aiError || '';
           liuyaoUi.guideSeed = r.guideSeed || null;
         } else {
           liuyaoUi.sourceLabel = '本地六十四卦（后端未连通）';
@@ -2003,6 +2011,7 @@
         liuyaoUi.result = null;
         liuyaoUi.serverChart = null;
         liuyaoUi.aiText = '';
+        liuyaoUi.aiError = '';
         liuyaoUi.guideSeed = null;
         liuyaoUi.loadingBackend = false;
         liuyaoUi.sourceLabel = '本地六十四卦';

@@ -10,8 +10,14 @@
       if (isNative) return false;
       var proto = (root.location && root.location.protocol) || '';
       var host = (root.location && root.location.hostname) || '';
+      var port = (root.location && root.location.port) || '';
       if (proto === 'capacitor:' || proto === 'ionic:' || proto === 'file:') return false;
-      return host === '127.0.0.1' || host === 'localhost';
+      if (host === '127.0.0.1' || host === 'localhost') return true;
+      // 局域网同源代理（如 serve_web.mjs 运行在 http://192.168.x.x:8080 或 10.x.x.x:8080）默认直连 live
+      if (proto === 'http:' && port && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) {
+        return true;
+      }
+      return false;
     } catch (_) {
       return false;
     }
@@ -941,13 +947,24 @@
     });
   }
 
+  function summarizeLlmError(err) {
+    var msg = (err && err.message) ? String(err.message) : '';
+    if (/402|Insufficient Balance|insufficient_balance/i.test(msg)) return 'DeepSeek 账户余额不足 (402)';
+    if (/401|invalid_api_key|Unauthorized/i.test(msg)) return 'DeepSeek API Key 无效 (401)';
+    if (/429|rate.?limit/i.test(msg)) return '模型请求过于频繁 (429)';
+    if (err && err.status === 502) return '大模型上游暂不可用 (502)';
+    return msg ? msg.slice(0, 60) : '模型调用异常';
+  }
+
   function interpretChart(body) {
     if (config.mode !== 'live') {
       return Promise.resolve(buildLocalZiweiInterpret(body));
     }
     return postWithStreamFallback('ziwei_interpret', '/api/chart/interpret', body || {}, null).catch(function (err) {
       if (err && err.isAbort) throw err;
-      return buildLocalZiweiInterpret(body);
+      var localRes = buildLocalZiweiInterpret(body);
+      localRes.fallbackNotice = summarizeLlmError(err);
+      return localRes;
     });
   }
 
@@ -1038,7 +1055,8 @@
             }
             return out;
           })
-          .catch(function () {
+          .catch(function (err) {
+            out.aiError = summarizeLlmError(err);
             return out;
           });
       })
