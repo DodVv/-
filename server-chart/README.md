@@ -12,7 +12,7 @@
 
 ```bash
 npm install
-npm test           # 23 个回归（20 引擎 + 3 接口）
+npm test           # 24 个回归（20 引擎 + 4 接口/仓储）
 npm run typecheck  # tsc --noEmit
 npm run smoke      # 裸调引擎打一张盘（M1 验收脚本）
 npm run demo       # 一条命令走完 排盘 → 解读 → 缓存 → 列表（自起自停）
@@ -41,6 +41,12 @@ curl -X POST http://127.0.0.1:8787/api/chart \
 | `GET /api/charts` | 当前用户命盘历史 |
 | `GET /api/charts/:id` | 命盘详情 |
 | `DELETE /api/charts/:id` | 删除命盘 |
+| `POST /api/guide` | 行动引导：命理结论/用户问题 → 三栏事实分离 + 唯一主要矛盾 + 主攻行动 |
+| `GET /api/guides` | 行动引导历史列表 |
+| `GET /api/guide/:id` | 行动引导详情 |
+| `DELETE /api/guide/:id` | 删除行动引导记录 |
+| `POST /api/guide/review` | 行动复盘（done/partial/not-done） |
+| `GET /api/guide/today` | 今日待办（到期待复盘的行动） |
 | `GET /healthz` | 健康检查（repo / llm / promptVersion） |
 
 ## 目录结构
@@ -54,6 +60,7 @@ server-chart/
 │   ├── config.ts           # 环境变量（自动读取工作目录 .env）
 │   ├── errors.ts
 │   ├── http/debug-page.html # 浏览器调试台（GET /）
+│   ├── guide/              # 行动引导模块（规则兜底 + Prompt + 校验，见 src/guide/README.md）
 │   ├── repo/               # 存储：memory（测试）/ sqlite（开发）/ pg（生产）
 │   └── services/
 │       ├── chart-service.ts     # HTTP 输入 → 引擎（复用上游表单同一条路径）
@@ -80,8 +87,9 @@ server-chart/
 | `DEEPSEEK_MODEL` | `deepseek-chat` | |
 | `LLM_MAX_TOKENS` / `LLM_TIMEOUT_MS` | `900` / `60000` | 成本与超时保护 |
 | `INTERPRET_CACHE` | `1` | 解读缓存开关 |
+| `ALLOW_ANONYMOUS_SAVE` | `0`（关闭） | 是否允许不带 `x-user-id` 的匿名请求落库；默认关闭，匿名只返回结果不保存 |
 
-## 回归测试（23 个）
+## 回归测试（24 个）
 
 **引擎算法（20 个）**：`pan-integrity`（768 盘）、`dst-cn`（夏令时逐日金标准）、`clock-adjust`、
 `chart-entry`（真太阳时 36 断言）、`form-true-solar-day`、`sizhu-lichun-boundary`、`hongluan-tianxi`、
@@ -89,10 +97,11 @@ server-chart/
 `natal-dual-sihua-same-palace`、`leap-policy-validation`、`neutral-naming`、`patterns-sihua-bonus`、
 `patterns-dinggui`/`dingfu`/`dingpin`/`dingza`、`shier-shen`（公式部分）。
 
-**HTTP（3 个）**：
+**HTTP（4 个）**：
 - `tests/api/chart.test.ts` — 排盘成功/时辰不详/城市匹配/真太阳时跨日/非法输入/记录 CRUD/用户隔离
 - `tests/api/interpret.test.ts` — 解读链路、缓存命中与刷新、chartId 方式、prompt 调试接口
 - `tests/api/repo-sqlite.test.ts` — sqlite 跨连接持久化、缓存查询、用户隔离
+- `tests/api/guide.test.ts` — 行动引导：规则版结构完整性、14 条内容校验（R1–R8、S4/S5/S7/S8/S9、STRUCTURE）的拦截能力、非阻断修正、模型输出容错、降级保证（22 条断言）
 
 > 未迁移的 7 个前端 UI 回归（渲染 React 组件 / 读取 Next 页面源码）留在前端工程，原因见 M1 记录。
 
@@ -109,7 +118,7 @@ server-chart/
 
 ## 已知问题 / 待办
 
-1. **未做登录**：M2 用 `x-user-id` 头区分用户，默认 `anonymous`；账号体系在 M3+
+1. **未做登录**：用 `x-user-id` 头区分用户。未携带该头的匿名请求默认**不落库**（仅返回计算结果），需显式设置 `ALLOW_ANONYMOUS_SAVE=1` 才允许匿名持久化。真实账号体系在 M3+
 2. **解读非流式**：首版一次性返回；流式（SSE）列 P1
 3. **无限流**：单用户日调用上限与成本统计待 M5 前后补
 4. `school-config.ts` 的浏览器持久化应拆成 `school-config.browser.ts`
@@ -119,6 +128,6 @@ server-chart/
 
 ## 与上游同步
 
-1. 重跑 23 个回归，全绿再合并
+1. 重跑 24 个回归，全绿再合并
 2. 重新检查是否新增 `server-only` / `@/` / `react` 依赖
 3. 口径变更必须同步 `docs/排盘口径说明.md`

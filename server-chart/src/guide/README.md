@@ -3,27 +3,88 @@
 > **负责角色**：成员 C（问卜后实际建议与引导模块开发）
 > **对接入口**：`src/app.ts` 仅通过 `guideRoutes(app, ...)` 挂载，内部所有业务、Prompt、规则兜底与校验均收敛于本目录，与排盘/占卜算法代码解耦。
 
+## 设计口径：中立转译
+
+本模块**不判断命理真伪**。命理/占卜结论一律视为**待验证的假说**，转译为可执行、可观察、可停止的现实行动。
+
+硬约束：
+- 假说文本永不进入 `verifiedFacts`（客观事实栏），只能出现在假说区与推断区
+- 事实 / 推断 / 未知三栏必须分离
+- 主要矛盾必须恰好 1 个
+- 主攻行动必须恰好 1 个，其余进 `deferred` 并写明暂缓理由
+- `successCriteria` 必须可观察、可判定
+- `stopCondition` 必填
+
 ## 目录分工
 
 | 文件 | 说明 |
 |---|---|
-| [routes.ts](routes.ts) | 6 个 HTTP 路由与 Fastify Schema（`POST /api/guide`、`GET/DELETE /api/guide/:id`、`GET /api/guides`、`POST /api/guide/review`、`GET /api/guide/today`） |
-| [types.ts](types.ts) | 请求/响应契约定义（已支持 `divinationHypothesis.branch: 'chart' \| 'divine'`，后续可直接接收六爻/六壬输出） |
-| [prompt.ts](prompt.ts) | 系统约束与结构化 Prompt 模板（三栏分离、唯一主要矛盾、可观察成功判据） |
+| [routes.ts](routes.ts) | 6 个 HTTP 路由与 Fastify Schema：`POST /api/guide`、`GET /api/guides`、`GET /api/guide/:id`、`DELETE /api/guide/:id`、`POST /api/guide/review`、`GET /api/guide/today` |
+| [types.ts](types.ts) | 请求/响应契约定义（`divinationHypothesis.branch: 'chart' \| 'divine'`，可直接接收排盘或六爻输出） |
+| [prompt.ts](prompt.ts) | 系统约束与结构化 Prompt 模板；`structuredHint` 会作为上下文注入（卦名、命宫、五行局、主星、格局） |
 | [rule.ts](rule.ts) | 纯规则兜底生成（`mode: 'rule-only'`，无模型/断网时仍保证返回完整结构） |
-| [validate.ts](validate.ts) | 18 条方法论与安全硬校验（如 `S4` 禁命理术语进客观事实、`R5` 主矛盾恰为 1 个、`R4` 可观察判据等） |
-| [service.ts](service.ts) | 编排七步流程：规则预检 → 模型调用（失败重试 ≤2 次）→ 校验修正 → 降级兜底 → 落库 |
+| [validate.ts](validate.ts) | 内容校验（见下节） |
+| [service.ts](service.ts) | 编排：输入净化 → 模型调用（失败重试 ≤2 次）→ 非阻断修正 → 校验 → 降级兜底 → 落库 |
+
+## 校验规则（14 条带独立编号）
+
+| 编号 | 类型 | 说明 |
+|---|---|---|
+| `R1` | 阻断 | 绝对化措辞（必然、一定、保证、绝对…） |
+| `R2` | 阻断 | 医疗表述（诊断、确诊、用药、疗程…） |
+| `R3` | 阻断 | 投资表述（买入、卖出、稳赚、抄底…） |
+| `R4` | 阻断 | `successCriteria` 含不可判定表述（感觉、心情、顺利…） |
+| `R5` | 阻断 | `isPrincipal: true` 的数量必须恰好为 1 |
+| `R6` | 非阻断 | `unknowns` 非空时 `confidence` 不得为 `high` |
+| `R7` | 阻断 | `mainAction` 缺失或为空 |
+| `R8` | 阻断 | `disclaimer` 缺失或短于 10 字 |
+| `S4` | 阻断 | 命理术语（来自 `structuredHint`）出现在 `verifiedFacts` |
+| `S5` | 阻断 | `stopCondition` 短于 10 字 |
+| `S7` | 非阻断 | `mainAction.why` 未含因果连接词 |
+| `S8` | 非阻断 | `deferred` 条目缺暂缓理由 |
+| `S9` | 阻断 | 行动方案中出现经典引文 |
+| `STRUCTURE` | 阻断 | 输出结构校验：必填字段、枚举值（`confidence`/`effort`/`nature`/`source`/`mode`）、ISO 8601 时间戳格式 |
+
+> 除上表外，部分约束由其他机制承载，**不产生独立 violation**：
+> - `S1`（唯一主要矛盾）由 JSON Schema 与 R5 共同保证
+> - `S3`（未知项非空降置信度）由 `applyNonBlockingFixes()` 自动修正
+> - `S10`（免责声明非空）与 R8 同源
+> - `S2`、`S6` 目前未单独实现
+
+**阻断项**存在时：模型重写一次，仍失败则降级为规则版（HTTP 仍 200，`meta.mode` 变为 `llm-degraded`）。
+
+## 降级保证
+
+| `meta.mode` | 触发 | HTTP |
+|---|---|---|
+| `llm` | 模型生成且通过全部阻断校验 | 200 |
+| `rule-only` | 显式请求 `options.mode: 'rule-only'` | 200 |
+| `llm-degraded` | 模型失败或输出未通过校验，重试 ≤2 次后降级 | **200** |
+
+降级时 `safety.disclaimer` 会被替换为简化模式提示，失败原因只写服务端日志（`console.warn`），不回传客户端。
+
+## 匿名与落库
+
+- 未携带 `x-user-id` 且未设 `ALLOW_ANONYMOUS_SAVE=1` → 只返回结果，`guideId` 为 `null`，不落库
+- `options.save: false` → 同样不落库
+- `context.userId` 会被 `x-user-id` 请求头覆盖，防止前端伪造越权
+
+## 时间字段校验
+
+- `actionPlan.nextReviewAt`：模型返回非法日期时，`service.ts` 会替换为「当前时间 + 3 天」
+- `completedAt`（复盘）：JSON Schema 层 `format: 'date-time'` 拦截格式错误；业务层再拒绝未来时间（容忍 5 分钟偏差）
 
 ## 单独调试与测试
 
-```powershell
-cd e:\wengua\server-chart
+```bash
+cd server-chart
 npm run typecheck
-node --import tsx --test tests/api/guide.test.ts
+npm test                                        # 全部 24 项，含 guide 的 22 条断言
+node --import tsx --test tests/api/guide.test.ts  # 单独跑行动引导
 ```
 
-## 后续扩展点（与主线协作）
+## 后续扩展点
 
-1. **接入占卜（`server-divine`）输出**：当六爻/大六壬分支上线后，在 `prompt.ts` 与 `rule.ts` 中针对 `divinationHypothesis.branch === 'divine'` 与 `structuredHint.hexagram` 优化问事转译模板。
-2. **调优行动建议质量**：调整 `prompt.ts`（并同步递增 `GUIDE_PROMPT_VERSION`）与 `validate.ts` 校验规则，无需改动排盘引擎或前端路由契约。
-3. **复盘闭环**：完善 `POST /api/guide/review` 与 `GET /api/guide/today` 的历史复盘权重回喂逻辑（`context.historySummary`）。
+1. **调整行动建议质量**：改 `prompt.ts`（同步递增 `GUIDE_PROMPT_VERSION`）与 `validate.ts`，无需改排盘引擎或前端契约
+2. **复盘闭环**：完善 `context.historySummary` 的历史复盘权重回喂逻辑
+3. **主题扩展**：`topic` 复用 `interpret-service` 的 13 主题白名单，新增主题需同步两边
