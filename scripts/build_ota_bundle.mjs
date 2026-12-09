@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
@@ -22,13 +23,17 @@ if (process.platform === 'win32') {
   execSync(`cd www && zip -r ../ota/www-bundle.zip .`, { stdio: 'inherit', cwd: ROOT });
 }
 
+const zipBytes = await fs.readFile(zipPath);
+const checksum = crypto.createHash('sha256').update(zipBytes).digest('hex');
+
 const manifest = {
   version,
   tag,
   url: `https://github.com/${repo}/releases/download/${tag}/www-bundle.zip`,
+  checksum,
   notes,
   publishedAt: new Date().toISOString()
 };
 
 await fs.writeFile(path.join(otaDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
-console.log('[build_ota_bundle] generated ota/www-bundle.zip & ota/manifest.json for', tag);
+console.log('[build_ota_bundle] generated ota/www-bundle.zip & ota/manifest.json for', tag, 'sha256:', checksum.slice(0, 12) + '...');

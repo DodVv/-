@@ -9,7 +9,7 @@
   var ZQK = (root.ZQK = root.ZQK || {});
 
   var STORAGE_KEY = 'zqk_ota_config_v1';
-  var BUILTIN_VERSION = '1.0.3';
+  var BUILTIN_VERSION = '1.0.4';
   var DEFAULT_MANIFEST_URLS = [
     'https://raw.githubusercontent.com/DodVv/-/main/ota/manifest.json',
     'https://dodvv.github.io/-/ota/manifest.json',
@@ -28,7 +28,9 @@
         var parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') {
           if (parsed.manifestUrl) cfg.manifestUrl = parsed.manifestUrl;
-          if (parsed.currentVersion) cfg.currentVersion = parsed.currentVersion;
+          if (parsed.currentVersion && compareSemver(parsed.currentVersion, BUILTIN_VERSION) >= 0) {
+            cfg.currentVersion = parsed.currentVersion;
+          }
           if (parsed.lastCheckedAt) cfg.lastCheckedAt = parsed.lastCheckedAt;
         }
       }
@@ -139,6 +141,7 @@
       latestVersion: m.version,
       notes: m.notes || '前端视觉与交互优化更新',
       bundleUrl: m.url,
+      checksum: m.checksum || '',
       publishedAt: m.publishedAt || '',
       isNative: isNativeApp()
     };
@@ -162,9 +165,13 @@
         });
       }
       if (onProgress) onProgress(5, '正在连接 GitHub Releases 拉取前端热更包…');
+      if (!manifestInfo.checksum) {
+        return { ok: false, error: '热更清单缺少 SHA-256 校验和，请重新触发云端发版' };
+      }
       var bundle = await updater.download({
         url: manifestInfo.bundleUrl,
-        version: manifestInfo.latestVersion
+        version: manifestInfo.latestVersion,
+        checksum: manifestInfo.checksum
       });
       if (onProgress) onProgress(95, '校验完成，正在热切换至 v' + manifestInfo.latestVersion + '…');
       saveConfig({ currentVersion: manifestInfo.latestVersion });
