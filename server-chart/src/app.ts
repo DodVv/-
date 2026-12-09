@@ -17,11 +17,15 @@ import {
 } from './services/interpret-service';
 import type { LlmClient } from './services/llm';
 import { guideRoutes } from './guide/routes';
+import { faceRoutes } from './face/routes';
+import { tarotRoutes } from './tarot/routes';
+import type { VisionClient } from './face/vision-client';
 
 export interface AppDeps {
   config: AppConfig;
   repo: Repo;
   llm: LlmClient;
+  vision?: VisionClient;
   logger?: boolean;
 }
 
@@ -123,7 +127,7 @@ function summarize(record: ChartRecord) {
   };
 }
 
-export function buildApp({ config, repo, llm, logger = false }: AppDeps): FastifyInstance {
+export function buildApp({ config, repo, llm, vision, logger = false }: AppDeps): FastifyInstance {
   const app = Fastify({
     logger: logger ? { level: process.env.LOG_LEVEL || 'info' } : false,
     bodyLimit: config.bodyLimit,
@@ -338,6 +342,8 @@ export function buildApp({ config, repo, llm, logger = false }: AppDeps): Fastif
   });
 
   guideRoutes(app, { config, repo, llm, userIdOf });
+  faceRoutes(app, { config, vision });
+  tarotRoutes(app, { llm });
 
   return app;
 }

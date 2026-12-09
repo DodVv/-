@@ -368,7 +368,11 @@
   }
 
   function switchView(nextView, fromHand) {
-    if (nextView !== 'qimen') destroyLiuyaoStage();
+    if (nextView !== 'qimen') {
+      destroyLiuyaoStage();
+      if (ZQK.FacePanel && ZQK.FacePanel.unmount) ZQK.FacePanel.unmount();
+      if (ZQK.TarotPanel && ZQK.TarotPanel.unmount) ZQK.TarotPanel.unmount();
+    }
     State.set({ view: nextView, activeHand: nextView === 'portal' ? null : (fromHand || (nextView === 'qimen' ? 'left' : 'right')) });
     viewPortal.classList.add('is-active');
     viewPortal.classList.toggle('has-floating-sheet', nextView !== 'portal');
@@ -909,14 +913,22 @@
         ? '紫微经折'
         : qimenUi.tab === 'liuyao'
           ? '纸上乾坤'
-          : '奇门九宫';
+          : qimenUi.tab === 'face'
+            ? '观面相法'
+            : qimenUi.tab === 'tarot'
+              ? '塔罗占卜'
+              : '奇门九宫';
     }
     if (leftWsSub) {
       leftWsSub.textContent = qimenUi.tab === 'ziwei'
         ? '单指拨弧 · 右缘十二宫游标'
         : qimenUi.tab === 'liuyao'
           ? '纸上物理 · 立体白描倾屏滚钱'
-          : '宣纸暗格 · 洛书九宫与小六壬';
+          : qimenUi.tab === 'face'
+            ? '双入口采图 · 上传正面照片与实时取景抓拍'
+            : qimenUi.tab === 'tarot'
+              ? '标准 78 张伟特牌库 · 牌阵翻牌与 AI 解读'
+              : '宣纸暗格 · 洛书九宫与小六壬';
     }
     if (leftWsNav) {
       var btns = leftWsNav.querySelectorAll('[data-left-tab]');
@@ -2056,6 +2068,51 @@
 
   function renderQimenWorkspace() {
     syncLeftHeaderNav();
+
+    if (qimenUi.tab === 'face') {
+      destroyLiuyaoStage();
+      if (ZQK.TarotPanel && typeof ZQK.TarotPanel.unmount === 'function') {
+        ZQK.TarotPanel.unmount();
+      }
+      if (ZQK.FacePanel && typeof ZQK.FacePanel.mount === 'function') {
+        ZQK.FacePanel.mount(qimenMount, {
+          onBridgeToGuide: function (summaryText) {
+            strategyUi.bridge = null;
+            strategyUi.tab = 'ask';
+            strategyUi.customQuery = summaryText;
+            strategyUi.source = 'pending';
+            switchView('strategy', 'right');
+          }
+        });
+      }
+      return;
+    }
+
+    if (qimenUi.tab === 'tarot') {
+      destroyLiuyaoStage();
+      if (ZQK.FacePanel && typeof ZQK.FacePanel.unmount === 'function') {
+        ZQK.FacePanel.unmount();
+      }
+      if (ZQK.TarotPanel && typeof ZQK.TarotPanel.mount === 'function') {
+        ZQK.TarotPanel.mount(qimenMount, {
+          onBridgeToGuide: function (summaryText) {
+            strategyUi.bridge = null;
+            strategyUi.tab = 'ask';
+            strategyUi.customQuery = summaryText;
+            strategyUi.source = 'pending';
+            switchView('strategy', 'right');
+          }
+        });
+      }
+      return;
+    }
+
+    if (ZQK.FacePanel && typeof ZQK.FacePanel.unmount === 'function') {
+      ZQK.FacePanel.unmount();
+    }
+    if (ZQK.TarotPanel && typeof ZQK.TarotPanel.unmount === 'function') {
+      ZQK.TarotPanel.unmount();
+    }
 
     if (qimenUi.tab === 'ziwei') {
       destroyLiuyaoStage();

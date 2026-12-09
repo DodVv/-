@@ -1059,6 +1059,94 @@
       });
   }
 
+  function getFaceStatus() {
+    if (config.mode !== 'live') {
+      return Promise.resolve({
+        ready: true,
+        mode: 'mock',
+        model: 'mock',
+        maxImageBytes: 4 * 1024 * 1024,
+        supportedMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+        offline: true
+      });
+    }
+    return getJson('face_status', '/api/face/status');
+  }
+
+  function analyzeFace(body) {
+    var payload = body || {};
+    if (config.mode !== 'live') {
+      return Promise.resolve({
+        analysisId: 'local_mock_' + Date.now(),
+        captureMethod: payload.captureMethod === 'camera' ? 'camera' : 'upload',
+        model: 'mock',
+        fallback: true,
+        fallbackReason: 'OFFLINE_MOCK_MODE',
+        analyzedAt: new Date().toISOString(),
+        imageMeta: {
+          mimeType: payload.mimeType || 'image/jpeg',
+          bytes: Math.round(String(payload.imageBase64 || '').length * 0.75)
+        },
+        result: {
+          isValidFace: true,
+          qualityNote: '当前处于离线 Mock 模式，未请求远端视觉大模型。',
+          overallImpression: '离线占位解读：已成功完成采图与编码传参链路校验。切换至真实后端并配置视觉模型 Key 后即可获得真实面相解读。',
+          threeStops: {
+            upper: { label: '上停（天庭/额相）', scoreLabel: '离线占位', observation: '将依据额部轮廓与光线呈现客观观察。' },
+            middle: { label: '中停（眉眼鼻颧）', scoreLabel: '离线占位', observation: '将依据眉眼鼻颧比例呈现传统相学文化解析。' },
+            lower: { label: '下停（口唇人中下颌）', scoreLabel: '离线占位', observation: '将依据下颌与唇形神态呈现基础印象。' }
+          },
+          fiveOfficers: [
+            { name: '耳（采听官）', trait: '离线占位', interpretation: '待实测' },
+            { name: '眉（保寿官）', trait: '离线占位', interpretation: '待实测' },
+            { name: '眼（监察官）', trait: '离线占位', interpretation: '待实测' },
+            { name: '鼻（审辨官）', trait: '离线占位', interpretation: '待实测' },
+            { name: '口（出纳官）', trait: '离线占位', interpretation: '待实测' }
+          ],
+          highlights: ['离线演示模式下不调用外部视觉大模型 API', '请于右上角「接口配置」启用真实后端并填写视觉模型配置'],
+          suggestions: ['连接真实后端后，上传清晰正面照或实时取景抓拍即可分析']
+        },
+        safety: {
+          imageStored: false,
+          disclaimer: '面相分析仅作传统文化科普与个人自我觉察参考，不构成医疗、招聘或投资决策依据。',
+          warnings: ['当前为前端离线 Mock 模式']
+        }
+      });
+    }
+    return requestJson('face_analyze', 'POST', '/api/face/analyze', payload);
+  }
+
+  function getTarotSpreads() {
+    if (config.mode !== 'live') {
+      return Promise.resolve({
+        deckSize: 78,
+        majorCount: 22,
+        minorCount: 56,
+        spreads: [
+          { id: 'single', name: '单牌指引', cardCount: 1, description: '抽取 1 张牌，快速聚焦当下核心提醒。', positions: [{ index: 0, title: '核心指引', meaning: '当下最需要留意的主题' }] },
+          { id: 'three-time', name: '圣三角 · 时间流', cardCount: 3, description: '梳理过去起因、当下处境与近期趋势。', positions: [{ index: 0, title: '过去起因', meaning: '背景伏笔' }, { index: 1, title: '当下处境', meaning: '核心状态' }, { index: 2, title: '近期趋势', meaning: '演变走向' }] },
+          { id: 'three-mind', name: '现状拆解三牌', cardCount: 3, description: '拆解现状核心、潜在阻碍与行动建议。', positions: [{ index: 0, title: '现状核心', meaning: '当前切面' }, { index: 1, title: '潜在阻碍', meaning: '主要卡点' }, { index: 2, title: '行动建议', meaning: '应对姿态' }] }
+        ]
+      });
+    }
+    return getJson('tarot_spreads', '/api/tarot/spreads');
+  }
+
+  function drawTarot(body) {
+    var payload = body || { spreadId: 'three-time' };
+    if (config.mode !== 'live') {
+      return Promise.reject(new Error('请先在右上角「接口配置」切换到「真实后端」以启用完整 78 张塔罗牌阵'));
+    }
+    return requestJson('tarot_draw', 'POST', '/api/tarot/draw', payload);
+  }
+
+  function interpretTarot(body) {
+    if (config.mode !== 'live') {
+      return Promise.reject(new Error('请先在右上角「接口配置」切换到「真实后端」以启用 AI 解牌'));
+    }
+    return requestJson('tarot_interpret', 'POST', '/api/tarot/interpret', body || {});
+  }
+
   ZQK.ApiClient = {
     getConfig: getConfig,
     setConfig: setConfig,
@@ -1078,6 +1166,11 @@
     deleteGuide: deleteGuide,
     reviewGuide: reviewGuide,
     getTodayGuides: getTodayGuides,
-    divineLiuyao: divineLiuyao
+    divineLiuyao: divineLiuyao,
+    getFaceStatus: getFaceStatus,
+    analyzeFace: analyzeFace,
+    getTarotSpreads: getTarotSpreads,
+    drawTarot: drawTarot,
+    interpretTarot: interpretTarot
   };
 })(typeof window !== 'undefined' ? window : globalThis);

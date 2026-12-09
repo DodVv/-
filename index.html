@@ -158,7 +158,7 @@
           <div class="workspace-scroll">
             <div class="ws-stage" id="qimenWorkspaceMount"></div>
           </div>
-          <nav class="ws-arc-dock ws-arc-dock--qimen" id="leftWsNav" aria-label="左掌三器切换">
+          <nav class="ws-arc-dock ws-arc-dock--qimen" id="leftWsNav" aria-label="左掌五器切换">
             <button class="ws-arc-tab is-active" data-left-tab="ziwei">
               <span class="arc-name">紫微经折</span>
             </button>
@@ -167,6 +167,12 @@
             </button>
             <button class="ws-arc-tab" data-left-tab="qimen">
               <span class="arc-name">奇门九宫</span>
+            </button>
+            <button class="ws-arc-tab" data-left-tab="face">
+              <span class="arc-name">观面相法</span>
+            </button>
+            <button class="ws-arc-tab" data-left-tab="tarot">
+              <span class="arc-name">塔罗占卜</span>
             </button>
           </nav>
         </div>
@@ -275,6 +281,8 @@
           <tr><td><code>GET /api/guides · /today</code></td><td>右掌·问策历史、详情、删除与今日待办（已接入）</td></tr>
           <tr><td><code>POST /api/guide/review</code></td><td>右掌·行动复盘打卡与下步建议（已接入）</td></tr>
           <tr><td><code>POST /api/divine · /interpret</code></td><td>左掌·六爻京房装卦与 DeepSeek 解卦（<code>server-divine</code> 已接入）</td></tr>
+          <tr><td><code>POST /api/face/analyze</code></td><td>左掌·面相视觉分析（支持上传正面照片与实时取景抓拍）</td></tr>
+          <tr><td><code>POST /api/tarot/draw · /interpret</code></td><td>左掌·标准 78 张塔罗牌阵抽牌与 AI 解牌</td></tr>
         </tbody>
       </table>
     </div>
@@ -291,6 +299,8 @@
   <script defer src="js/core/liuyao3d.js?v=107"></script>
   <script defer src="js/core/maoEngine.js?v=107"></script>
   <script defer src="js/core/apiClient.js?v=107"></script>
+  <script defer src="js/core/facePanel.js?v=107"></script>
+  <script defer src="js/core/tarotPanel.js?v=107"></script>
   <script defer src="js/core/clenchController.js?v=107"></script>
   <script defer src="js/v1/fontsV1.js?v=107"></script>
   <script defer src="js/v1/handTrack.js?v=107"></script>

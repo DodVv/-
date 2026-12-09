@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 export type LlmMode = 'mock' | 'deepseek';
+export type VisionMode = 'mock' | 'openai';
 
 /**
  * 读取工作目录下的 .env（不存在就跳过）。
@@ -39,6 +40,17 @@ export interface LlmConfig {
   timeoutMs: number;
 }
 
+export interface VisionConfig {
+  mode: VisionMode;
+  apiKey?: string;
+  baseUrl: string;
+  model: string;
+  maxTokens: number;
+  temperature: number;
+  timeoutMs: number;
+  maxImageBytes: number;
+}
+
 export interface AppConfig {
   host: string;
   port: number;
@@ -53,6 +65,7 @@ export interface AppConfig {
   /** 解读结果缓存开关 */
   interpretCache: boolean;
   llm: LlmConfig;
+  vision: VisionConfig;
   /** 请求体上限（字节） */
   bodyLimit: number;
 }
@@ -75,6 +88,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error('LLM_MODE=deepseek 时必须配置 DEEPSEEK_API_KEY');
   }
 
+  const llmTemperature = Number.isFinite(Number(env.LLM_TEMPERATURE)) ? Number(env.LLM_TEMPERATURE) : 0.7;
+  const visionApiKey = env.VISION_API_KEY || undefined;
+  const visionMode: VisionMode =
+    env.VISION_MODE === 'mock'
+      ? 'mock'
+      : env.VISION_MODE === 'openai'
+        ? 'openai'
+        : visionApiKey
+          ? 'openai'
+          : 'mock';
+  const visionTemperature = Number.isFinite(Number(env.VISION_TEMPERATURE)) ? Number(env.VISION_TEMPERATURE) : 0.4;
+
   return {
     host: env.HOST || '127.0.0.1',
     port: intFromEnv(env.PORT, 8787),
@@ -90,8 +115,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       baseUrl: env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com',
       model: env.DEEPSEEK_MODEL || 'deepseek-chat',
       maxTokens: intFromEnv(env.LLM_MAX_TOKENS, 900),
-      temperature: Number.isFinite(Number(env.LLM_TEMPERATURE)) ? Number(env.LLM_TEMPERATURE) : 0.7,
+      temperature: llmTemperature,
       timeoutMs: intFromEnv(env.LLM_TIMEOUT_MS, 60_000),
+    },
+    vision: {
+      mode: visionMode,
+      apiKey: visionApiKey,
+      baseUrl: env.VISION_BASE_URL || 'https://api.openai.com/v1',
+      model: env.VISION_MODEL || 'gpt-4o-mini',
+      maxTokens: intFromEnv(env.VISION_MAX_TOKENS, 1200),
+      temperature: visionTemperature,
+      timeoutMs: intFromEnv(env.VISION_TIMEOUT_MS, 60_000),
+      maxImageBytes: intFromEnv(env.VISION_MAX_IMAGE_BYTES, 4 * 1024 * 1024),
     },
   };
 }

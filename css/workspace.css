@@ -253,6 +253,16 @@ body[data-device="mobile"] .ws-cosmos-stage {
   -webkit-backdrop-filter: blur(10px);
 }
 
+.ws-arc-dock--qimen {
+  width: min(468px, calc(100% - 20px));
+}
+
+.ws-arc-dock--qimen .ws-arc-tab {
+  padding: 6px 4px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
 .ws-arc-tab {
   appearance: none;
   border: none;
