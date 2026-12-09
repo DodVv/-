@@ -202,8 +202,18 @@
       }
     }
 
+    function handleCancel() {
+      var st = ZQK.State.data;
+      pressMeta[hand].active = false;
+      pressMeta[hand].triggered = false;
+      st.isCharging[hand] = false;
+      if (st.view === 'portal') {
+        st.targetClench[hand] = 0;
+      }
+    }
+
     el.addEventListener('pointerup', handleRelease);
-    el.addEventListener('pointercancel', handleRelease);
+    el.addEventListener('pointercancel', handleCancel);
 
     // 键盘回车/空格无障碍触发
     el.addEventListener('keydown', function (e) {

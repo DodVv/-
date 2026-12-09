@@ -778,9 +778,25 @@ body[data-theme="v1"][data-color-mode="day"][data-viewport="mobile"] .hand-canva
   background: linear-gradient(180deg, rgba(243, 241, 232, 0) 0%, rgba(243, 241, 232, 0.82) 54%, #F3F1E8 94%);
 }
 
-/* 手机竖屏 390×844 / 手机窄屏紧凑适配 */
+/* 手机竖屏 390×844 / 手机窄屏紧凑适配（桌面仿真保留 44px 顶距；真机按安全区 + 顶栏高度同步下移防叠字） */
 body[data-theme="v1"][data-viewport="mobile"] .v1-center-crest {
   top: 44px;
+}
+body[data-theme="v1"][data-device="mobile"] .v1-center-crest {
+  top: calc(var(--safe-top) + var(--topbar-h) + 10px);
+}
+body[data-theme="v1"][data-device="mobile"] .topbar-brand {
+  display: none;
+}
+body[data-theme="v1"][data-device="mobile"] .topbar-controls {
+  width: 100%;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+body[data-theme="v1"][data-device="mobile"] .topbar-utility-group {
+  margin-left: auto;
+  gap: 6px;
 }
 body[data-theme="v1"][data-viewport="mobile"] .v1-seal-stamp {
   display: none !important;
@@ -820,8 +836,8 @@ body[data-theme="v1"][data-viewport="mobile"] .charge-badge {
     background: rgba(252, 250, 244, 0.92);
   }
   body[data-theme="v1"] .global-topbar {
-    padding: calc(var(--safe-top) + 2px) 12px 0;
-    justify-content: flex-end;
+    padding: var(--safe-top) max(14px, var(--safe-right)) 0 max(14px, var(--safe-left));
+    justify-content: space-between;
   }
   body[data-theme="v1"] .topbar-brand {
     display: none;
@@ -830,12 +846,19 @@ body[data-theme="v1"][data-viewport="mobile"] .charge-badge {
     width: 100%;
     justify-content: space-between;
     flex-wrap: nowrap;
-    gap: 5px;
+    gap: 8px;
+  }
+  body[data-theme="v1"] .topbar-utility-group {
+    margin-left: auto;
+    gap: 6px;
   }
   body[data-theme="v1"] .segmented-group--viewport {
     display: none !important;
   }
-  body[data-theme="v1"] .v1-center-crest { top: calc(var(--safe-top) + 48px); }
+  body[data-theme="v1"] .v1-center-crest,
+  body[data-theme="v1"][data-viewport="mobile"] .v1-center-crest {
+    top: calc(var(--safe-top) + var(--topbar-h) + 10px);
+  }
   body[data-theme="v1"] .v1-seal-stamp,
   body[data-theme="v1"] .v1-side-plaque,
   body[data-theme="v1"] .v1-bottom-tip { display: none !important; }

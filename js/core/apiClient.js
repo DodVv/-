@@ -109,12 +109,14 @@
     return config.baseUrl + cleanPath;
   }
 
-  function buildHeaders() {
+  function buildHeaders(hasBody) {
     var headers = {
-      'Content-Type': 'application/json',
       Accept: 'text/event-stream, application/json',
       'x-user-id': config.userId || DEFAULT_CONFIG.userId
     };
+    if (hasBody) {
+      headers['Content-Type'] = 'application/json';
+    }
     if (config.token) {
       headers.Authorization = /^Bearer\s+/i.test(config.token) ? config.token : 'Bearer ' + config.token;
     }
@@ -131,15 +133,20 @@
 
   function createChannelSignal(channel) {
     abortChannel(channel);
-    if (typeof AbortController === 'undefined') return { controller: null, signal: undefined, clear: function () {} };
+    if (typeof AbortController === 'undefined') {
+      return { controller: null, signal: undefined, isTimedOut: function () { return false; }, clear: function () {} };
+    }
     var controller = new AbortController();
+    var timedOut = false;
     activeControllers[channel] = controller;
     var timer = setTimeout(function () {
+      timedOut = true;
       try { controller.abort(); } catch (_) {}
     }, config.timeoutMs);
     return {
       controller: controller,
       signal: controller.signal,
+      isTimedOut: function () { return timedOut; },
       clear: function () {
         clearTimeout(timer);
         if (activeControllers[channel] === controller) delete activeControllers[channel];
@@ -228,7 +235,7 @@
     var guard = createChannelSignal(channel);
     return fetch(buildUrl(path), {
       method: 'POST',
-      headers: buildHeaders(),
+      headers: buildHeaders(true),
       body: JSON.stringify(body || {}),
       signal: guard.signal
     })
@@ -254,8 +261,10 @@
       })
       .catch(function (err) {
         if (err && err.name === 'AbortError') {
-          var abortErr = new Error('请求已取消或超时');
-          abortErr.isAbort = true;
+          var isTo = guard.isTimedOut();
+          var abortErr = new Error(isTo ? '后端请求超时，请稍后重试' : '请求已取消');
+          abortErr.isTimeout = isTo;
+          abortErr.isAbort = !isTo;
           throw abortErr;
         }
         throw err;
@@ -390,8 +399,8 @@
   }
 
   function probeHealthPath(path, signal, started) {
-    var headers = {};
-    if (config.token) headers.Authorization = buildHeaders().Authorization;
+    var headers = { Accept: 'application/json' };
+    if (config.token) headers.Authorization = buildHeaders(false).Authorization;
     return fetch(buildUrl(path), {
       method: 'GET',
       headers: headers,
@@ -404,23 +413,25 @@
         throw err;
       }
       return res.text().then(function (txt) {
-        var detail = txt.slice(0, 90) || 'OK';
-        try {
-          var obj = JSON.parse(txt);
-          if (obj && typeof obj === 'object') {
-            var bits = [path];
-            if (obj.repo) bits.push(obj.repo);
-            if (obj.llm) bits.push(obj.llm);
-            if (obj.model) bits.push(obj.model);
-            detail = bits.join(' · ');
-          }
-        } catch (_) {}
-        return { ok: true, latencyMs: latencyMs, detail: detail };
+        var obj = null;
+        try { obj = JSON.parse(txt); } catch (_) {}
+        if (!obj || typeof obj !== 'object' || (obj.ok !== true && obj.status !== 'ok')) {
+          throw new Error('健康接口未返回有效 JSON（疑似命中静态页面）');
+        }
+        var bits = [path];
+        if (obj.repo) bits.push(obj.repo);
+        if (obj.llm) bits.push(obj.llm);
+        if (obj.model) bits.push(obj.model);
+        return { ok: true, latencyMs: latencyMs, detail: bits.join(' · ') };
       });
     });
   }
 
   function checkHealth() {
+    var isNative = !!(root.Capacitor && typeof root.Capacitor.isNativePlatform === 'function' && root.Capacitor.isNativePlatform());
+    if (isNative && !config.baseUrl) {
+      return Promise.resolve({ ok: false, latencyMs: 0, detail: '手机端请先填写后端地址（局域网 IP 或公网域名）' });
+    }
     var started = performance.now();
     var guard = createChannelSignal('health');
     // 优先探测队友 server-chart 的 /healthz，若 404 再兼容探测 /api/health
@@ -444,51 +455,16 @@
     var nums = params && params.nums;
     var question = (params && params.question) || '';
 
-    if (config.mode === 'live') {
-      return postWithStreamFallback('qimen', '/api/qimen/divinate', {
-        mode: mode,
-        nums: nums || null,
-        question: question,
-        timestamp: new Date().toISOString()
-      }, hooks).then(function (data) {
-        // 兼容后端仅返回部分字段：缺省部分用本地引擎补齐，保证 UI 永不崩盘
-        var fallbackXlr = ZQK.QiMen.divinateXiaoLiuRen(mode, nums, question);
-        var fallbackPan = ZQK.QiMen.buildQiMenPan(new Date(), fallbackXlr.inputs[2]);
-        return {
-          source: 'live',
-          xlrResult: (data && data.xlrResult) || fallbackXlr,
-          panResult: (data && data.panResult) || fallbackPan,
-          aiText: (data && (data.aiText || data.interpretation || data.reply)) || ''
-        };
-      }).catch(function () {
-        // 后端不可达或接口未部署时自动降级本地奇门引擎，保证手机/网页始终顺滑可用
-        var fallbackXlr = ZQK.QiMen.divinateXiaoLiuRen(mode, nums, question);
-        var fallbackPan = ZQK.QiMen.buildQiMenPan(new Date(), fallbackXlr.inputs[2]);
-        var qHintLocal = question ? '针对所问「' + question.slice(0, 28) + '」：' : '';
-        var localAi =
-          qHintLocal +
-          fallbackXlr.finalGod.name + '落于' + fallbackXlr.finalGod.finger + '，配合时盘' + fallbackPan.dunLabel +
-          '（值使' + fallbackPan.zhiShiDoor + '）。' + fallbackXlr.finalGod.advice;
-        if (hooks && hooks.onChunk) hooks.onChunk(localAi, localAi);
-        return {
-          source: 'mock',
-          xlrResult: fallbackXlr,
-          panResult: fallbackPan,
-          aiText: localAi
-        };
-      });
-    }
-
+    // 奇门九宫与小六壬当前采用纯本地实时算法推演（避免向未注册的 /api/qimen/divinate 发出无效 404 请求）
     var xlr = ZQK.QiMen.divinateXiaoLiuRen(mode, nums, question);
     var pan = ZQK.QiMen.buildQiMenPan(new Date(), xlr.inputs[2]);
     var qHint = question ? '针对所问「' + question.slice(0, 28) + '」：' : '';
-    var mockAi =
+    var localAi =
       qHint +
       xlr.finalGod.name + '落于' + xlr.finalGod.finger + '，配合时盘' + pan.dunLabel +
-      '（值使' + pan.zhiShiDoor + '）。' + xlr.finalGod.advice +
-      '（当前为本地 Mock 推演，接入后端后此处将实时流式输出大模型解盘）';
+      '（值使' + pan.zhiShiDoor + '）。' + xlr.finalGod.advice;
 
-    return simulateStream('qimen', mockAi, hooks, function (fullText) {
+    return simulateStream('qimen', localAi, hooks, function (fullText) {
       return {
         source: 'mock',
         xlrResult: xlr,
@@ -594,12 +570,13 @@
 
   function requestJson(channel, method, path, body) {
     var guard = createChannelSignal(channel);
+    var hasBody = body !== undefined;
     var init = {
       method: method,
-      headers: buildHeaders(),
+      headers: buildHeaders(hasBody),
       signal: guard.signal
     };
-    if (body !== undefined) init.body = JSON.stringify(body);
+    if (hasBody) init.body = JSON.stringify(body);
     return fetch(buildUrl(path), init)
       .then(function (res) {
         if (!res.ok) {
@@ -610,6 +587,16 @@
           });
         }
         return res.json();
+      })
+      .catch(function (err) {
+        if (err && err.name === 'AbortError') {
+          var isTo = guard.isTimedOut();
+          var abortErr = new Error(isTo ? '后端请求超时，请稍后重试' : '请求已取消');
+          abortErr.isTimeout = isTo;
+          abortErr.isAbort = !isTo;
+          throw abortErr;
+        }
+        throw err;
       })
       .finally(function () {
         guard.clear();
@@ -928,22 +915,25 @@
     if (config.mode !== 'live' || String(id || '').indexOf('local_') === 0) {
       var found = loadLocalChartList().filter(function (x) { return x.id === id; })[0];
       if (found) return Promise.resolve(found);
-      return Promise.resolve(buildLocalZiweiChart({}));
+      return Promise.reject(new Error('未找到对应的本地命盘档案'));
     }
-    return getJson('ziwei_detail', '/api/charts/' + encodeURIComponent(id)).catch(function () {
+    return getJson('ziwei_detail', '/api/charts/' + encodeURIComponent(id)).catch(function (err) {
       var foundLocal = loadLocalChartList().filter(function (x) { return x.id === id; })[0];
-      return foundLocal || buildLocalZiweiChart({});
+      if (foundLocal) return foundLocal;
+      throw err;
     });
   }
 
   function deleteChart(id) {
-    var next = loadLocalChartList().filter(function (x) { return x.id !== id; });
-    saveLocalChartList(next);
     if (config.mode !== 'live' || String(id || '').indexOf('local_') === 0) {
+      var nextLocal = loadLocalChartList().filter(function (x) { return x.id !== id; });
+      saveLocalChartList(nextLocal);
       return Promise.resolve({ ok: true });
     }
-    return requestJson('ziwei_delete', 'DELETE', '/api/charts/' + encodeURIComponent(id)).catch(function () {
-      return { ok: true };
+    return requestJson('ziwei_delete', 'DELETE', '/api/charts/' + encodeURIComponent(id)).then(function (res) {
+      var next = loadLocalChartList().filter(function (x) { return x.id !== id; });
+      saveLocalChartList(next);
+      return res;
     });
   }
 

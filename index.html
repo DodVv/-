@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>掌中乾坤 · 双掌玄仪</title>
-  <link rel="stylesheet" href="css/base.css?v=105" />
-  <link rel="stylesheet" href="css/v1-jinshi.css?v=105" />
-  <link rel="stylesheet" href="css/workspace.css?v=105" />
+  <link rel="stylesheet" href="css/base.css?v=106" />
+  <link rel="stylesheet" href="css/v1-jinshi.css?v=106" />
+  <link rel="stylesheet" href="css/workspace.css?v=106" />
 </head>
 <body data-theme="v1" data-color-mode="day" data-viewport="wide">
 
@@ -29,17 +29,19 @@
         <button class="ctrl-btn" data-set-viewport="mobile">手机真机 390×844</button>
       </div>
 
-      <button class="ctrl-btn ctrl-btn--outline" id="btnSensorToggle" title="开启或静默手机水平仪与摇一摇传感">
-        <span id="sensorIcon">◎</span> <span class="hide-on-mobile">传感</span>
-      </button>
+      <div class="topbar-utility-group">
+        <button class="ctrl-btn ctrl-btn--outline ctrl-btn--icon" id="btnSensorToggle" title="开启或静默手机水平仪与摇一摇传感" aria-label="传感开关">
+          <span id="sensorIcon">◎</span> <span class="hide-on-mobile">传感</span>
+        </button>
 
-      <button class="ctrl-btn ctrl-btn--outline" id="btnAudioToggle" title="切换攥拳音效">
-        <span id="audioIcon">♪</span> <span class="hide-on-mobile">清音</span>
-      </button>
+        <button class="ctrl-btn ctrl-btn--outline ctrl-btn--icon" id="btnAudioToggle" title="切换攥拳音效" aria-label="音效开关">
+          <span id="audioIcon">♪</span> <span class="hide-on-mobile">清音</span>
+        </button>
 
-      <button class="ctrl-btn ctrl-btn--outline" id="btnOpenApiConfig" title="配置后端接口与手机一键热更新">
-        <span class="hide-on-mobile">系统 · </span><span id="apiModeLabel">Mock</span>
-      </button>
+        <button class="ctrl-btn ctrl-btn--outline" id="btnOpenApiConfig" title="配置后端接口与手机一键热更新">
+          <span class="hide-on-mobile">系统 · </span><span id="apiModeLabel">Mock</span>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -222,7 +224,7 @@
       <div class="ota-card" id="otaPanel">
         <div class="ota-card-head">
           <span class="ota-card-title">前端一键热更新（OTA）</span>
-          <span class="ota-ver-pill" id="otaCurrentVer">v1.0.4</span>
+          <span class="ota-ver-pill" id="otaCurrentVer">v1.0.5</span>
         </div>
         <div class="ota-card-desc" id="otaStatusText">连接 GitHub Releases，后续修改前端样式无需重装 APK / IPA。</div>
         <div class="ota-progress-bar" id="otaProgressWrap" style="display:none;">
@@ -279,19 +281,19 @@
   </aside>
 
   <!-- 离线 3D 物理引擎（Three.js + cannon-es）与经典脚本按依赖顺序加载 -->
-  <script defer src="js/vendor/three-cannon.js?v=105"></script>
-  <script defer src="js/core/state.js?v=105"></script>
-  <script defer src="js/core/otaUpdater.js?v=105"></script>
-  <script defer src="js/core/motionController.js?v=105"></script>
-  <script defer src="js/core/qimen.js?v=105"></script>
-  <script defer src="js/core/liuyao.js?v=105"></script>
-  <script defer src="js/core/liuyao3d.js?v=105"></script>
-  <script defer src="js/core/maoEngine.js?v=105"></script>
-  <script defer src="js/core/apiClient.js?v=105"></script>
-  <script defer src="js/core/clenchController.js?v=105"></script>
-  <script defer src="js/v1/fontsV1.js?v=105"></script>
-  <script defer src="js/v1/handTrack.js?v=105"></script>
-  <script defer src="js/v1/handArtV1.js?v=105"></script>
-  <script defer src="js/app.js?v=105"></script>
+  <script defer src="js/vendor/three-cannon.js?v=106"></script>
+  <script defer src="js/core/state.js?v=106"></script>
+  <script defer src="js/core/otaUpdater.js?v=106"></script>
+  <script defer src="js/core/motionController.js?v=106"></script>
+  <script defer src="js/core/qimen.js?v=106"></script>
+  <script defer src="js/core/liuyao.js?v=106"></script>
+  <script defer src="js/core/liuyao3d.js?v=106"></script>
+  <script defer src="js/core/maoEngine.js?v=106"></script>
+  <script defer src="js/core/apiClient.js?v=106"></script>
+  <script defer src="js/core/clenchController.js?v=106"></script>
+  <script defer src="js/v1/fontsV1.js?v=106"></script>
+  <script defer src="js/v1/handTrack.js?v=106"></script>
+  <script defer src="js/v1/handArtV1.js?v=106"></script>
+  <script defer src="js/app.js?v=106"></script>
 </body>
 </html>

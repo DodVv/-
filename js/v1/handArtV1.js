@@ -122,7 +122,6 @@
     HD_ASSETS.openInk = loadImg('assets/hd_hands/left-open-ink-2k.webp?v=' + HD_VER);
     HD_ASSETS.openMask = loadImg('assets/hd_hands/left-open-mask-2k.webp?v=' + HD_VER);
     HD_ASSETS.fallbackOpen = loadImg('assets/v1-left-open.png?v=clench5');
-    HD_ASSETS.fallbackFist = loadImg('assets/v1-left-fist.png?v=clench5');
     for (var si = 0; si < SEQ_COUNT; si++) {
       var idxStr = pad2(si);
       HD_ASSETS.seqInk.push(loadImg('assets/hd_hands/left-seq-ink-' + idxStr + '.webp?v=' + HD_VER));

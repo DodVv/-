@@ -141,6 +141,7 @@
     aiError: '',
     guideSeed: null,
     loadingBackend: false,
+    requestSeq: 0,
     stage: null,
     autoTimer: null
   };
@@ -1847,6 +1848,7 @@
     if (liuyaoUi.yaos.length < 6) return;
     liuyaoUi.result = LiuYao.buildResult(liuyaoUi.yaos, liuyaoUi.question);
     liuyaoUi.autoRolling = false;
+    var reqSeq = ++liuyaoUi.requestSeq;
     liuyaoUi.serverChart = null;
     liuyaoUi.aiText = '';
     liuyaoUi.aiError = '';
@@ -1861,6 +1863,7 @@
         question: liuyaoUi.question || '',
         yaos: liuyaoUi.yaos.map(function (y) { return y.sum; })
       }).then(function (r) {
+        if (reqSeq !== liuyaoUi.requestSeq) return;
         liuyaoUi.loadingBackend = false;
         if (r && !r.fallback && r.title) {
           liuyaoUi.sourceLabel = r.model
@@ -2006,6 +2009,11 @@
     if (btnReset) {
       btnReset.addEventListener('click', function () {
         if (liuyaoUi.autoTimer) { clearTimeout(liuyaoUi.autoTimer); liuyaoUi.autoTimer = null; }
+        liuyaoUi.requestSeq += 1;
+        if (ApiClient && ApiClient.abortChannel) {
+          ApiClient.abortChannel('liuyao_divine');
+          ApiClient.abortChannel('liuyao_interpret');
+        }
         liuyaoUi.autoRolling = false;
         liuyaoUi.yaos = [];
         liuyaoUi.result = null;
@@ -2824,13 +2832,25 @@
   // 传感器开关（水平仪召手 + 摇一摇摇龟 + 轻度 3D 视差）
   var btnSensor = document.getElementById('btnSensorToggle');
   var sensorIcon = document.getElementById('sensorIcon');
+  function syncSensorBtn(enabled) {
+    State.set({ sensorEnabled: !!enabled });
+    if (sensorIcon) sensorIcon.textContent = enabled ? '◎' : '◌';
+    if (btnSensor) btnSensor.style.opacity = enabled ? '1' : '0.52';
+  }
   if (btnSensor) {
     btnSensor.addEventListener('click', function () {
       var next = !State.data.sensorEnabled;
-      State.set({ sensorEnabled: next });
-      if (sensorIcon) sensorIcon.textContent = next ? '◎' : '◌';
-      btnSensor.style.opacity = next ? '1' : '0.52';
-      if (next && Motion) Motion.requestPermission();
+      if (!next) {
+        syncSensorBtn(false);
+        return;
+      }
+      if (Motion && typeof Motion.requestPermission === 'function') {
+        Promise.resolve(Motion.requestPermission()).then(function (granted) {
+          syncSensorBtn(granted !== false);
+        });
+      } else {
+        syncSensorBtn(true);
+      }
     });
   }
 

@@ -9,7 +9,7 @@
   var ZQK = (root.ZQK = root.ZQK || {});
 
   var STORAGE_KEY = 'zqk_ota_config_v1';
-  var BUILTIN_VERSION = '1.0.4';
+  var BUILTIN_VERSION = '1.0.5';
   var DEFAULT_MANIFEST_URLS = [
     'https://raw.githubusercontent.com/DodVv/-/main/ota/manifest.json',
     'https://dodvv.github.io/-/ota/manifest.json',
@@ -83,8 +83,9 @@
       await updater.notifyAppReady();
       if (typeof updater.current === 'function') {
         var cur = await updater.current();
-        if (cur && cur.bundle && cur.bundle.version && cur.bundle.version !== 'builtin') {
-          saveConfig({ currentVersion: cur.bundle.version });
+        if (cur && cur.bundle && cur.bundle.version) {
+          var nextVer = cur.bundle.version === 'builtin' ? BUILTIN_VERSION : cur.bundle.version;
+          saveConfig({ currentVersion: nextVer });
         }
       }
     } catch (err) {
@@ -110,6 +111,10 @@
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         var json = await resp.json();
         if (json && json.version && json.url) {
+          var hasValidSha = typeof json.checksum === 'string' && /^[a-f0-9]{64}$/i.test(json.checksum.trim());
+          if (isNativeApp() && !hasValidSha) {
+            throw new Error('该更新源清单缺少有效 SHA-256 校验和，自动尝试备用源');
+          }
           return { ok: true, manifest: json, sourceUrl: u };
         }
         throw new Error('manifest 格式缺少 version 或 url');
@@ -174,8 +179,8 @@
         checksum: manifestInfo.checksum
       });
       if (onProgress) onProgress(95, '校验完成，正在热切换至 v' + manifestInfo.latestVersion + '…');
-      saveConfig({ currentVersion: manifestInfo.latestVersion });
       await updater.set(bundle);
+      saveConfig({ currentVersion: manifestInfo.latestVersion });
       return { ok: true, version: manifestInfo.latestVersion };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };
