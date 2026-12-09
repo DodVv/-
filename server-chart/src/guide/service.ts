@@ -221,8 +221,19 @@ export async function guide(
 
   const { res } = await generateWithFallback(req, deps);
 
+  // 验证 nextReviewAt；模型返回非法日期时使用默认值（3 天后）
+  if (res.actionPlan.nextReviewAt) {
+    const date = new Date(res.actionPlan.nextReviewAt);
+    if (isNaN(date.getTime())) {
+      res.actionPlan.nextReviewAt = new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString();
+    }
+  }
+
+  if (req.options?.save === false) return { ...res, guideId: null };
+
   const record: GuideRecord = {
-    id: res.guideId,
+    // 所有生成器都会提供 ID；匿名分支已在上方返回，故此处必为字符串。
+    id: res.guideId!,
     userId: req.context.userId,
     createdAt: res.createdAt,
     inputJson: JSON.stringify(req),
@@ -277,6 +288,18 @@ export async function reviewGuide(
   userId: string,
   deps: Pick<GuideDeps, 'repo'>,
 ): Promise<ReviewResult_> {
+  // 路由层之外也验证 completedAt，避免其他调用方写入非法时间
+  if (input.completedAt) {
+    const date = new Date(input.completedAt);
+    if (isNaN(date.getTime())) {
+      throw new BadRequestError('INVALID_COMPLETED_AT', 'completedAt 必须是有效的 ISO 8601 时间戳');
+    }
+    // 不允许未来时间（超过当前时间 5 分钟）
+    if (date.getTime() > Date.now() + 5 * 60 * 1000) {
+      throw new BadRequestError('INVALID_COMPLETED_AT', 'completedAt 不能是未来时间');
+    }
+  }
+
   const rec = await deps.repo.getGuide(input.guideId, userId);
   if (!rec) throw new BadRequestError('GUIDE_NOT_FOUND', '行动引导记录不存在');
 

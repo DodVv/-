@@ -97,10 +97,20 @@ function buildUnknowns(req: GuideRequest, factCount: number): UnknownItem[] {
 /** 正文复述 */
 function buildRestatement(req: GuideRequest): string {
   const q = req.userQuestion?.trim();
-  const h = req.divinationHypothesis?.statement?.trim();
-  if (q && h) return `我理解你要解决的是：${q}（同时你拿到了这条解读：「${h.slice(0, 40)}」）`;
+  const h = req.divinationHypothesis;
+  const statement = h?.statement?.trim();
+  const hint = h?.structuredHint;
+  const hintParts = [
+    hint?.hexagram ? `卦名「${hint.hexagram}」` : '',
+    hint?.mingGongBranch !== undefined ? `命宫地支 ${hint.mingGongBranch}` : '',
+    hint?.wuxingJuName ? `五行局「${hint.wuxingJuName}」` : '',
+    hint?.mainStars?.length ? `主星「${hint.mainStars.join('、')}」` : '',
+    hint?.patterns?.length ? `格局「${hint.patterns.join('、')}」` : '',
+  ].filter(Boolean);
+  const hintText = hintParts.length > 0 ? `；结构化提示：${hintParts.join('，')}` : '';
+  if (q && statement) return `我理解你要解决的是：${q}（同时你拿到了这条解读：「${statement.slice(0, 40)}」${hintText}，它们仅作假说参考）`;
   if (q) return `我理解你要解决的是：${q}`;
-  if (h) return `你拿到了一条解读：「${h.slice(0, 60)}」，我把它当作一个待验证的说法，先看它能落成什么行动。`;
+  if (statement) return `你拿到了一条解读：「${statement.slice(0, 60)}」${hintText}，我把它当作一个待验证的说法，先看它能落成什么行动。`;
   return '你还没有提供具体信息，我先给一个最小的下一步。';
 }
 

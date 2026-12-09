@@ -47,6 +47,12 @@ export function chartFingerprint(chart: ZiweiChart): unknown {
     ming: chart.mingGongBranch,
     shen: chart.shenGongBranch,
     ju: chart.wuxingJu,
+    currentAge: chart.currentAge,
+    currentDaXianIndex: chart.currentDaXianIndex,
+    lunarYear: chart.lunarInfo?.lunarYear,
+    lunarMonth: chart.lunarInfo?.lunarMonth,
+    lunarDay: chart.lunarInfo?.lunarDay,
+    isLeapMonth: chart.lunarInfo?.isLeapMonth,
     palaces: [...chart.palaces]
       .sort((a, b) => a.branch - b.branch)
       .map((p) => [
@@ -306,7 +312,9 @@ export interface InterpretResult {
   usage?: LlmUsage;
 }
 
-export async function interpretChart(
+const inflightRequests = new Map<string, Promise<InterpretResult>>();
+
+async function doInterpretChart(
   chart: ZiweiChart,
   topic: TopicKey,
   deps: {
@@ -356,4 +364,31 @@ export async function interpretChart(
     basis: prompt.basis,
     usage: completion.usage,
   };
+}
+
+export async function interpretChart(
+  chart: ZiweiChart,
+  topic: TopicKey,
+  deps: {
+    repo: Repo;
+    llm: LlmClient;
+    config: AppConfig;
+    refresh?: boolean;
+    targetYear?: number;
+    question?: string;
+  },
+): Promise<InterpretResult> {
+  const hash = chartHash(chart);
+  const cacheTopicKey = buildCacheTopicKey(topic, { targetYear: deps.targetYear, question: deps.question });
+  const key = `${hash}:${cacheTopicKey}:${deps.llm.model}:${PROMPT_VERSION}`;
+  const inflight = inflightRequests.get(key);
+  if (inflight) return inflight;
+
+  const promise = doInterpretChart(chart, topic, deps);
+  inflightRequests.set(key, promise);
+  try {
+    return await promise;
+  } finally {
+    inflightRequests.delete(key);
+  }
 }

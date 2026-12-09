@@ -130,7 +130,7 @@ const reviewBodySchema = {
     guideId: { type: 'string', maxLength: 64 },
     result: { type: 'string', enum: ['done', 'partial', 'not-done'] },
     note: { type: 'string', maxLength: 500 },
-    completedAt: { type: 'string' },
+    completedAt: { type: 'string', format: 'date-time' },
   },
 } as const;
 
@@ -151,8 +151,13 @@ export function guideRoutes(app: FastifyInstance, deps: GuideRouteDeps): void {
     const userId = userIdOf(request, config.userIdHeader);
     const body = request.body as GuideRequest;
 
-    // 以请求头为准，防止前端伪造 context.userId 越权
-    const req: GuideRequest = { ...body, context: { ...body.context, userId } };
+    // 以请求头为准，防止前端伪造 context.userId 越权；匿名请求默认不落库
+    const save = userId !== 'anonymous' || config.allowAnonymousSave;
+    const req: GuideRequest = {
+      ...body,
+      context: { ...body.context, userId },
+      options: { ...body.options, save },
+    };
     return guide(req, services);
   });
 

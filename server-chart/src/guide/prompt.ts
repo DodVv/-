@@ -81,6 +81,14 @@ function buildUser(req: GuideRequest): string {
     if (h.topic) lines.push(`主题：${String(h.topic)}`);
     lines.push(`原文：${h.statement}`);
     if (h.source?.model) lines.push(`（该结论由 ${h.source.model} 生成，promptVersion=${h.source.promptVersion ?? '未知'}）`);
+    if (h.structuredHint) {
+      const hint = h.structuredHint;
+      if (hint.hexagram) lines.push(`卦名：${hint.hexagram}`);
+      if (hint.mingGongBranch !== undefined) lines.push(`命宫地支：${hint.mingGongBranch}`);
+      if (hint.wuxingJuName) lines.push(`五行局：${hint.wuxingJuName}`);
+      if (hint.mainStars?.length) lines.push(`主星：${hint.mainStars.join('、')}`);
+      if (hint.patterns?.length) lines.push(`格局：${hint.patterns.join('、')}`);
+    }
     lines.push('');
   }
 

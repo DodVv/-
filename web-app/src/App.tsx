@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Info } from 'lucide-react';
 import { chartApi, getStoredUserId, setStoredUserId } from './api/client';
 import { BirthFormPanel } from './components/BirthFormPanel';
@@ -101,6 +101,10 @@ export default function App() {
   const [activeDaXian, setActiveDaXian] = useState<DaXian | null>(null);
   const [seedInterpret, setSeedInterpret] = useState<InterpretResponse | null>(null);
   const [seedDivine, setSeedDivine] = useState<DivineGuidePayload | null>(null);
+  const [chartAbort, setChartAbort] = useState<AbortController | null>(null);
+  const chartAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => chartAbortRef.current?.abort(), []);
 
   const refreshHealth = useCallback(async () => {
     try {
@@ -116,15 +120,23 @@ export default function App() {
   }, []);
 
   const runChart = useCallback(async (values: BirthFormValues, save: boolean) => {
+    // 用 ref 保存当前代次，避免把 chartAbort 放进依赖后反复触发自动排盘。
+    chartAbortRef.current?.abort();
+    const controller = new AbortController();
+    chartAbortRef.current = controller;
+    setChartAbort(controller);
+
     const { payload, error } = validateAndToChartPayload(values, save);
     if (!payload) {
       setChartError(error ?? '请检查出生信息输入');
+      setChartLoading(false);
       return;
     }
     setChartLoading(true);
     setChartError(null);
     try {
       const res = await chartApi.createChart(payload);
+      if (controller.signal.aborted) return;
       setChartId(res.chartId);
       setChart(res.chart);
       setMeta(res.meta);
@@ -132,9 +144,14 @@ export default function App() {
       setSelectedBranch(res.chart.mingGongBranch);
       setActiveDaXian(res.analysis.currentDaXian);
     } catch (err) {
+      if (controller.signal.aborted) return;
       setChartError(err instanceof Error ? err.message : '排盘请求失败');
     } finally {
-      setChartLoading(false);
+      if (chartAbortRef.current === controller) {
+        if (!controller.signal.aborted) setChartLoading(false);
+        chartAbortRef.current = null;
+        setChartAbort(null);
+      }
     }
   }, []);
 
@@ -148,10 +165,15 @@ export default function App() {
   }, [refreshHealth, runChart]);
 
   const handleLoadHistoryChart = async (id: string) => {
+    chartAbortRef.current?.abort();
+    const controller = new AbortController();
+    chartAbortRef.current = controller;
+    setChartAbort(controller);
     setChartLoading(true);
     setChartError(null);
     try {
       const detail = await chartApi.getChart(id);
+      if (controller.signal.aborted) return;
       setChartId(detail.id);
       setChart(detail.chart);
       setAnalysis(detail.analysis);
@@ -160,16 +182,36 @@ export default function App() {
       setActiveDaXian(detail.analysis.currentDaXian);
       setActiveTab('chart');
     } catch (err) {
+      if (controller.signal.aborted) return;
       setChartError(err instanceof Error ? err.message : '加载命盘失败');
     } finally {
-      setChartLoading(false);
+      if (chartAbortRef.current === controller) {
+        if (!controller.signal.aborted) setChartLoading(false);
+        chartAbortRef.current = null;
+        setChartAbort(null);
+      }
     }
   };
 
   const handleChangeUserId = (next: string) => {
     try {
       const saved = setStoredUserId(next);
+      chartAbortRef.current?.abort();
+      chartAbortRef.current = null;
+      setChartAbort(null);
+      setChartLoading(false);
       setUserId(saved);
+      // 清空所有用户相关状态，并卸载旧用户的面板及其未完成请求。
+      setChartId(null);
+      setChart(null);
+      setMeta(null);
+      setAnalysis(null);
+      setSelectedBranch(0);
+      setActiveDaXian(null);
+      setSeedInterpret(null);
+      setSeedDivine(null);
+      setChartError(null);
+      void refreshHealth();
     } catch (err) {
       window.alert(err instanceof Error ? err.message : '用户 ID 无效');
     }
@@ -202,7 +244,7 @@ export default function App() {
                 values={formValues}
                 onChange={setFormValues}
                 onSubmit={() => void runChart(formValues, true)}
-                loading={chartLoading}
+                loading={chartLoading || chartAbort !== null}
                 error={chartError}
                 meta={meta}
               />
@@ -236,6 +278,7 @@ export default function App() {
                   onSelectBranch={setSelectedBranch}
                 />
                 <InterpretPanel
+                  key={userId}
                   chartId={chartId}
                   chart={chart}
                   onSendToGuide={(interpret) => {
@@ -251,6 +294,7 @@ export default function App() {
 
         {activeTab === 'divine' && (
           <DivinePanel
+            key={userId}
             onSendToGuide={(payload) => {
               setSeedInterpret(null);
               setSeedDivine(payload);
@@ -261,6 +305,7 @@ export default function App() {
 
         {activeTab === 'guide' && (
           <GuidePanel
+            key={userId}
             chartId={chartId}
             chart={chart}
             seedInterpret={seedInterpret}
@@ -273,7 +318,7 @@ export default function App() {
         )}
 
         {activeTab === 'history' && (
-          <HistoryPanel activeChartId={chartId} onLoadChart={handleLoadHistoryChart} />
+          <HistoryPanel key={userId} activeChartId={chartId} onLoadChart={handleLoadHistoryChart} />
         )}
       </main>
     </div>

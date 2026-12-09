@@ -69,6 +69,8 @@ export interface GuideContext {
 }
 
 export interface GuideOptions {
+  /** 仅服务端内部控制；外部 schema 不接受该字段 */
+  save?: boolean;
   mode?: 'auto' | 'rule-only' | 'llm';
   horizon?: Horizon;
   refresh?: boolean;
@@ -178,7 +180,8 @@ export interface GuideMeta {
 }
 
 export interface GuideResponse {
-  guideId: string;
+  /** 未持久化的匿名响应为 null */
+  guideId: string | null;
   createdAt: string;
   analysis: GuideAnalysis;
   actionPlan: ActionPlan;

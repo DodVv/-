@@ -23,10 +23,22 @@ export function parseShanghaiWallTime(isoDatetime: string): {
       'datetime 必须是带时区偏移的 ISO 8601 字符串（例如 2026-12-08T11:00:00+08:00）',
     );
   }
-  const parsedMs = Date.parse(isoDatetime.trim());
+  const isoStr = isoDatetime.trim();
+  const parsedMs = Date.parse(isoStr);
   if (!Number.isFinite(parsedMs)) {
     throw new RangeError('datetime 不是有效的日期时间');
   }
+
+  // Date.parse 会把 2 月 30 日等不存在的日期归一化，必须与原始公历日期逐项核对。
+  // 注意：不能用 UTC 日期比较，因为时区偏移会导致 UTC 日期与本地日期不同。
+  // 正确做法：用输入的年月日构造一个 UTC 日期，检查是否被归一化。
+  const datePart = isoStr.split('T')[0];
+  const [inputYear, inputMonth, inputDay] = datePart.split('-').map(Number);
+  const utcCheck = new Date(Date.UTC(inputYear, inputMonth - 1, inputDay));
+  if (utcCheck.getUTCFullYear() !== inputYear || utcCheck.getUTCMonth() + 1 !== inputMonth || utcCheck.getUTCDate() !== inputDay) {
+    throw new RangeError(`datetime 包含不存在的日期：${datePart}`);
+  }
+
   // 统一加 +8 小时，用 UTC 读取即可得到 Asia/Shanghai 墙上时间（无夏令时偏移问题）
   const sh = new Date(parsedMs + 8 * 3600_000);
   const year = sh.getUTCFullYear();

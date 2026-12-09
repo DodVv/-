@@ -14,12 +14,12 @@
   "dependencies": {
     "fastify": "^5.12.8",
     "lunar-javascript": "^1.7.3",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "tsx": "^4.19.0"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
     "@types/pg": "^8.23.1",
-    "tsx": "^4.19.0",
     "typescript": "^5"
   }
 }

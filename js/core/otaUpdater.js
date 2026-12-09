@@ -51,8 +51,14 @@
 
   function getCapacitorUpdater() {
     try {
+      // 优先使用 Capacitor 已注入的原生插件代理。
       if (root.Capacitor && root.Capacitor.Plugins && root.Capacitor.Plugins.CapacitorUpdater) {
         return root.Capacitor.Plugins.CapacitorUpdater;
+      }
+      // IIFE 项目未加载插件 ESM 模块时，显式注册 Capgo OTA 插件。
+      if (root.Capacitor && typeof root.Capacitor.registerPlugin === 'function') {
+        var plugin = root.Capacitor.registerPlugin('CapacitorUpdater');
+        if (plugin) return plugin;
       }
     } catch (_) {}
     return null;
@@ -197,8 +203,8 @@
       return { ok: false, message: '仅手机端安装包支持回滚内置版本' };
     }
     try {
-      saveConfig({ currentVersion: BUILTIN_VERSION });
       await updater.reset();
+      saveConfig({ currentVersion: BUILTIN_VERSION });
       return { ok: true };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };

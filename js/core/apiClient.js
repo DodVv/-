@@ -930,6 +930,7 @@
       saveLocalChartList(nextLocal);
       return Promise.resolve({ ok: true });
     }
+    // Live 模式：先调后端，成功后才删本地；后端失败不删本地，错误向上抛给调用方
     return requestJson('ziwei_delete', 'DELETE', '/api/charts/' + encodeURIComponent(id)).then(function (res) {
       var next = loadLocalChartList().filter(function (x) { return x.id !== id; });
       saveLocalChartList(next);

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Brain,
@@ -37,6 +37,21 @@ export function InterpretPanel({ chartId, chart, onSendToGuide }: InterpretPanel
   const [promptOpen, setPromptOpen] = useState(false);
   const [promptLoading, setPromptLoading] = useState(false);
   const [promptData, setPromptData] = useState<PromptPreviewResponse | null>(null);
+  const interpretAbortRef = useRef<AbortController | null>(null);
+  const promptAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    interpretAbortRef.current?.abort();
+    promptAbortRef.current?.abort();
+    setResult(null);
+    setError(null);
+    setPromptOpen(false);
+    setPromptData(null);
+    return () => {
+      interpretAbortRef.current?.abort();
+      promptAbortRef.current?.abort();
+    };
+  }, [chartId, chart]);
 
   const buildPayload = () => {
     const parsedYear = targetYear.trim() ? Number(targetYear.trim()) : undefined;
@@ -50,6 +65,9 @@ export function InterpretPanel({ chartId, chart, onSendToGuide }: InterpretPanel
 
   const handleInterpret = async (e: React.FormEvent) => {
     e.preventDefault();
+    interpretAbortRef.current?.abort();
+    const controller = new AbortController();
+    interpretAbortRef.current = controller;
     setLoading(true);
     setError(null);
     try {
@@ -57,11 +75,16 @@ export function InterpretPanel({ chartId, chart, onSendToGuide }: InterpretPanel
         ...buildPayload(),
         refresh,
       });
+      if (controller.signal.aborted) return;
       setResult(res);
     } catch (err) {
+      if (controller.signal.aborted) return;
       setError(err instanceof Error ? err.message : '解读请求失败');
     } finally {
-      setLoading(false);
+      if (interpretAbortRef.current === controller) {
+        setLoading(false);
+        interpretAbortRef.current = null;
+      }
     }
   };
 
@@ -70,16 +93,24 @@ export function InterpretPanel({ chartId, chart, onSendToGuide }: InterpretPanel
       setPromptOpen(false);
       return;
     }
+    promptAbortRef.current?.abort();
+    const controller = new AbortController();
+    promptAbortRef.current = controller;
     setPromptLoading(true);
     setError(null);
     try {
       const res = await chartApi.previewPrompt(buildPayload());
+      if (controller.signal.aborted) return;
       setPromptData(res);
       setPromptOpen(true);
     } catch (err) {
+      if (controller.signal.aborted) return;
       setError(err instanceof Error ? err.message : '获取 Prompt 失败');
     } finally {
-      setPromptLoading(false);
+      if (promptAbortRef.current === controller) {
+        setPromptLoading(false);
+        promptAbortRef.current = null;
+      }
     }
   };
 

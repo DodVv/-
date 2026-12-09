@@ -54,6 +54,9 @@ services:
     build:
       context: ../web-app
     restart: unless-stopped
+    depends_on:
+      - server-chart
+      - server-divine
 
   gateway:
     image: nginx:1.27-alpine

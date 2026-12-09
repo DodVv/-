@@ -188,7 +188,8 @@ export function buildApp({ config, repo, llm, logger = false }: AppDeps): Fastif
     const result = buildChart(body);
 
     let chartId: string | null = null;
-    if (body.save !== false) {
+    const save = body.save !== false && (userId !== 'anonymous' || config.allowAnonymousSave);
+    if (save) {
       const record: ChartRecord = {
         id: randomUUID(),
         userId,

@@ -5,7 +5,7 @@ import { createLlm } from '../src/services/llm';
 
 /** 测试用 app：内存库 + mock 模型，不碰网络和磁盘。 */
 export function makeTestApp(overrides: Partial<AppConfig> = {}) {
-  const config: AppConfig = { ...loadConfig({} as NodeJS.ProcessEnv), interpretCache: true, ...overrides };
+  const config: AppConfig = { ...loadConfig({} as NodeJS.ProcessEnv), interpretCache: true, allowAnonymousSave: true, ...overrides };
   const repo = new MemoryRepo();
   const llm = createLlm(config.llm);
   const app = buildApp({ config, repo, llm });

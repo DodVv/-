@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Brain,
@@ -119,11 +119,17 @@ export function DivinePanel({ onSendToGuide }: DivinePanelProps) {
 
   const [promptOpen, setPromptOpen] = useState(false);
   const [promptData, setPromptData] = useState<DivinePromptPreview | null>(null);
+  const tossAbortRef = useRef<AbortController | null>(null);
+  const castAbortRef = useRef<AbortController | null>(null);
+  const interpretAbortRef = useRef<AbortController | null>(null);
+  const promptAbortRef = useRef<AbortController | null>(null);
+  const historyRequestRef = useRef(0);
 
   const loadHistory = useCallback(async () => {
+    const generation = ++historyRequestRef.current;
     try {
       const res = await divineApi.list(12, 0);
-      setHistory(res.items);
+      if (generation === historyRequestRef.current) setHistory(res.items);
     } catch {
       // server-divine 未启动时静默处理
     }
@@ -131,6 +137,13 @@ export function DivinePanel({ onSendToGuide }: DivinePanelProps) {
 
   useEffect(() => {
     void loadHistory();
+    return () => {
+      tossAbortRef.current?.abort();
+      castAbortRef.current?.abort();
+      interpretAbortRef.current?.abort();
+      promptAbortRef.current?.abort();
+      historyRequestRef.current += 1;
+    };
   }, [loadHistory]);
 
   const handleTossOnce = () => {
@@ -147,10 +160,14 @@ export function DivinePanel({ onSendToGuide }: DivinePanelProps) {
   };
 
   const handleTossAll = async () => {
+    tossAbortRef.current?.abort();
+    const controller = new AbortController();
+    tossAbortRef.current = controller;
     setCastError(null);
     setSpinning(true);
     try {
       const res = await divineApi.tossCoins();
+      if (controller.signal.aborted) return;
       const last = res.throws[5];
       setLastCoins(
         last === 6
@@ -163,13 +180,17 @@ export function DivinePanel({ onSendToGuide }: DivinePanelProps) {
       );
       setThrows(res.throws);
     } catch (err) {
+      if (controller.signal.aborted) return;
       setCastError(
         err instanceof Error
           ? `${err.message}（提示：问卦服务默认运行在 8788 端口，请确认 server-divine 已启动）`
           : '模拟摇卦失败',
       );
     } finally {
-      setSpinning(false);
+      if (tossAbortRef.current === controller) {
+        setSpinning(false);
+        tossAbortRef.current = null;
+      }
     }
   };
 
@@ -184,6 +205,11 @@ export function DivinePanel({ onSendToGuide }: DivinePanelProps) {
       return;
     }
 
+    castAbortRef.current?.abort();
+    interpretAbortRef.current?.abort();
+    promptAbortRef.current?.abort();
+    const controller = new AbortController();
+    castAbortRef.current = controller;
     setCastLoading(true);
     setCastError(null);
     setInterpret(null);
@@ -198,22 +224,30 @@ export function DivinePanel({ onSendToGuide }: DivinePanelProps) {
         ...(method === 'coin' ? { throws } : {}),
         save: true,
       });
+      if (controller.signal.aborted) return;
       setDivineId(res.divineId);
       setChart(res.chart);
       void loadHistory();
     } catch (err) {
+      if (controller.signal.aborted) return;
       setCastError(
         err instanceof Error
           ? `${err.message}（若提示无法连接，请检查 server-divine 是否在 8788 端口运行）`
           : '起卦失败',
       );
     } finally {
-      setCastLoading(false);
+      if (castAbortRef.current === controller) {
+        setCastLoading(false);
+        castAbortRef.current = null;
+      }
     }
   };
 
   const handleInterpret = async () => {
     if (!chart) return;
+    interpretAbortRef.current?.abort();
+    const controller = new AbortController();
+    interpretAbortRef.current = controller;
     setInterpLoading(true);
     setInterpError(null);
     try {
@@ -221,11 +255,16 @@ export function DivinePanel({ onSendToGuide }: DivinePanelProps) {
         ...(divineId ? { divineId } : { chart }),
         refresh: interpRefresh,
       });
+      if (controller.signal.aborted) return;
       setInterpret(res);
     } catch (err) {
+      if (controller.signal.aborted) return;
       setInterpError(err instanceof Error ? err.message : '断卦解读失败');
     } finally {
-      setInterpLoading(false);
+      if (interpretAbortRef.current === controller) {
+        setInterpLoading(false);
+        interpretAbortRef.current = null;
+      }
     }
   };
 
@@ -235,32 +274,49 @@ export function DivinePanel({ onSendToGuide }: DivinePanelProps) {
       setPromptOpen(false);
       return;
     }
+    promptAbortRef.current?.abort();
+    const controller = new AbortController();
+    promptAbortRef.current = controller;
     setInterpError(null);
     try {
       const res = await divineApi.previewPrompt(divineId ? { divineId } : { chart });
+      if (controller.signal.aborted) return;
       setPromptData(res);
       setPromptOpen(true);
     } catch (err) {
+      if (controller.signal.aborted) return;
       setInterpError(err instanceof Error ? err.message : '获取 Prompt 失败');
+    } finally {
+      if (promptAbortRef.current === controller) promptAbortRef.current = null;
     }
   };
 
   const handleLoadRecord = async (id: string) => {
+    castAbortRef.current?.abort();
+    interpretAbortRef.current?.abort();
+    promptAbortRef.current?.abort();
+    const controller = new AbortController();
+    castAbortRef.current = controller;
     setCastLoading(true);
     setCastError(null);
     setInterpret(null);
     setPromptOpen(false);
     try {
       const rec = await divineApi.get(id);
+      if (controller.signal.aborted) return;
       setDivineId(rec.id);
       setChart(rec.chart);
       setQuestion(rec.question);
       setMethod(rec.method);
       if (rec.method === 'coin') setThrows(rec.chart.throws);
     } catch (err) {
+      if (controller.signal.aborted) return;
       setCastError(err instanceof Error ? err.message : '载入历史卦象失败');
     } finally {
-      setCastLoading(false);
+      if (castAbortRef.current === controller) {
+        setCastLoading(false);
+        castAbortRef.current = null;
+      }
     }
   };
 

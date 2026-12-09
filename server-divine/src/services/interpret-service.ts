@@ -12,6 +12,13 @@ export function divineFingerprint(chart: LiuyaoChart): unknown {
     method: chart.method,
     throws: chart.throws,
     fourPillars: chart.calendar.fourPillars,
+    monthBranch: chart.calendar.monthBranch,
+    dayStem: chart.calendar.dayStem,
+    dayBranch: chart.calendar.dayBranch,
+    monthElement: chart.calendar.monthElement,
+    dayElement: chart.calendar.dayElement,
+    trendTag: chart.analysis.trendTag,
+    highlights: chart.analysis.highlights,
     benGua: chart.benGua.code,
     bianGua: chart.bianGua?.code ?? null,
   };
@@ -104,7 +111,9 @@ export interface DivineInterpretResult {
   createdAt: string;
 }
 
-export async function interpretDivine(
+const inflightRequests = new Map<string, Promise<DivineInterpretResult>>();
+
+async function doInterpretDivine(
   chart: LiuyaoChart,
   deps: { repo: Repo; llm: LlmClient; config: AppConfig; refresh?: boolean },
 ): Promise<DivineInterpretResult> {
@@ -157,7 +166,7 @@ export async function interpretDivine(
   const record: DivineInterpretationRecord = {
     id: randomUUID(),
     divineHash: hash,
-    model: completion.model,
+    model: deps.llm.model,
     promptVersion: DIVINE_PROMPT_VERSION,
     text: completion.text,
     createdAt: new Date().toISOString(),
@@ -179,4 +188,21 @@ export async function interpretDivine(
     usage: completion.usage,
     createdAt: record.createdAt,
   };
+}
+
+export async function interpretDivine(
+  chart: LiuyaoChart,
+  deps: { repo: Repo; llm: LlmClient; config: AppConfig; refresh?: boolean },
+): Promise<DivineInterpretResult> {
+  const key = `${divineHash(chart)}:${deps.llm.model}:${DIVINE_PROMPT_VERSION}`;
+  const inflight = inflightRequests.get(key);
+  if (inflight) return inflight;
+
+  const promise = doInterpretDivine(chart, deps);
+  inflightRequests.set(key, promise);
+  try {
+    return await promise;
+  } finally {
+    inflightRequests.delete(key);
+  }
 }

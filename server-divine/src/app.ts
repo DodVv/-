@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import type { CastMethod, LiuyaoChart, YaoThrowValue } from '../lib/liuyao/types';
 import type { AppConfig } from './config';
 import { BadRequestError, HttpError, NotFoundError } from './errors';
 import type { DivineRecord, Repo } from './repo/types';
-import { castLiuyao, tossCoins } from './services/divine-service';
+import { castLiuyao, checkQuestionSafety, tossCoins } from './services/divine-service';
 import { buildDivinePrompt, interpretDivine, DIVINE_PROMPT_VERSION } from './services/interpret-service';
 import type { LlmClient } from './services/llm';
 
@@ -73,14 +74,82 @@ function userIdOf(request: FastifyRequest, headerName: string): string {
 function isLiuyaoChart(value: unknown): value is LiuyaoChart {
   if (!value || typeof value !== 'object') return false;
   const c = value as Record<string, unknown>;
-  return (
-    typeof c.question === 'string' &&
-    Array.isArray(c.lines) &&
-    c.lines.length === 6 &&
-    !!c.benGua &&
-    !!c.calendar &&
-    !!c.analysis
-  );
+  const calendar = c.calendar as Record<string, unknown> | null;
+  const benGua = c.benGua as Record<string, unknown> | null;
+  const analysis = c.analysis as Record<string, unknown> | null;
+
+  // 先验证重建卦象所需的最小骨架，避免畸形输入进入历法与装卦计算。
+  if (
+    typeof c.question !== 'string' ||
+    c.question.trim().length === 0 ||
+    c.question.length > 200 ||
+    (c.method !== 'time' && c.method !== 'coin') ||
+    !Array.isArray(c.lines) ||
+    c.lines.length !== 6 ||
+    !Array.isArray(c.throws) ||
+    c.throws.length !== 6 ||
+    !c.throws.every((v) => v === 6 || v === 7 || v === 8 || v === 9) ||
+    !calendar ||
+    typeof calendar.isoDatetime !== 'string' ||
+    typeof calendar.solarText !== 'string' ||
+    typeof calendar.lunarText !== 'string' ||
+    typeof calendar.monthBranch !== 'string' ||
+    typeof calendar.dayStem !== 'string' ||
+    typeof calendar.dayBranch !== 'string' ||
+    !calendar.fourPillars ||
+    typeof calendar.fourPillars !== 'object' ||
+    !benGua ||
+    typeof benGua.code !== 'string' ||
+    !/^[01]{6}$/.test(benGua.code) ||
+    !analysis ||
+    !Array.isArray(analysis.movingPositions)
+  ) {
+    return false;
+  }
+
+  const throws = c.throws as YaoThrowValue[];
+  const expectedCode = throws.map((v) => (v === 7 || v === 9 ? '1' : '0')).join('');
+  if (benGua.code !== expectedCode) return false;
+
+  const movingPositions: number[] = [];
+  for (let i = 0; i < 6; i += 1) {
+    const line = c.lines[i] as Record<string, unknown> | null;
+    if (!line || typeof line !== 'object') return false;
+    const rawValue = throws[i];
+    const isMoving = rawValue === 6 || rawValue === 9;
+    const yinYang = rawValue === 7 || rawValue === 9 ? 1 : 0;
+    if (
+      line.position !== i + 1 ||
+      line.rawValue !== rawValue ||
+      line.isMoving !== isMoving ||
+      line.yinYang !== yinYang ||
+      typeof line.stem !== 'string' ||
+      typeof line.branch !== 'string' ||
+      line.ganZhi !== `${line.stem}${line.branch}` ||
+      line.changed !== undefined && (typeof line.changed !== 'object' || line.changed === null) ||
+      !line.changed !== !isMoving
+    ) {
+      return false;
+    }
+    if (isMoving) movingPositions.push(i + 1);
+  }
+  if (!isDeepStrictEqual(analysis.movingPositions, movingPositions)) return false;
+
+  checkQuestionSafety(c.question);
+  try {
+    // 内联数据不可信：由服务端重新排盘，完整比对历法、干支、动爻与规则分析。
+    const expected = castLiuyao({
+      datetime: calendar.isoDatetime as string,
+      question: c.question,
+      method: c.method,
+      throws,
+    });
+    return isDeepStrictEqual(c, expected);
+  } catch (err) {
+    if (err instanceof BadRequestError) throw err;
+    // 畸形内联数据统一由路由转换为 400，不能因重建过程异常变成 500。
+    return false;
+  }
 }
 
 function summarize(record: DivineRecord) {
@@ -167,7 +236,8 @@ export function buildApp({ config, repo, llm, logger = false }: AppDeps): Fastif
     });
 
     let divineId: string | null = null;
-    if (body.save !== false) {
+    const save = body.save !== false && (userId !== 'anonymous' || config.allowAnonymousSave);
+    if (save) {
       const record: DivineRecord = {
         id: randomUUID(),
         userId,

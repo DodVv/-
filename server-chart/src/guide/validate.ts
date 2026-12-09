@@ -86,12 +86,80 @@ function divinationTerms(hint?: StructuredHint): string[] {
   ].filter((s) => s.trim().length > 0);
 }
 
+/** ISO 8601 日期时间；Date 再负责拒绝不存在的日期等非法值 */
+const ISO_8601 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+function isIso8601(value: unknown): value is string {
+  return typeof value === 'string' && ISO_8601.test(value) && !Number.isNaN(new Date(value).getTime());
+}
+
+/** 模型输出的运行时结构校验，不能相信 TypeScript 类型断言 */
+function validateStructure(res: GuideResponse, req: GuideRequest): Violation[] {
+  const out: Violation[] = [];
+  const add = (message: string): void => {
+    out.push({ rule: 'STRUCTURE', message, blocking: true });
+  };
+  const required = (value: unknown, path: string): void => {
+    if (value === undefined || value === null) add(`${path} 必须存在`);
+  };
+  const enumValue = (value: unknown, allowed: readonly string[], path: string): void => {
+    if (!allowed.includes(value as string)) add(`${path} 必须是 ${allowed.join(' / ')} 之一`);
+  };
+
+  const candidate = res as unknown as Record<string, any>;
+  for (const key of ['guideId', 'createdAt', 'analysis', 'actionPlan', 'safety', 'meta']) {
+    required(candidate?.[key], key);
+  }
+  if (!isIso8601(candidate?.createdAt)) add('createdAt 必须是有效的 ISO 8601 时间戳');
+
+  const analysis = candidate?.analysis;
+  if (analysis && typeof analysis === 'object') {
+    for (const key of ['restatement', 'evidenceLedger', 'contradiction']) {
+      required(analysis[key], `analysis.${key}`);
+    }
+    enumValue(analysis.confidence, ['low', 'medium', 'high'], 'analysis.confidence');
+    enumValue(
+      analysis.contradiction?.nature,
+      ['antagonistic', 'non-antagonistic'],
+      'analysis.contradiction.nature',
+    );
+    const facts = analysis.evidenceLedger?.verifiedFacts;
+    if (Array.isArray(facts)) {
+      facts.forEach((fact: any, index: number) => {
+        enumValue(fact?.source, ['user-stated', 'system-derived'], `analysis.evidenceLedger.verifiedFacts[${index}].source`);
+      });
+    }
+  }
+
+  const actionPlan = candidate?.actionPlan;
+  if (actionPlan && typeof actionPlan === 'object') {
+    required(actionPlan.mainAction?.what, 'actionPlan.mainAction.what');
+    required(actionPlan.stopCondition, 'actionPlan.stopCondition');
+    enumValue(actionPlan.mainAction?.effort, ['low', 'medium', 'high'], 'actionPlan.mainAction.effort');
+    if (actionPlan.nextReviewAt !== undefined && actionPlan.nextReviewAt !== null && !isIso8601(actionPlan.nextReviewAt)) {
+      add('actionPlan.nextReviewAt 必须是有效的 ISO 8601 时间戳或 null');
+    }
+  }
+
+  if (candidate?.meta && typeof candidate.meta === 'object') {
+    enumValue(candidate.meta.mode, ['rule-only', 'llm', 'llm-degraded'], 'meta.mode');
+  }
+  req.context.historySummary?.forEach((item, index) => {
+    enumValue(item.reviewResult, ['done', 'partial', 'not-done'], `context.historySummary[${index}].reviewResult`);
+  });
+
+  return out;
+}
+
 /**
  * 校验响应。返回空数组表示通过。
  * @param res     待校验的响应
  * @param req     原始请求（S4 需要 structuredHint）
  */
 export function validateGuide(res: GuideResponse, req: GuideRequest): Violation[] {
+  const structureViolations = validateStructure(res, req);
+  if (structureViolations.length > 0) return structureViolations;
+
   const out: Violation[] = [];
   const prose = collectProse(res);
 

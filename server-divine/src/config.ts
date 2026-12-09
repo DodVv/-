@@ -71,6 +71,8 @@ export interface AppConfig {
   userIdHeader: string;
   sqlitePath: string;
   databaseUrl?: string;
+  /** 未提供 x-user-id 时禁止持久化，避免所有匿名请求共用 anonymous 数据 */
+  allowAnonymousSave: boolean;
   interpretCache: boolean;
   llm: LlmConfig;
   bodyLimit: number;
@@ -100,6 +102,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     userIdHeader: 'x-user-id',
     sqlitePath: resolve(env.SQLITE_PATH || 'data/server-divine.db'),
     databaseUrl: env.DATABASE_URL || undefined,
+    allowAnonymousSave: env.ALLOW_ANONYMOUS_SAVE === '1',
     interpretCache: env.INTERPRET_CACHE !== '0',
     bodyLimit: intFromEnv(env.BODY_LIMIT, 512 * 1024),
     llm: {

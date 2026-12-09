@@ -173,7 +173,8 @@ export function buildChart(input: ChartInput): ChartResult {
     clockHour: String(clockHour),
     clockMinute: String(clockMinute),
     unknownTime,
-    province: input.province ?? (longitude != null ? '出生地' : ''),
+    // 只有具备经度时才启用真太阳时校正；单独传 province 不得触发默认经度校正。
+    province: longitude != null ? (input.province || '出生地') : '',
     city: input.city ?? '',
     longitude: longitude ?? 120,
     gender: input.gender,
