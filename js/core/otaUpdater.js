@@ -9,7 +9,7 @@
   var ZQK = (root.ZQK = root.ZQK || {});
 
   var STORAGE_KEY = 'zqk_ota_config_v1';
-  var BUILTIN_VERSION = '1.0.6';
+  var BUILTIN_VERSION = '1.0.7';
   var DEFAULT_MANIFEST_URLS = [
     'https://raw.githubusercontent.com/DodVv/-/main/ota/manifest.json',
     'https://dodvv.github.io/-/ota/manifest.json',

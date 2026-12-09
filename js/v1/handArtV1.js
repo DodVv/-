@@ -110,6 +110,13 @@
   function loadImg(src) {
     var img = new Image();
     img.decoding = 'async';
+    var retried = false;
+    img.onerror = function () {
+      if (!retried && src.indexOf('?') !== -1) {
+        retried = true;
+        img.src = src.split('?')[0];
+      }
+    };
     img.src = src;
     return img;
   }
@@ -118,15 +125,22 @@
     return !!(img && img.complete && img.naturalWidth > 0);
   }
 
+  // 握拳 25 帧序列按需懒加载（避免 iOS WKWebView 启动瞬间解码 50 张 1.5K 大图引发内存回收丢手）
+  function ensureSeqFrame(idx) {
+    if (typeof Image === 'undefined' || idx < 0 || idx >= SEQ_COUNT) return;
+    if (!HD_ASSETS.seqInk[idx]) {
+      var idxStr = pad2(idx);
+      HD_ASSETS.seqInk[idx] = loadImg('assets/hd_hands/left-seq-ink-' + idxStr + '.webp?v=' + HD_VER);
+      HD_ASSETS.seqMask[idx] = loadImg('assets/hd_hands/left-seq-mask-' + idxStr + '.webp?v=' + HD_VER);
+    }
+  }
+
   if (typeof Image !== 'undefined') {
     HD_ASSETS.openInk = loadImg('assets/hd_hands/left-open-ink-2k.webp?v=' + HD_VER);
     HD_ASSETS.openMask = loadImg('assets/hd_hands/left-open-mask-2k.webp?v=' + HD_VER);
     HD_ASSETS.fallbackOpen = loadImg('assets/v1-left-open.png?v=clench5');
-    for (var si = 0; si < SEQ_COUNT; si++) {
-      var idxStr = pad2(si);
-      HD_ASSETS.seqInk.push(loadImg('assets/hd_hands/left-seq-ink-' + idxStr + '.webp?v=' + HD_VER));
-      HD_ASSETS.seqMask.push(loadImg('assets/hd_hands/left-seq-mask-' + idxStr + '.webp?v=' + HD_VER));
-    }
+    HD_ASSETS.seqInk = new Array(SEQ_COUNT);
+    HD_ASSETS.seqMask = new Array(SEQ_COUNT);
   }
 
   // 光流追踪网格解码（供握拳时掌面文字跟随手指弯曲）
@@ -1361,6 +1375,45 @@
   var rimTintBuf = null;
   var rimTintCtx = null;
   var rimTintKey = '';
+  var lastCachedMode = '';
+
+  function releaseCanvas(c) {
+    if (c) {
+      c.width = 0;
+      c.height = 0;
+    }
+  }
+
+  function clearHandCaches() {
+    var keys = Object.keys(staticCache);
+    for (var i = 0; i < keys.length; i++) {
+      var entry = staticCache[keys[i]];
+      if (entry && entry.canvas) releaseCanvas(entry.canvas);
+    }
+    staticCache = {};
+    releaseCanvas(seqBuf);
+    seqBuf = null;
+    seqCtx = null;
+    releaseCanvas(inkTintBuf);
+    inkTintBuf = null;
+    inkTintCtx = null;
+    releaseCanvas(rimTintBuf);
+    rimTintBuf = null;
+    rimTintCtx = null;
+    rimTintKey = '';
+  }
+
+  // iOS WKWebView 切后台或热更恢复时可能回收离屏 GPU Canvas 导致全透明，回前台立即重建
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') clearHandCaches();
+    });
+  }
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('pageshow', function (e) {
+      if (e && e.persisted) clearHandCaches();
+    });
+  }
 
   function ensureCanvas(w, h, existing) {
     var c = existing || document.createElement('canvas');
@@ -1445,73 +1498,93 @@
     if (isImgReady(inkImg)) {
       inkTintBuf = ensureCanvas(W, H, inkTintBuf);
       inkTintCtx = inkTintBuf.getContext('2d');
-      inkTintCtx.setTransform(1, 0, 0, 1, 0, 0);
-      inkTintCtx.globalCompositeOperation = 'source-over';
-      inkTintCtx.globalAlpha = 1;
-      inkTintCtx.clearRect(0, 0, W, H);
-      inkTintCtx.drawImage(inkImg, 0, 0, W, H);
-
-      inkTintCtx.globalCompositeOperation = 'source-in';
-      var inkGrad = inkTintCtx.createLinearGradient(0, H * 0.08, 0, H * 0.96);
-      if (isNight) {
-        if (isLeft) {
-          inkGrad.addColorStop(0, '#FAF0D7');
-          inkGrad.addColorStop(0.42, '#EAD29B');
-          inkGrad.addColorStop(0.75, '#C8A564');
-          inkGrad.addColorStop(1, '#988159');
-        } else {
-          inkGrad.addColorStop(0, '#FBF1DB');
-          inkGrad.addColorStop(0.42, '#EBD3A0');
-          inkGrad.addColorStop(0.75, '#CC9C6A');
-          inkGrad.addColorStop(1, '#9B7A5A');
-        }
+      if (!inkTintCtx) {
+        targetCtx.save();
+        targetCtx.globalAlpha = isNight ? 0.98 : 0.96;
+        targetCtx.drawImage(inkImg, 0, 0, W, H);
+        targetCtx.restore();
       } else {
-        if (isLeft) {
-          inkGrad.addColorStop(0, '#163950');
-          inkGrad.addColorStop(0.55, '#1F4B66');
-          inkGrad.addColorStop(1, '#2D556D');
-        } else {
-          inkGrad.addColorStop(0, '#1D1A17');
-          inkGrad.addColorStop(0.55, '#2A2420');
-          inkGrad.addColorStop(1, '#3A322C');
-        }
-      }
-      inkTintCtx.fillStyle = inkGrad;
-      inkTintCtx.fillRect(0, 0, W, H);
-      inkTintCtx.globalCompositeOperation = 'source-over';
+        inkTintCtx.setTransform(1, 0, 0, 1, 0, 0);
+        inkTintCtx.globalCompositeOperation = 'source-over';
+        inkTintCtx.globalAlpha = 1;
+        inkTintCtx.clearRect(0, 0, W, H);
+        inkTintCtx.drawImage(inkImg, 0, 0, W, H);
 
-      // 100% 锐利单次主线叠加（避免双层叠厚导致边缘发硬或锯齿）
-      targetCtx.save();
-      targetCtx.globalAlpha = isNight ? 0.98 : 0.96;
-      targetCtx.drawImage(inkTintBuf, 0, 0, W, H);
-      targetCtx.restore();
+        inkTintCtx.globalCompositeOperation = 'source-in';
+        var inkGrad = inkTintCtx.createLinearGradient(0, H * 0.08, 0, H * 0.96);
+        if (isNight) {
+          if (isLeft) {
+            inkGrad.addColorStop(0, '#FAF0D7');
+            inkGrad.addColorStop(0.42, '#EAD29B');
+            inkGrad.addColorStop(0.75, '#C8A564');
+            inkGrad.addColorStop(1, '#988159');
+          } else {
+            inkGrad.addColorStop(0, '#FBF1DB');
+            inkGrad.addColorStop(0.42, '#EBD3A0');
+            inkGrad.addColorStop(0.75, '#CC9C6A');
+            inkGrad.addColorStop(1, '#9B7A5A');
+          }
+        } else {
+          if (isLeft) {
+            inkGrad.addColorStop(0, '#163950');
+            inkGrad.addColorStop(0.55, '#1F4B66');
+            inkGrad.addColorStop(1, '#2D556D');
+          } else {
+            inkGrad.addColorStop(0, '#1D1A17');
+            inkGrad.addColorStop(0.55, '#2A2420');
+            inkGrad.addColorStop(1, '#3A322C');
+          }
+        }
+        inkTintCtx.fillStyle = inkGrad;
+        inkTintCtx.fillRect(0, 0, W, H);
+        inkTintCtx.globalCompositeOperation = 'source-over';
+
+        // 100% 锐利单次主线叠加（避免双层叠厚导致边缘发硬或锯齿）
+        targetCtx.save();
+        targetCtx.globalAlpha = isNight ? 0.98 : 0.96;
+        targetCtx.drawImage(inkTintBuf, 0, 0, W, H);
+        targetCtx.restore();
+      }
     }
 
     targetCtx.setTransform(1, 0, 0, 1, 0, 0);
   }
 
-  function getStatic2KHand(hand, mode, pal) {
+  function getStatic2KHand(hand, mode, pal, isMobileHand) {
+    if (lastCachedMode && lastCachedMode !== mode) {
+      clearHandCaches();
+    }
+    lastCachedMode = mode;
+
     var inkImg = HD_ASSETS.openInk;
     var maskImg = HD_ASSETS.openMask;
     var ready2K = isImgReady(inkImg) && isImgReady(maskImg);
-    var key = mode + ':' + hand + ':' + (ready2K ? '2k' : 'fb');
+    var tier = isMobileHand ? '1k' : '2k';
+    var key = mode + ':' + hand + ':' + (ready2K ? tier : 'fb');
 
     if (staticCache[key]) return staticCache[key];
 
     if (ready2K) {
-      var W = inkImg.naturalWidth;
-      var H = inkImg.naturalHeight;
+      // 移动端逻辑尺寸 840x1320（已超屏显 2.3x，省 75% GPU 显存，彻底杜绝 iOS WKWebView 离屏画布被回收变空白）
+      var W = isMobileHand ? IMG_W : inkImg.naturalWidth;
+      var H = isMobileHand ? IMG_H : inkImg.naturalHeight;
       var c = ensureCanvas(W, H, null);
-      composeDualChannelHand(c.getContext('2d'), W, H, maskImg, inkImg, hand, pal, 0);
-      staticCache[key] = { canvas: c, maskImg: maskImg, is2K: true };
-      return staticCache[key];
+      var cCtx = c.getContext('2d');
+      if (cCtx) {
+        composeDualChannelHand(cCtx, W, H, maskImg, inkImg, hand, pal, 0);
+        staticCache[key] = { canvas: c, maskImg: maskImg, is2K: true };
+        return staticCache[key];
+      }
     }
 
     // 兜底：若 2K 资产尚在网络加载中，用原始高锐度 v1-left-open.png 临时渲染，不缓存以便 2K 就绪即刻升级
     if (isImgReady(HD_ASSETS.fallbackOpen)) {
       var fb = ensureCanvas(IMG_W, IMG_H, null);
-      composeDualChannelHand(fb.getContext('2d'), IMG_W, IMG_H, null, HD_ASSETS.fallbackOpen, hand, pal, 0);
-      return { canvas: fb, maskImg: null, is2K: false };
+      var fbCtx = fb.getContext('2d');
+      if (fbCtx) {
+        composeDualChannelHand(fbCtx, IMG_W, IMG_H, null, HD_ASSETS.fallbackOpen, hand, pal, 0);
+        return { canvas: fb, maskImg: null, is2K: false };
+      }
     }
     return null;
   }
@@ -1525,29 +1598,35 @@
     var seqIdx = 0;
 
     if (c <= 0.001) {
-      // 静止与悬停态：100% 锁死 2K 超清 open 静态缓存，零切帧、零跳变、刀刻锐利
-      var entry = getStatic2KHand(hand, mode, pal);
+      // 静止与悬停态：锁死静态缓存，零切帧、零跳变、刀刻锐利
+      var entry = getStatic2KHand(hand, mode, pal, isMobileHand);
       if (entry) {
         canvasToDraw = entry.canvas;
         maskForRim = entry.maskImg;
       }
       seqIdx = 0;
     } else {
-      // 握拳动画态：1.5K 25 帧双通道超清序列
+      // 握拳动画态：按需加载序列帧（预取邻近帧保证流畅，同时避免启动爆内存）
       seqIdx = Math.round(c * (SEQ_COUNT - 1));
+      ensureSeqFrame(seqIdx);
+      ensureSeqFrame(seqIdx + 1);
+      ensureSeqFrame(seqIdx + 2);
       var sInk = HD_ASSETS.seqInk[seqIdx];
       var sMask = HD_ASSETS.seqMask[seqIdx];
       if (isImgReady(sInk) && isImgReady(sMask)) {
-        var sw = sInk.naturalWidth;
-        var sh = sInk.naturalHeight;
+        var sw = isMobileHand ? IMG_W : sInk.naturalWidth;
+        var sh = isMobileHand ? IMG_H : sInk.naturalHeight;
         seqBuf = ensureCanvas(sw, sh, seqBuf);
         seqCtx = seqBuf.getContext('2d');
-        composeDualChannelHand(seqCtx, sw, sh, sMask, sInk, hand, pal, c);
-        canvasToDraw = seqBuf;
-        maskForRim = sMask;
-      } else {
-        // 兜底回退到静态 2K / fallback
-        var fbEntry = getStatic2KHand(hand, mode, pal);
+        if (seqCtx) {
+          composeDualChannelHand(seqCtx, sw, sh, sMask, sInk, hand, pal, c);
+          canvasToDraw = seqBuf;
+          maskForRim = sMask;
+        }
+      }
+      if (!canvasToDraw) {
+        // 兜底回退到静态缓存
+        var fbEntry = getStatic2KHand(hand, mode, pal, isMobileHand);
         if (fbEntry) {
           canvasToDraw = fbEntry.canvas;
           maskForRim = fbEntry.maskImg;
