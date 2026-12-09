@@ -17,6 +17,12 @@
 | [archive/](archive/README.md) | 历史原型归档包：`harmony-arkts-archive.zip`（原 ArkTS M3 原型与脚本） | 📦 已冻结打包归档 |
 | [ziwei-doushu](https://github.com/Renhuai123/ziwei-doushu) | 上游排盘引擎仓库（MIT），仅作抽取来源与对照参考 | 参考（未入库，需要时自行 clone） |
 
+## 在线体验
+
+网页版已部署到 GitHub Pages：**<https://dodvv.github.io/-/>**
+
+打开即用，无需安装。注意它是**纯前端静态站点**，不含后端——要排盘/解卦，需在页面「系统」里把后端地址填成你自己部署的 `server-chart` / `server-divine`（或本地 `http://127.0.0.1:8787`）。部署流程见 [`.github/workflows/deploy-web-pages.yml`](.github/workflows/deploy-web-pages.yml)。
+
 ## 快速开始
 
 打开两个 PowerShell 终端分别启动后端与网页端：

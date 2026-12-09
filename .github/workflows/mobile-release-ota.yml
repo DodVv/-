@@ -26,6 +26,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   # =========================================================================
@@ -237,7 +238,7 @@ jobs:
             ${{ needs.build-ota.outputs.notes }}
 
             ### 安装与热更新说明
-            - **网页版（浏览器直接体验）**：下载 `zhangzhongqiankun-*-web.zip` 解压即可部署/打开，或开启 GitHub Pages 后直接在线访问 `https://dodvv.github.io/-/`。
+            - **网页版（浏览器直接体验）**：<https://dodvv.github.io/-/> 已部署，打开即用（纯前端，需在页面内填写后端地址才能排盘/解卦）；也可下载 `zhangzhongqiankun-*-web.zip` 自行部署。
             - **安卓手机**：直接下载 `zhangzhongqiankun-*-android.apk` 安装。
             - **苹果 iPhone**：下载 `zhangzhongqiankun-*-ios-unsigned.ipa`，通过 **巨魔 TrollStore / AltStore / Sideloadly / 自签证书** 安装。
             - **后续前端样式升级**：无需重装 APK/IPA，在 App 顶栏点击「系统」→「检查并一键热更新」即可秒级热更 `www-bundle.zip`！
@@ -259,3 +260,15 @@ jobs:
             git commit -m "chore(ota): publish manifest for ${{ needs.build-ota.outputs.tag }}"
             git push origin HEAD:main
           fi
+
+      # 关键：用 GITHUB_TOKEN 推送的提交不会触发新的工作流（GitHub 防递归机制），
+      # 因此上面的 manifest 提交无法自动触发 Pages 重建，会导致线上站点落后一个版本。
+      # 这里显式 dispatch 一次 Pages 工作流来补齐。
+      - name: Trigger Pages rebuild after manifest update
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "等待 manifest 提交落到 main…"
+          sleep 5
+          gh workflow run deploy-web-pages.yml --ref main
+          echo "已触发 Pages 重建"
