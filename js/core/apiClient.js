@@ -326,14 +326,14 @@
 
     var research = [];
     for (var fi = 0; fi < facts.length && research.length < 3; fi++) {
-      if (facts[fi] && facts[fi].text) research.push('已核实事实：' + facts[fi].text);
+      if (facts[fi] && facts[fi].text) research.push('用户陈述：' + facts[fi].text);
     }
     for (var ui = 0; ui < unknowns.length && research.length < 4; ui++) {
       if (unknowns[ui] && unknowns[ui].text) {
         research.push('待补查未知：' + unknowns[ui].text + (unknowns[ui].whyItMatters ? '（' + unknowns[ui].whyItMatters + '）' : ''));
       }
     }
-    if (!research.length) research = fallbackRep.research;
+    if (!research.length) research.push('本次没有可引用的用户陈述或待核查事项');
 
     var mainContradiction = principal.statement
       ? principal.statement + (principal.why ? ' —— ' + principal.why : '')
@@ -345,14 +345,14 @@
         subParts.push(deferred[di].item + (deferred[di].reason ? '（' + deferred[di].reason + '）' : ''));
       }
     }
-    var subNoise = subParts.length ? '暂缓与次要干扰：' + subParts.join('；') : fallbackRep.subNoise;
+    var subNoise = subParts.length ? '暂缓与次要干扰：' + subParts.join('；') : '本次没有额外暂缓项';
 
     var alliesText = facts.length
-      ? '可倚重事实基础：' + facts.map(function (x) { return x.text; }).filter(Boolean).slice(0, 2).join('；')
-      : fallbackRep.unitedFront.allies;
+      ? '本次引用的用户陈述：' + facts.map(function (x) { return x.text; }).filter(Boolean).slice(0, 2).join('；')
+      : '本次没有可引用的用户陈述';
     var neutralText = infs.length
       ? '审慎推演变量：' + infs.map(function (x) { return x.text; }).filter(Boolean).slice(0, 2).join('；')
-      : fallbackRep.unitedFront.neutral;
+      : '本次没有列出额外推断';
     var resistText = plan.stopCondition
       ? '边界与止损条件：' + plan.stopCondition
       : fallbackRep.unitedFront.resistance;
@@ -368,7 +368,7 @@
       phases.push('【集中兵力 · 暂缓清噪】先放下：' + subParts.slice(0, 2).join('；'));
     }
     if (plan.stopCondition) {
-      var dueDate = plan.nextReviewAt ? String(plan.nextReviewAt).slice(0, 10) : '';
+      var dueDate = plan.nextReviewAt ? new Date(plan.nextReviewAt).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '';
       phases.push('【止损与复盘】' + plan.stopCondition + (dueDate ? '（建议复盘：' + dueDate + '）' : ''));
     }
     if (!phases.length) phases = fallbackRep.phases;
@@ -390,7 +390,7 @@
           resistance: resistText
         },
         phases: phases,
-        source: fallbackRep.source || '《实践论》《矛盾论》'
+        source: '行动引导'
       }),
       aiText: aiParts.join(' '),
       guideId: data && data.guideId ? data.guideId : null,
@@ -502,6 +502,7 @@
         }
       };
       if (chartId) guideBody.context.chartId = chartId;
+      if (params && params.historySummary) guideBody.context.historySummary = params.historySummary;
       if (divinationHypothesis && divinationHypothesis.statement && divinationHypothesis.statement.length >= 4) {
         guideBody.divinationHypothesis = divinationHypothesis;
       }
@@ -520,6 +521,7 @@
               aiText: mapped.aiText,
               guideId: mapped.guideId,
               meta: mapped.meta,
+              methodologyNotes: mapped.methodologyNotes,
               rawGuide: data
             };
           }
@@ -542,16 +544,9 @@
                 report: mergedRep,
                 aiText: (data && (data.aiText || data.analysis || data.reply)) || ''
               };
-            }).catch(function () {
-              var localAi = '【本地辩证定策】' + fallbackRep.mainContradiction + ' 首步行动：' + fallbackRep.phases[0];
-              if (hooks && hooks.onChunk) hooks.onChunk(localAi, localAi);
-              return { source: 'mock', report: fallbackRep, aiText: localAi, guideId: null };
             });
           }
-          if (err && err.isAbort) throw err;
-          var localAi2 = '【本地辩证定策】' + fallbackRep.mainContradiction + ' 首步行动：' + fallbackRep.phases[0];
-          if (hooks && hooks.onChunk) hooks.onChunk(localAi2, localAi2);
-          return { source: 'mock', report: fallbackRep, aiText: localAi2, guideId: null };
+          throw err;
         });
     }
 

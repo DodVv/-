@@ -47,6 +47,10 @@ const HORIZON_OPTIONS: Array<{ value: Horizon; label: string }> = [
   { value: 'month', label: '本月（30天）' },
 ];
 
+function formatGuideTime(value: string): string {
+  return new Date(value).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'short' });
+}
+
 export function GuidePanel({
   chartId,
   chart,
@@ -65,6 +69,10 @@ export function GuidePanel({
   const [error, setError] = useState<string | null>(null);
   const [guideRes, setGuideRes] = useState<GuideResponse | null>(null);
   const [history, setHistory] = useState<GuideListItem[]>([]);
+  const [reviewNote, setReviewNote] = useState('');
+  const [reviewing, setReviewing] = useState(false);
+  const [followup, setFollowup] = useState<Awaited<ReturnType<typeof chartApi.reviewGuide>>['followup']>();
+  const [useFollowup, setUseFollowup] = useState(false);
   const [reviewMsg, setReviewMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -153,6 +161,7 @@ export function GuidePanel({
           locale: 'zh-CN',
           mood,
           ...(chartId ? { chartId } : {}),
+          ...(useFollowup && followup ? { historySummary: [followup] } : {}),
         },
         options: {
           mode,
@@ -160,6 +169,9 @@ export function GuidePanel({
         },
       });
       setGuideRes(res);
+      setReviewNote('');
+      setFollowup(undefined);
+      setUseFollowup(false);
       void loadHistory();
     } catch (err) {
       setError(err instanceof Error ? err.message : '生成行动引导失败');
@@ -169,16 +181,22 @@ export function GuidePanel({
   };
 
   const handleReview = async (result: ReviewResult) => {
-    if (!guideRes) return;
+    if (!guideRes?.guideId || reviewing) return;
+    setReviewing(true);
+    setError(null);
     try {
       const res = await chartApi.reviewGuide({
         guideId: guideRes.guideId,
         result,
+        note: reviewNote.trim() || undefined,
       });
+      setFollowup(res.followup);
       setReviewMsg(res.nextSuggestion ?? '已记录本次行动复盘');
       void loadHistory();
     } catch (err) {
       setError(err instanceof Error ? err.message : '提交复盘失败');
+    } finally {
+      setReviewing(false);
     }
   };
 
@@ -194,7 +212,7 @@ export function GuidePanel({
         </div>
 
         <p className="guide-intro">
-          本模块把命理参考或你的现实困扰，转译为「<strong>已核实事实 / 推断 / 未知</strong>」、定位唯一主要矛盾，并输出一条可观察、可停止的<strong>主攻行动</strong>。
+          本模块把命理参考或你的现实困扰，转译为「<strong>用户陈述 / 推断 / 未知</strong>」、定位唯一主要矛盾，并输出一条可观察、可停止的<strong>主攻行动</strong>。
         </p>
 
         <form onSubmit={handleSubmit} className="guide-form">
@@ -303,7 +321,7 @@ export function GuidePanel({
           <div className="ledger-grid">
             <div className="ledger-col facts">
               <h3>
-                <CheckCircle2 size={15} /> 已核实事实
+                <CheckCircle2 size={15} /> 用户陈述
               </h3>
               <ul>
                 {guideRes.analysis.evidenceLedger.verifiedFacts.map((f, idx) => (
@@ -353,6 +371,8 @@ export function GuidePanel({
               <p><strong>为什么：</strong>{guideRes.actionPlan.mainAction.why}</p>
               <p><strong>何时做：</strong>{guideRes.actionPlan.mainAction.when}</p>
               <p><strong>可观察成功判据：</strong>{guideRes.actionPlan.mainAction.successCriteria}</p>
+              {guideRes.actionPlan.actionDueAt && <p><strong>行动截止：</strong>{formatGuideTime(guideRes.actionPlan.actionDueAt)}</p>}
+              {guideRes.actionPlan.nextReviewAt && <p><strong>建议复盘：</strong>{formatGuideTime(guideRes.actionPlan.nextReviewAt)}</p>}
               <p className="stop-line"><strong>停止条件：</strong>{guideRes.actionPlan.stopCondition}</p>
             </div>
           </div>
@@ -375,19 +395,26 @@ export function GuidePanel({
           {/* 方法论说明：唯一展示经典原文的出口，默认折叠 */}
           <MethodologyNotes notes={guideRes.methodologyNotes} />
 
-          <div className="review-bar">
-            <span>行动复盘打卡：</span>
-            <button type="button" className="mini-btn" onClick={() => handleReview('done')}>
+          {guideRes.guideId && <div className="review-bar">
+            <label>执行后的观察
+              <input value={reviewNote} maxLength={500} onChange={(e) => setReviewNote(e.target.value)} />
+            </label>
+            <button type="button" className="mini-btn" disabled={reviewing || loading} onClick={() => handleReview('done')}>
               已完成
             </button>
-            <button type="button" className="mini-btn" onClick={() => handleReview('partial')}>
+            <button type="button" className="mini-btn" disabled={reviewing || loading} onClick={() => handleReview('partial')}>
               部分完成
             </button>
-            <button type="button" className="mini-btn" onClick={() => handleReview('not-done')}>
+            <button type="button" className="mini-btn" disabled={reviewing || loading} onClick={() => handleReview('not-done')}>
               未完成
             </button>
             {reviewMsg && <span className="review-tip">{reviewMsg}</span>}
-          </div>
+            {followup && <button type="button" className="mini-btn" disabled={loading || reviewing} onClick={() => {
+              setUseFollowup(true);
+              setUserQuestion('结合上次的行动和复盘，下一步应该怎么调整？');
+            }}>带入复盘继续分析</button>}
+            {useFollowup && <span className="review-tip">已带入复盘，可修改问题后重新生成</span>}
+          </div>}
 
           <div className="safety-note">
             <ShieldAlert size={14} />
@@ -407,9 +434,19 @@ export function GuidePanel({
                 key={item.id}
                 type="button"
                 className="history-row"
+                disabled={loading || reviewing}
                 onClick={async () => {
-                  const detail = await chartApi.getGuide(item.id);
-                  setGuideRes(detail);
+                  setError(null);
+                  try {
+                    const detail = await chartApi.getGuide(item.id);
+                    setGuideRes(detail);
+                    setReviewNote('');
+                    setReviewMsg(null);
+                    setFollowup(undefined);
+                    setUseFollowup(false);
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : '读取行动引导记录失败');
+                  }
                 }}
               >
                 <div>

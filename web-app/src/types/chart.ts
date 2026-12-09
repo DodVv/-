@@ -350,6 +350,7 @@ export interface GuideRequest {
     locale?: 'zh-CN';
     mood?: Mood;
     chartId?: string;
+    historySummary?: Array<{ guideId: string; mainAction: string; reviewResult: ReviewResult; observation?: string }>;
   };
   options?: {
     mode?: 'auto' | 'rule-only' | 'llm';
@@ -359,7 +360,7 @@ export interface GuideRequest {
 }
 
 export interface GuideResponse {
-  guideId: string;
+  guideId: string | null;
   createdAt: string;
   analysis: {
     restatement: string;
@@ -385,6 +386,7 @@ export interface GuideResponse {
     };
     deferred: Array<{ item: string; reason: string }>;
     stopCondition: string;
+    actionDueAt?: string;
     nextReviewAt?: string;
   };
   tradeoffs?: Array<{

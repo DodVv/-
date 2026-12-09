@@ -11,6 +11,12 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { buildRuleOnlyGuide } from '../../src/guide/rule';
 import { validateGuide, hasBlocking, applyNonBlockingFixes } from '../../src/guide/validate';
+import { buildApp } from '../../src/app';
+import { loadConfig } from '../../src/config';
+import { MemoryRepo } from '../../src/repo/memory';
+import { createLlm, type LlmClient } from '../../src/services/llm';
+import { guideDay } from '../../src/guide/schedule';
+import { buildMethodologyNotes } from '../../src/guide/methodology';
 import { parseGuideJson } from '../../src/guide/service';
 import type { GuideRequest, GuideResponse } from '../../src/guide/types';
 
@@ -208,5 +214,104 @@ describe('降级保证', () => {
     const b = buildRuleOnlyGuide(BASE_REQ, { promptVersion: 'guide-v1', model: 'rule-only' });
     // 结构等价（guideId/时间不同）
     assert.deepEqual(a.analysis, b.analysis);
+  });
+});
+
+
+describe('行动引导回归', () => {
+  it('推测不进入用户陈述，模型也不能添加虚构陈述或无效行动字段', () => {
+    const req = { ...BASE_REQ, userQuestion: '我猜昨天被拒绝是因为老板不喜欢我，该怎么办？' };
+    const rule = buildRuleOnlyGuide(req, { promptVersion: 'test', model: 'rule-only' });
+    assert.deepEqual(rule.analysis.evidenceLedger.verifiedFacts, []);
+
+    const response = goodResponse();
+    response.analysis.evidenceLedger.verifiedFacts.push({ text: '导师昨天拒绝延期', source: 'user-stated' });
+    assert.ok(validateGuide(response, BASE_REQ).some((v) => v.rule === 'FACT_SOURCE'));
+    response.actionPlan.mainAction.successCriteria = ' ';
+    Object.assign(response.actionPlan.mainAction, { when: 42 });
+    assert.ok(validateGuide(response, BASE_REQ).some((v) => v.rule === 'STRUCTURE'));
+  });
+
+  it('不同场景使用不同方法论引文，并按北京时间划分今日', () => {
+    const notes = (userQuestion: string) =>
+      buildMethodologyNotes({ ...BASE_REQ, context: { userId: 'test' }, userQuestion }).map((note) => note.citationId);
+    assert.notDeepEqual(notes('室友不愿分摊电费，怎么沟通？'), notes('论文即将截止，怎么安排？'));
+    assert.equal(guideDay(new Date('2026-01-01T17:00:00Z')).date, '2026-01-02');
+    const today = buildRuleOnlyGuide({ ...BASE_REQ, options: { horizon: 'today' } }, { promptVersion: 'test', model: 'rule-only' });
+    assert.equal(today.actionPlan.actionDueAt, new Date(guideDay(new Date(today.createdAt)).end).toISOString());
+  });
+
+  it('坏响应触发带原因的重试，结果可查当天待办和复盘后续', async () => {
+    const config = loadConfig({});
+    const sent: string[] = [];
+    const malformed = goodResponse();
+    malformed.actionPlan.mainAction.successCriteria = ' ';
+    const valid = goodResponse();
+    valid.actionPlan.nextReviewAt = '2000-01-01T00:00:00Z';
+    const llm: LlmClient = {
+      mode: 'deepseek',
+      model: 'stub',
+      async complete(messages, options) {
+        assert.ok(options?.timeoutMs && options.timeoutMs <= 19_000);
+        sent.push(messages[1].content);
+        return { text: JSON.stringify(sent.length === 1 ? malformed : valid), model: 'stub' };
+      },
+    };
+    const app = buildApp({ config, repo: new MemoryRepo(), llm });
+    try {
+      const headers = { [config.userIdHeader]: BASE_REQ.context.userId };
+      const create = await app.inject({
+        method: 'POST', url: '/api/guide', headers, payload: { ...BASE_REQ, options: { horizon: 'today' } },
+      });
+      assert.equal(create.statusCode, 200, create.body);
+      const response = create.json<GuideResponse>();
+      assert.equal(response.meta.mode, 'llm');
+      assert.equal(sent.length, 2);
+      assert.match(sent[1], /actionPlan 格式无效/);
+      assert.ok(response.actionPlan.actionDueAt);
+      assert.ok(response.actionPlan.nextReviewAt! > response.actionPlan.actionDueAt);
+
+      const today = await app.inject({ method: 'GET', url: '/api/guide/today', headers });
+      assert.equal(today.json().items[0].id, response.guideId);
+      const review = await app.inject({
+        method: 'POST', url: '/api/guide/review', headers,
+        payload: { guideId: response.guideId, result: 'partial', note: '昨天只记录了 1 次反馈' },
+      });
+      assert.equal(review.statusCode, 200, review.body);
+      const followup = await app.inject({
+        method: 'POST', url: '/api/guide', headers,
+        payload: {
+          ...BASE_REQ,
+          context: { ...BASE_REQ.context, historySummary: [review.json().followup] },
+          options: { mode: 'rule-only' },
+        },
+      });
+      assert.equal(followup.statusCode, 200, followup.body);
+      const next = followup.json<GuideResponse>();
+      assert.match(next.actionPlan.mainAction.what, /上次未完成/);
+      assert.ok(next.analysis.evidenceLedger.verifiedFacts.some((fact) => fact.text === '昨天只记录了 1 次反馈'));
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('模型两次返回无效结构时，匿名请求仍获得可展示的规则版', async () => {
+    const config = loadConfig({});
+    const app = buildApp({
+      config,
+      repo: new MemoryRepo(),
+      llm: { ...createLlm(config.llm), mode: 'deepseek', model: 'stub',
+        async complete() { return { text: '{}', model: 'stub' }; } },
+    });
+    try {
+      const result = await app.inject({ method: 'POST', url: '/api/guide', payload: BASE_REQ });
+      assert.equal(result.statusCode, 200, result.body);
+      const response = result.json<GuideResponse>();
+      assert.equal(response.guideId, null);
+      assert.equal(response.meta.mode, 'llm-degraded');
+      assert.ok(response.actionPlan.mainAction.successCriteria);
+    } finally {
+      await app.close();
+    }
   });
 });

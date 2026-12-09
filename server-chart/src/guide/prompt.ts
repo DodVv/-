@@ -1,3 +1,5 @@
+import { guideSchedule } from './schedule';
+import { requestEvidence } from './rule';
 /**
  * 行动引导 —— Prompt 构造
  *
@@ -24,7 +26,7 @@ const OUTPUT_SHAPE = `{
   "analysis": {
     "restatement": "一句话复述我理解的你要解决的事",
     "evidenceLedger": {
-      "verifiedFacts":   [{ "text": "可核实的事实", "source": "user-stated" }],
+      "verifiedFacts":   [{ "text": "输入中可逐字引用的用户陈述", "source": "user-stated" }],
       "inferences":      [{ "text": "推断", "reasoning": "推理链" }],
       "unknowns":        [{ "text": "未知", "whyItMatters": "为什么重要" }]
     },
@@ -38,8 +40,7 @@ const OUTPUT_SHAPE = `{
   "actionPlan": {
     "mainAction": { "what": "做什么", "why": "为什么", "when": "何时", "successCriteria": "怎么算成功", "effort": "low | medium | high" },
     "deferred": [{ "item": "暂缓项", "reason": "为什么暂缓" }],
-    "stopCondition": "什么情况下停止",
-    "nextReviewAt": "ISO 时间"
+    "stopCondition": "什么情况下停止"
   },
   "tradeoffs": [{ "a": "A", "b": "B", "currentEmphasis": "a | b | balanced", "floor": "底线" }],
   "safety": { "disclaimer": "免责声明", "blockedTopics": [], "absoluteWordingFree": true }
@@ -69,7 +70,7 @@ const SYSTEM = `你是「行动引导」模块。你的任务不是预测，不�
 ${OUTPUT_SHAPE}
 
 【正例（只看结构，不要照抄内容）】
-{"analysis":{"restatement":"你要解决的是：方案总被否，在犹豫是否换工作","evidenceLedger":{"verifiedFacts":[{"text":"这周被否了两次方案","source":"user-stated"}],"inferences":[{"text":"可能是表达方式问题而非能力问题","reasoning":"用户未提到能力评价，只提到方案被否"}],"unknowns":[{"text":"否定的具体理由是什么","whyItMatters":"不同理由对应完全不同的应对方式"}]},"contradiction":{"pairs":[{"a":"留在现岗位承受否定","b":"离职承担不确定","isPrincipal":true}],"principal":{"statement":"对现状不满与改变条件是否具备之间的矛盾","why":"弄清否定是否可修复，再决定去留，可以避免把可修复的问题带进下一份工作","dominantSide":"改变条件是否具备（当前未知）"},"nature":"non-antagonistic"},"confidence":"low"},"actionPlan":{"mainAction":{"what":"向最近一次否定你的人问清一条具体改进建议","why":"因为只有把模糊的否定变成可核实的事实，才能判断是修复还是离开，否则任何决定都建立在猜测上","when":"本周内找对方不忙的十分钟","successCriteria":"你能复述出对方至少一条具体的、可操作的改进点","effort":"medium"},"deferred":[{"item":"投简历","reason":"未弄清否定性质前投递，可能把可修复的问题带进下一份工作"}],"stopCondition":"若对方表示没有具体问题，本行动结束，改为连续两周记录每次被反馈的具体事件","nextReviewAt":"2026-12-14T09:00:00.000Z"},"tradeoffs":[{"a":"尽快行动","b":"先弄清事实","currentEmphasis":"b","floor":"但仍需两周内做出判断，避免无限拖延"}],"safety":{"disclaimer":"本内容为传统术数文化的科普与算法演示，不构成任何决策建议。","blockedTopics":[],"absoluteWordingFree":true}}`;
+{"analysis":{"restatement":"你要解决的是：方案总被否，在犹豫是否换工作","evidenceLedger":{"verifiedFacts":[{"text":"这周被否了两次方案","source":"user-stated"}],"inferences":[{"text":"可能是表达方式问题而非能力问题","reasoning":"用户未提到能力评价，只提到方案被否"}],"unknowns":[{"text":"否定的具体理由是什么","whyItMatters":"不同理由对应完全不同的应对方式"}]},"contradiction":{"pairs":[{"a":"留在现岗位承受否定","b":"离职承担不确定","isPrincipal":true}],"principal":{"statement":"对现状不满与改变条件是否具备之间的矛盾","why":"弄清否定是否可修复，再决定去留，可以避免把可修复的问题带进下一份工作","dominantSide":"改变条件是否具备（当前未知）"},"nature":"non-antagonistic"},"confidence":"low"},"actionPlan":{"mainAction":{"what":"向最近一次否定你的人问清一条具体改进建议","why":"因为只有把模糊的否定变成可核实的事实，才能判断是修复还是离开，否则任何决定都建立在猜测上","when":"本周内找对方不忙的十分钟","successCriteria":"你能复述出对方至少一条具体的、可操作的改进点","effort":"medium"},"deferred":[{"item":"投简历","reason":"未弄清否定性质前投递，可能把可修复的问题带进下一份工作"}],"stopCondition":"若对方表示没有具体问题，本行动结束，改为连续两周记录每次被反馈的具体事件"},"tradeoffs":[{"a":"尽快行动","b":"先弄清事实","currentEmphasis":"b","floor":"但仍需两周内做出判断，避免无限拖延"}],"safety":{"disclaimer":"本内容为传统术数文化的科普与算法演示，不构成任何决策建议。","blockedTopics":[],"absoluteWordingFree":true}}`;
 
 /** 把用户输入拼成 user 消息 */
 function buildUser(req: GuideRequest): string {
@@ -99,15 +100,17 @@ function buildUser(req: GuideRequest): string {
     lines.push('');
   }
 
+  const allowed = requestEvidence(req).facts.map((fact) => fact.text);
+  lines.push(`事实栏仅可逐字引用以下陈述，并标为 user-stated：${JSON.stringify(allowed)}。空列表时返回空事实栏。`);
   lines.push('【上下文】');
   lines.push(`情绪：${req.context.mood ?? 'unknown'}`);
-  lines.push(`时间尺度：${req.options?.horizon ?? 'week'}`);
+  lines.push(`时间尺度：${req.options?.horizon ?? 'week'}。行动应在 ${guideSchedule(new Date(), req.options?.horizon).actionDueAt} 前完成，具体截止和复盘日期由服务端填写。`);
 
   const hist = req.context.historySummary;
   if (hist && hist.length > 0) {
     lines.push('最近几次行动及结果：');
     for (const it of hist) {
-      lines.push(`- ${it.mainAction}（${it.reviewResult}）`);
+      lines.push(`- ${it.mainAction}（${it.reviewResult}）${it.observation ? `，用户复盘观察：${it.observation}` : ''}`);
     }
     lines.push('（若上次未完成，先判断是行动本身不可行，还是条件不允许，不要直接归因于用户）');
   }

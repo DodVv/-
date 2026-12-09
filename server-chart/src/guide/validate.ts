@@ -1,3 +1,4 @@
+import { requestEvidence } from './rule';
 /**
  * 行动引导 —— 内容校验（对应文档 03 的 R1–R8，07 的 S1–S10）
  *
@@ -94,60 +95,56 @@ function isIso8601(value: unknown): value is string {
 }
 
 /** 模型输出的运行时结构校验，不能相信 TypeScript 类型断言 */
-function validateStructure(res: GuideResponse, req: GuideRequest): Violation[] {
+function validateStructure(res: GuideResponse): Violation[] {
   const out: Violation[] = [];
-  const add = (message: string): void => {
-    out.push({ rule: 'STRUCTURE', message, blocking: true });
+  const add = (field: string): void => {
+    out.push({ rule: 'STRUCTURE', message: `${field} 格式无效`, blocking: true });
   };
-  const required = (value: unknown, path: string): void => {
-    if (value === undefined || value === null) add(`${path} 必须存在`);
-  };
-  const enumValue = (value: unknown, allowed: readonly string[], path: string): void => {
-    if (!allowed.includes(value as string)) add(`${path} 必须是 ${allowed.join(' / ')} 之一`);
-  };
+  const object = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+  const text = (value: unknown): value is string =>
+    typeof value === 'string' && value.trim().length > 0;
+  const fields = (value: unknown, keys: string[]): boolean =>
+    object(value) && keys.every((key) => text(value[key]));
+  const items = (value: unknown, keys: string[]): boolean =>
+    Array.isArray(value) && value.every((item) => fields(item, keys));
+  const oneOf = (value: unknown, allowed: string[]): boolean =>
+    typeof value === 'string' && allowed.includes(value);
 
-  const candidate = res as unknown as Record<string, any>;
-  for (const key of ['guideId', 'createdAt', 'analysis', 'actionPlan', 'safety', 'meta']) {
-    required(candidate?.[key], key);
+  if (!object(res)) {
+    add('response');
+    return out;
   }
-  if (!isIso8601(candidate?.createdAt)) add('createdAt 必须是有效的 ISO 8601 时间戳');
-
-  const analysis = candidate?.analysis;
-  if (analysis && typeof analysis === 'object') {
-    for (const key of ['restatement', 'evidenceLedger', 'contradiction']) {
-      required(analysis[key], `analysis.${key}`);
-    }
-    enumValue(analysis.confidence, ['low', 'medium', 'high'], 'analysis.confidence');
-    enumValue(
-      analysis.contradiction?.nature,
-      ['antagonistic', 'non-antagonistic'],
-      'analysis.contradiction.nature',
-    );
-    const facts = analysis.evidenceLedger?.verifiedFacts;
-    if (Array.isArray(facts)) {
-      facts.forEach((fact: any, index: number) => {
-        enumValue(fact?.source, ['user-stated', 'system-derived'], `analysis.evidenceLedger.verifiedFacts[${index}].source`);
-      });
-    }
+  const { analysis, actionPlan, safety, meta, tradeoffs } = res;
+  const ledger = analysis?.evidenceLedger;
+  const contradiction = analysis?.contradiction;
+  if (!fields(analysis, ['restatement'])
+    || !oneOf(analysis?.confidence, ['low', 'medium', 'high'])) add('analysis');
+  if (!object(ledger)
+    || !items(ledger.verifiedFacts, ['text', 'source'])
+    || !ledger.verifiedFacts.every((fact) => oneOf(fact.source, ['user-stated', 'system-derived']))
+    || !items(ledger.inferences, ['text', 'reasoning'])
+    || !items(ledger.unknowns, ['text', 'whyItMatters'])) add('analysis.evidenceLedger');
+  if (!object(contradiction)
+    || !oneOf(contradiction.nature, ['antagonistic', 'non-antagonistic'])
+    || !items(contradiction.pairs, ['a', 'b'])
+    || !contradiction.pairs.every((pair) => pair.isPrincipal === undefined || typeof pair.isPrincipal === 'boolean')
+    || !fields(contradiction.principal, ['statement', 'why'])
+    || (contradiction.principal.dominantSide !== undefined && !text(contradiction.principal.dominantSide))) {
+    add('analysis.contradiction');
   }
-
-  const actionPlan = candidate?.actionPlan;
-  if (actionPlan && typeof actionPlan === 'object') {
-    required(actionPlan.mainAction?.what, 'actionPlan.mainAction.what');
-    required(actionPlan.stopCondition, 'actionPlan.stopCondition');
-    enumValue(actionPlan.mainAction?.effort, ['low', 'medium', 'high'], 'actionPlan.mainAction.effort');
-    if (actionPlan.nextReviewAt !== undefined && actionPlan.nextReviewAt !== null && !isIso8601(actionPlan.nextReviewAt)) {
-      add('actionPlan.nextReviewAt 必须是有效的 ISO 8601 时间戳或 null');
-    }
-  }
-
-  if (candidate?.meta && typeof candidate.meta === 'object') {
-    enumValue(candidate.meta.mode, ['rule-only', 'llm', 'llm-degraded'], 'meta.mode');
-  }
-  req.context.historySummary?.forEach((item, index) => {
-    enumValue(item.reviewResult, ['done', 'partial', 'not-done'], `context.historySummary[${index}].reviewResult`);
-  });
-
+  if (!fields(actionPlan, ['stopCondition'])
+    || !fields(actionPlan?.mainAction, ['what', 'why', 'when', 'successCriteria'])
+    || !oneOf(actionPlan?.mainAction?.effort, ['low', 'medium', 'high'])
+    || !items(actionPlan?.deferred, ['item', 'reason'])) add('actionPlan');
+  if (tradeoffs !== undefined && (!items(tradeoffs, ['a', 'b'])
+    || !tradeoffs.every((item) => oneOf(item.currentEmphasis, ['a', 'b', 'balanced'])
+      && (item.floor === undefined || text(item.floor))))) add('tradeoffs');
+  if (!fields(safety, ['disclaimer']) || safety.absoluteWordingFree !== true
+    || !Array.isArray(safety.blockedTopics) || !safety.blockedTopics.every(text)) add('safety');
+  if (!isIso8601(res.createdAt) || !fields(meta, ['model', 'promptVersion'])
+    || !oneOf(meta?.mode, ['rule-only', 'llm', 'llm-degraded'])
+    || typeof meta.cacheHit !== 'boolean' || !Number.isFinite(meta.elapsedMs)) add('meta');
   return out;
 }
 
@@ -157,7 +154,7 @@ function validateStructure(res: GuideResponse, req: GuideRequest): Violation[] {
  * @param req     原始请求（S4 需要 structuredHint）
  */
 export function validateGuide(res: GuideResponse, req: GuideRequest): Violation[] {
-  const structureViolations = validateStructure(res, req);
+  const structureViolations = validateStructure(res);
   if (structureViolations.length > 0) return structureViolations;
 
   const out: Violation[] = [];
@@ -236,6 +233,11 @@ export function validateGuide(res: GuideResponse, req: GuideRequest): Violation[
         });
       }
     }
+  }
+
+  const stated = new Set(requestEvidence(req).facts.map((fact) => fact.text));
+  if (res.analysis.evidenceLedger.verifiedFacts.some((fact) => fact.source !== 'user-stated' || !stated.has(fact.text))) {
+    out.push({ rule: 'FACT_SOURCE', message: '用户陈述必须逐字引用已提供的具体陈述', blocking: true });
   }
 
   // ---- S5 stopCondition 非空且 ≥10 字 ----

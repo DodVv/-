@@ -179,6 +179,8 @@
     reviewNote: '',
     reviewBusy: false,
     reviewFeedback: '',
+    reviewFollowup: null,
+    guideMode: null,
     todayDate: '',
     todayItems: [],
     loadingToday: false,
@@ -2389,7 +2391,7 @@
   // =========================================================================
   // 右掌工作台：实事问策 / 今日待办 / 历史档案（全量对接 server-chart/src/guide）
   // =========================================================================
-  function runStrategyQuery() {
+  function runStrategyQuery(followup) {
     if (!ApiClient) return;
     strategyUi.loading = true;
     strategyUi.streaming = true;
@@ -2431,7 +2433,8 @@
         mood: strategyUi.mood,
         horizon: strategyUi.horizon,
         divinationHypothesis: divHyp,
-        chartId: bridgeChartId
+        chartId: bridgeChartId,
+        historySummary: followup ? [followup] : undefined
       },
       {
         onChunk: function (_delta, fullText) {
@@ -2442,8 +2445,10 @@
       }
     ).then(function (res) {
       strategyUi.report = res.report;
+      strategyUi.reviewFollowup = null;
       strategyUi.aiText = res.aiText || strategyUi.aiText;
       strategyUi.source = res.source || 'mock';
+      strategyUi.guideMode = res.meta && res.meta.mode || null;
       strategyUi.guideId = res.guideId || null;
       strategyUi.methodologyNotes = Array.isArray(res.methodologyNotes) ? res.methodologyNotes : [];
       strategyUi.loading = false;
@@ -2511,6 +2516,9 @@
       strategyUi.aiText = mapped.aiText;
       strategyUi.guideId = data.guideId || id;
       strategyUi.source = 'live';
+      strategyUi.guideMode = mapped.meta && mapped.meta.mode || null;
+      strategyUi.reviewFollowup = null;
+      strategyUi.reviewNote = '';
       strategyUi.methodologyNotes = Array.isArray(mapped.methodologyNotes) ? mapped.methodologyNotes : [];
       strategyUi.reviewFeedback = '';
       strategyUi.loading = false;
@@ -2537,6 +2545,7 @@
       strategyUi.reviewFeedback = '复盘已记录（' + (labelMap[result] || result) + '）' +
         (res && res.nextSuggestion ? (' · 下步建议：' + res.nextSuggestion) : '');
       strategyUi.reviewNote = '';
+      strategyUi.reviewFollowup = res && res.followup || null;
       if (Sound) Sound.cinnabarSeal();
       if (strategyUi.tab === 'today') loadTodayGuides();
       else if (strategyUi.tab === 'history') loadGuideHistory();
@@ -2647,7 +2656,7 @@
                 return '<div class="mao-timeline-node">' +
                   '  <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;">' +
                   '    <strong style="font-family:var(--ws-font-serif);font-size:14px;line-height:1.5;">' + escHtml(it.mainAction || '待执行行动') + '</strong>' +
-                  '    <span class="ws-badge ws-badge--mao">截止 ' + escHtml((it.actionDueAt || '').slice(0, 10) || '今日') + '</span>' +
+                  '    <span class="ws-badge ws-badge--mao">截止 ' + escHtml(it.actionDueAt ? new Date(it.actionDueAt).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '今日') + '</span>' +
                   '  </div>' +
                   '  <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:4px;">' +
                   '    <button class="ws-ghost-btn" data-open-guide="' + escHtml(it.id) + '">查看策论</button>' +
@@ -2756,7 +2765,7 @@
         : '') +
       (strategyUi.aiText || strategyUi.loading
         ? '<div style="margin-top:14px;">' +
-          '  <div class="mao-sec-head"><span class="mao-sec-kicker"><span>★</span> 朱批原稿</span><span class="ws-badge ws-badge--mao">' + (strategyUi.source === 'live' ? 'DeepSeek 实时' : '本地辩证') + '</span></div>' +
+          '  <div class="mao-sec-head"><span class="mao-sec-kicker"><span>★</span> 朱批原稿</span><span class="ws-badge ws-badge--mao">' + (strategyUi.source !== 'live' ? '本地辩证' : ({ llm: 'DeepSeek 实时', 'rule-only': '在线规则模式', 'llm-degraded': '在线降级模式' }[strategyUi.guideMode] || '在线结果')) + '</span></div>' +
           '  <div class="zw-scroll-readout" id="strategyStreamText">' +
           (strategyUi.loading
             ? '<span class="ws-ink-loading"><span class="ws-ink-dot"></span>正在抓主要矛盾、起草破局朱批…</span>'
@@ -2800,7 +2809,8 @@
           '  <button class="ws-ghost-btn" data-cur-review="partial" ' + (strategyUi.reviewBusy ? 'disabled' : '') + '>◐ 部分</button>' +
           '  <button class="ws-ghost-btn" data-cur-review="not-done" ' + (strategyUi.reviewBusy ? 'disabled' : '') + '>✕ 未成</button>' +
           '</div>' +
-          (strategyUi.reviewFeedback ? '<div style="margin-top:8px;font-size:12px;color:var(--ws-cinnabar);">' + escHtml(strategyUi.reviewFeedback) + '</div>' : '')
+          (strategyUi.reviewFeedback ? '<div style="margin-top:8px;font-size:12px;color:var(--ws-cinnabar);">' + escHtml(strategyUi.reviewFeedback) + '</div>' : '') +
+          (strategyUi.reviewFollowup ? '<button class="ws-ghost-btn" id="btnGuideFollowup">带入复盘继续分析</button>' : '')
         : '') +
       '  </div>' +
       buildMethodologyNotesHtml() +
@@ -2885,7 +2895,7 @@
     }
 
     var retryMao = document.getElementById('btnRetryMao');
-    if (retryMao) retryMao.addEventListener('click', runStrategyQuery);
+    if (retryMao) retryMao.addEventListener('click', function () { runStrategyQuery(); });
     var fbMao = document.getElementById('btnFallbackMao');
     if (fbMao) {
       fbMao.addEventListener('click', function () {
@@ -2916,6 +2926,12 @@
   }
 
   function bindGuideListActions() {
+    var followupButton = strategyMount.querySelector('#btnGuideFollowup');
+    if (followupButton) followupButton.addEventListener('click', function () {
+      strategyUi.customQuery = '结合上次的行动和复盘，下一步应该怎么调整？';
+      runStrategyQuery(strategyUi.reviewFollowup);
+    });
+
     var openBtns = strategyMount.querySelectorAll('[data-open-guide]');
     for (var i = 0; i < openBtns.length; i++) {
       openBtns[i].addEventListener('click', function () {

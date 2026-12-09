@@ -20,7 +20,7 @@ export interface LlmCompletion {
 export interface LlmClient {
   readonly mode: 'mock' | 'deepseek';
   readonly model: string;
-  complete(messages: LlmMessage[], opts?: { maxTokens?: number; temperature?: number }): Promise<LlmCompletion>;
+  complete(messages: LlmMessage[], opts?: { maxTokens?: number; temperature?: number; timeoutMs?: number }): Promise<LlmCompletion>;
 }
 
 /** DeepSeek（OpenAI 兼容 /chat/completions，非流式）。 */
@@ -34,7 +34,7 @@ class DeepSeekClient implements LlmClient {
 
   async complete(
     messages: LlmMessage[],
-    opts: { maxTokens?: number; temperature?: number } = {},
+    opts: { maxTokens?: number; temperature?: number; timeoutMs?: number } = {},
   ): Promise<LlmCompletion> {
     const url = `${this.config.baseUrl.replace(/\/+$/, '')}/chat/completions`;
     let res: Response;
@@ -52,7 +52,7 @@ class DeepSeekClient implements LlmClient {
           temperature: opts.temperature ?? this.config.temperature,
           stream: false,
         }),
-        signal: AbortSignal.timeout(this.config.timeoutMs),
+        signal: AbortSignal.timeout(Math.min(this.config.timeoutMs, opts.timeoutMs ?? this.config.timeoutMs)),
       });
     } catch (err) {
       throw new UpstreamError('LLM_UNREACHABLE', `模型服务不可达：${(err as Error).message}`);

@@ -144,7 +144,9 @@ export const chartApi = {
     }),
 
   reviewGuide: (payload: { guideId: string; result: ReviewResult; note?: string }) =>
-    requestJson<{ ok: boolean; reviewId: string; nextSuggestion?: string }>('/api/guide/review', {
+    requestJson<{ ok: boolean; reviewId: string; nextSuggestion?: string;
+      followup?: NonNullable<GuideRequest['context']['historySummary']>[number];
+    }>('/api/guide/review', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),

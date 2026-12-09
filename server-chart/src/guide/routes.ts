@@ -1,3 +1,4 @@
+import { guideDay } from './schedule';
 /**
  * 行动引导 —— 路由接入
  *
@@ -86,9 +87,11 @@ const guideBodySchema = {
           items: {
             type: 'object',
             additionalProperties: false,
+            required: ['guideId', 'mainAction', 'reviewResult'],
             properties: {
-              guideId: { type: 'string' },
-              mainAction: { type: 'string' },
+              guideId: { type: 'string', maxLength: 64 },
+              mainAction: { type: 'string', maxLength: 500 },
+              observation: { type: 'string', maxLength: 500 },
               reviewResult: { type: 'string', enum: ['done', 'partial', 'not-done'] },
             },
           },
@@ -220,10 +223,10 @@ export function guideRoutes(app: FastifyInstance, deps: GuideRouteDeps): void {
   // 今日待办（首页卡片）
   app.get('/api/guide/today', async (request) => {
     const userId = userIdOf(request, config.userIdHeader);
-    const now = new Date().toISOString();
-    const items = await repo.listDueGuides(userId, now, 5);
+    const { date, end } = guideDay(new Date());
+    const items = await repo.listDueGuides(userId, new Date(end).toISOString(), 5);
     return {
-      date: now.slice(0, 10),
+      date,
       items: items.map((r) => ({
         id: r.id,
         mainAction: r.mainAction ?? null,

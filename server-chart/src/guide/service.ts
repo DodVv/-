@@ -8,7 +8,7 @@
  *  - 但**不做内容缓存**（行动建议与当下处境强相关，同盘不同问法应不同结论）
  *
  * 降级策略（与开发计划 4.2.1 一致）：
- *  LLM 失败 → 内部重试 ≤2 次 → 仍失败则返回 rule-only 结果（HTTP 200，不返 5xx）
+ *  LLM 失败 → 在总时限内重试一次 → 仍失败则返回规则版（HTTP 200）
  */
 
 import { randomUUID } from 'node:crypto';
@@ -28,8 +28,10 @@ import { buildRuleOnlyGuide } from './rule';
 import { applyNonBlockingFixes, hasBlocking, validateGuide } from './validate';
 import { buildGuidePrompt } from './prompt';
 import { buildMethodologyNotes } from './methodology';
+import { selectMethodologies, signalsFromRequest } from './knowledge/select';
+import { guideSchedule } from './schedule';
 
-export const GUIDE_PROMPT_VERSION = 'guide-v1';
+export const GUIDE_PROMPT_VERSION = 'guide-v2';
 
 /** 默认免责声明（管理端未配置时兜底） */
 export const DEFAULT_DISCLAIMER =
@@ -68,7 +70,7 @@ export function screenInput(req: GuideRequest): void {
     );
   }
 
-  const joined = `${q}\n${h}`;
+  const joined = [q, h, ...(req.context.historySummary?.flatMap((item) => [item.mainAction, item.observation ?? '']) ?? [])].join('\n');
   const blocked = BLOCKED_TERMS.filter((t) => joined.includes(t));
   if (blocked.length > 0) {
     // 注意：不把命中词回显给用户，避免二次刺激；只给类别提示
@@ -84,6 +86,8 @@ export function screenInput(req: GuideRequest): void {
 async function tryLlm(
   req: GuideRequest,
   deps: GuideDeps,
+  timeoutMs: number,
+  correction?: string,
 ): Promise<GuideResponse> {
   const { llm, config } = deps;
   const prompt = buildGuidePrompt(req);
@@ -91,24 +95,28 @@ async function tryLlm(
   const completion = await llm.complete(
     [
       { role: 'system', content: prompt.system },
-      { role: 'user', content: prompt.user },
+      { role: 'user', content: correction ? `${prompt.user}\n\n上一次输出未通过检查，请重新生成：${correction}` : prompt.user },
     ],
     {
       // 行动引导输出比解读更长，但仍设上限
       maxTokens: Math.min(config.llm.maxTokens * 2, 2000),
       // 低温度：要稳定结构，不要文采
       temperature: 0.3,
+      timeoutMs,
     },
   );
 
   const parsed = parseGuideJson(completion.text);
   return {
-    ...parsed,
+    analysis: parsed.analysis,
+    actionPlan: parsed.actionPlan,
+    tradeoffs: parsed.tradeoffs,
     guideId: randomUUID(),
     createdAt: new Date().toISOString(),
     safety: {
-      ...parsed.safety,
-      disclaimer: parsed.safety?.disclaimer || DEFAULT_DISCLAIMER,
+      blockedTopics: parsed.safety?.blockedTopics,
+      absoluteWordingFree: parsed.safety?.absoluteWordingFree,
+      disclaimer: DEFAULT_DISCLAIMER,
     },
     meta: {
       mode: 'llm',
@@ -143,7 +151,7 @@ export function parseGuideJson(text: string): GuideResponse {
     obj = JSON.parse(s);
   } catch (err) {
     throw new UpstreamError('GUIDE_OUTPUT_INVALID', '模型输出不是合法 JSON', {
-      raw: s.slice(0, 300),
+      reason: 'invalid-json',
     });
   }
 
@@ -162,7 +170,7 @@ async function generateWithFallback(
   const start = Date.now();
 
   // 显式要求规则版，或模型不可用
-  if (wanted === 'rule-only') {
+  if (wanted === 'rule-only' || deps.llm.mode === 'mock') {
     const res = buildRuleOnlyGuide(req, {
       promptVersion: GUIDE_PROMPT_VERSION,
       model: 'rule-only',
@@ -171,30 +179,32 @@ async function generateWithFallback(
     return { res, mode: 'rule-only' };
   }
 
-  let lastError: unknown = null;
+  let failure = '模型不可用';
+  let correction: string | undefined;
+  const deadline = start + 40_000;
 
   // 最多尝试 2 次（初次 + 1 次重写）
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const candidate = await tryLlm(req, deps);
-      const fixed = applyNonBlockingFixes(candidate);
-      const violations = validateGuide(fixed, req);
+      const remaining = deadline - Date.now();
+      if (remaining < 1_000) break;
+      const candidate = await tryLlm(req, deps, Math.min(19_000, remaining), correction);
+      const violations = validateGuide(candidate, req);
 
       if (!hasBlocking(violations)) {
+        const fixed = applyNonBlockingFixes(candidate);
         fixed.meta.elapsedMs = Date.now() - start;
-        if (violations.length > 0) {
-          // 只有非阻断项：仍返回，但记录下来便于观察
-          fixed.meta.mode = 'llm';
-        }
         return { res: fixed, mode: 'llm' };
       }
 
-      lastError = new Error(
-        `校验未通过：${violations.filter((v) => v.blocking).map((v) => `${v.rule} ${v.message}`).join('; ')}`,
-      );
+      const blocked = violations.filter((v) => v.blocking);
+      failure = blocked.map((v) => v.rule).join(', ');
+      correction = blocked.map((v) => v.rule === 'STRUCTURE' ? v.message : v.rule === 'FACT_SOURCE' || v.rule === 'S4'
+        ? '事实栏只允许逐字复制可引用的用户陈述' : `重新检查规则 ${v.rule}`).join('；');
       // 阻断项存在 → 再试一次（模型重写）
     } catch (err) {
-      lastError = err;
+      failure = err instanceof UpstreamError ? err.code : 'INVALID_RESPONSE';
+      correction = '返回完整的 JSON 对象，所有必填字段均应符合类型和格式要求';
     }
   }
 
@@ -208,8 +218,7 @@ async function generateWithFallback(
   res.safety.disclaimer =
     '本次因服务波动使用了简化模式，仅提供结构化思路，不构成任何决策建议。';
   // 失败原因写服务端日志，不进响应体（避免把内部错误暴露给用户）
-  const reason = lastError instanceof Error ? lastError.message : String(lastError ?? 'unknown');
-  console.warn(`[guide] LLM 降级为规则版：${reason.slice(0, 500)}`);
+  console.warn(`[guide] LLM 降级为规则版：${failure}`);
   return { res, mode: 'llm-degraded' };
 }
 
@@ -224,14 +233,13 @@ export async function guide(
 
   // 方法论说明：服务端生成而非模型生成，保证可复现且不受模型漂移影响。
   // 只返回 surface === 'explain' 的条目，且每条都带 relevance（05 文档 R2）。
-  res.methodologyNotes = buildMethodologyNotes(req, res.analysis.contradiction.nature);
+  const methodology = selectMethodologies(signalsFromRequest(req));
+  res.meta.methodologyIds = methodology.map((method) => method.key);
+  res.methodologyNotes = buildMethodologyNotes(req, undefined, methodology);
 
-  // 验证 nextReviewAt；模型返回非法日期时使用默认值（3 天后）
-  if (res.actionPlan.nextReviewAt) {
-    const date = new Date(res.actionPlan.nextReviewAt);
-    if (isNaN(date.getTime())) {
-      res.actionPlan.nextReviewAt = new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString();
-    }
+  if (res.meta.mode === 'llm') {
+    const schedule = guideSchedule(new Date(res.createdAt), req.options?.horizon);
+    res.actionPlan = { ...res.actionPlan, ...schedule };
   }
 
   if (req.options?.save === false) return { ...res, guideId: null };
@@ -244,7 +252,7 @@ export async function guide(
     inputJson: JSON.stringify(req),
     outputJson: JSON.stringify(res),
     mainAction: res.actionPlan.mainAction.what,
-    actionDueAt: res.actionPlan.nextReviewAt,
+    actionDueAt: res.actionPlan.actionDueAt,
     chartId: req.context.chartId,
     chartHash: req.divinationHypothesis?.source?.chartHash,
     topic: req.divinationHypothesis?.topic ? String(req.divinationHypothesis.topic) : undefined,
@@ -309,7 +317,7 @@ export async function reviewGuide(
   if (!rec) throw new BadRequestError('GUIDE_NOT_FOUND', '行动引导记录不存在');
 
   const reviewId = randomUUID();
-  const now = input.completedAt ?? new Date().toISOString();
+  const now = input.completedAt ? new Date(input.completedAt).toISOString() : new Date().toISOString();
   await deps.repo.saveGuideReview({
     guideId: input.guideId,
     reviewId,
@@ -325,5 +333,15 @@ export async function reviewGuide(
         ? '下一步先弄清没做到的那部分为什么没做到，再决定是否调整行动'
         : '下一步先判断是这个行动本身不好执行，还是当下条件不允许，不要直接归因于自己';
 
-  return { ok: true, reviewId, nextSuggestion };
+  return {
+    ok: true,
+    reviewId,
+    nextSuggestion,
+    followup: rec.mainAction ? {
+      guideId: rec.id,
+      mainAction: rec.mainAction.slice(0, 500),
+      reviewResult: input.result,
+      observation: input.note?.trim() || undefined,
+    } : undefined,
+  };
 }

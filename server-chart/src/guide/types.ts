@@ -57,6 +57,7 @@ export interface HistoryItem {
   guideId: string;
   mainAction: string;
   reviewResult: ReviewResult;
+  observation?: string;
 }
 
 export interface GuideContext {
@@ -154,6 +155,7 @@ export interface ActionPlan {
   deferred: DeferredItem[];
   /** 什么情况下停止/放弃，必填 */
   stopCondition: string;
+  actionDueAt?: string;
   nextReviewAt?: string;
 }
 
@@ -187,6 +189,7 @@ export interface GuideMeta {
   promptVersion: string;
   model: string;
   cacheHit: boolean;
+  methodologyIds?: string[];
   elapsedMs: number;
 }
 
@@ -240,6 +243,7 @@ export interface ReviewResult_ {
   ok: boolean;
   reviewId: string;
   nextSuggestion?: string;
+  followup?: HistoryItem;
 }
 
 //#endregion

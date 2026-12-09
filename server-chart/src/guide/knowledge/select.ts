@@ -46,6 +46,11 @@ export interface SelectionResult {
 /** 把请求翻译成检索信号——纯规则，不含模型判断 */
 export function signalsFromRequest(req: GuideRequest): SelectionSignals {
   const tags: string[] = [];
+  const question = req.userQuestion ?? '';
+  if (/沟通|室友|分摊|协商|意见|分工/.test(question)) tags.push('stakeholder', 'mass-line');
+  if (/截止|交稿|论文|优先|排期|时间不够|安排/.test(question)) tags.push('priority', 'focus');
+  if (/传言|预言|听说|真伪|证实|核实/.test(question)) tags.push('verify', 'hypothesis');
+  if (/失败|复盘|试过|上一次|上次/.test(question)) tags.push('review', 'retrospective');
   const h = req.divinationHypothesis;
 
   // 有明确问题 → 需要先查事实

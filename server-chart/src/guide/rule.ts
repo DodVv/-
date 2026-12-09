@@ -13,6 +13,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { guideSchedule } from './schedule';
 import type {
   GuideRequest,
   GuideResponse,
@@ -32,7 +33,7 @@ import type {
 const FACT_MARKERS = [
   /这(?:周|周内|几天|个月|阵子)/,
   /昨(?:天|晚)/,
-  /\d+\s*(?:次|天|周|个月|小时|年)/,
+  /(?:\d+|[一二两三四五六七八九十]+)\s*(?:次|天|周|个月|小时|年)/,
   /被(?:否|骂|批评|拒绝|驳回)/,
   /说(?:了|过)/,
 ];
@@ -47,12 +48,15 @@ function splitSentences(text: string): string[] {
 }
 
 /** 从用户问题里抽事实 */
-function extractFacts(question: string): { facts: FactItem[]; inferred: string[] } {
+export function extractFacts(question: string): { facts: FactItem[]; inferred: string[] } {
   const facts: FactItem[] = [];
   const inferred: string[] = [];
 
-  for (const s of splitSentences(question)) {
-    const over = OVERGENERAL_MARKERS.some((re) => re.test(s));
+  for (const sentence of splitSentences(question)) {
+    // Only detach a trailing question. Keep qualifiers and reported speech with their claims.
+    const s = sentence.replace(/[，,](?:我)?(?:是不是|要不要|该怎么办|怎么办|该怎么|怎么).*$/, '').trim();
+    const over = OVERGENERAL_MARKERS.some((re) => re.test(s))
+      || /猜|也许|可能|大概|怀疑|感觉|认为|推测|预言|占卜|卦象|命盘|如果|假如|是否|是不是|会不会|要不要|怎么办|该怎么/.test(s);
     const concrete = FACT_MARKERS.some((re) => re.test(s));
     if (concrete && !over) {
       facts.push({ text: s, source: 'user-stated' });
@@ -123,10 +127,10 @@ export function buildRuleOnlyGuide(
   meta: { promptVersion: string; model: string; elapsedMs?: number },
 ): GuideResponse {
   const now = new Date();
-  const question = req.userQuestion ?? '';
-  const hypothesisText = req.divinationHypothesis?.statement ?? '';
+  const horizon = req.options?.horizon ?? 'week';
+  const when = { today: '今天内', week: '接下来七天内', month: '接下来三十天内' }[horizon];
 
-  const { facts, inferred } = extractFacts(question);
+  const { facts, inferred } = requestEvidence(req);
   const unknowns = buildUnknowns(req, facts.length);
 
   // 规则版恒为 1 个主要矛盾：事实不足 vs 想要结论
@@ -134,20 +138,29 @@ export function buildRuleOnlyGuide(
     { a: '想尽快得到一个明确建议', b: '手头可核实的事实还不够', isPrincipal: true },
   ];
 
-  const hasEnough = facts.length >= 2;
+  const hasEnough = facts.length > 0;
 
-  const mainAction = hasEnough
+  const prior = req.context.historySummary?.[0];
+  const mainAction = prior ? {
+    what: prior.reviewResult === 'done'
+      ? '记下上次行动中一项可以复用的做法及其适用条件'
+      : '找出上次未完成的一步，记下妨碍它的一个具体条件',
+    why: '因为先弄清上一次行动的条件，才能判断下一次该保留还是调整做法',
+    when: `${when}，回顾上一次行动时`,
+    successCriteria: '写下一项具体做法或障碍，并附上一条执行时的观察',
+    effort: 'low' as const,
+  } : hasEnough
     ? {
-        what: `把「${facts[0].text.slice(0, 24)}」这件事，补一句对方或自己的原话`,
+        what: '为你描述的那件事，补一句当事人的原话或一条可以查到的记录',
         why: '因为规则版只能做粗粒度判断，补一句原话就能让下一次分析有落点，否则建议只能停在泛泛层面',
-        when: '今天内，趁记忆清楚的时候',
+        when: `${when}，趁记忆清楚的时候`,
         successCriteria: '你写下了至少一句可引用的原话或具体数字',
         effort: 'low' as const,
       }
     : {
         what: '用一句话补充「最近发生的、具体的、带时间或次数的一件事」',
         why: '因为现在没有任何可核实的事实，无法判断主要矛盾在哪，直接给建议等于猜',
-        when: '现在，30 字以内即可',
+        when: `${when}，用一句话记录`,
         successCriteria: '你写下的这句话里包含一个时间点或一个次数',
         effort: 'low' as const,
       };
@@ -183,15 +196,15 @@ export function buildRuleOnlyGuide(
         { item: '参考解读文本直接行动', reason: '解读属于待验证的说法，暂不作为行动依据' },
       ],
       stopCondition:
-        '如果你补充信息后仍然无法说出任何具体时间或次数，说明这件事可能不是「信息不足」，而是需要先处理情绪，可先暂停分析',
-      nextReviewAt: new Date(now.getTime() + 3 * 24 * 3600 * 1000).toISOString(),
+        '如果回忆不到关键细节，就先暂停判断，下次发生时再记录',
+      ...guideSchedule(now, horizon),
     },
     tradeoffs: [
       {
         a: '快速给建议',
         b: '先确认事实',
         currentEmphasis: 'b',
-        floor: '但也不宜无限期补充信息，三天内应有一次明确判断',
+        floor: '先核实最影响下一步的一项信息',
       },
     ],
     safety: {
@@ -209,6 +222,15 @@ export function buildRuleOnlyGuide(
   };
 
   // 规则版不应泄漏命理术语到事实栏；此处 hints 未参与 facts 构造，天然满足 S4。
-  void hypothesisText;
   return res;
+}
+
+export function requestEvidence(req: GuideRequest): ReturnType<typeof extractFacts> {
+  const inputs = [req.userQuestion, ...(req.context.historySummary?.map((item) => item.observation) ?? [])];
+  const evidence = inputs.map((input) => extractFacts(input ?? ''));
+  const facts = new Map(evidence.flatMap((entry) => entry.facts).map((fact) => [fact.text, fact]));
+  return {
+    facts: [...facts.values()].slice(0, 6),
+    inferred: [...new Set(evidence.flatMap((entry) => entry.inferred))].slice(0, 5),
+  };
 }

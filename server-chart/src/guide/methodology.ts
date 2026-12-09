@@ -13,7 +13,9 @@
 
 import type { ContradictionNature, GuideRequest, MethodologyNote } from './types';
 import type { Citation } from './knowledge/citations';
-import { select, signalsFromContradiction, signalsFromRequest } from './knowledge/select';
+import { CITATIONS } from './knowledge/citations';
+import { selectMethodologies, signalsFromRequest } from './knowledge/select';
+import type { Methodology } from './knowledge/methodologies';
 
 export type { MethodologyNote };
 
@@ -32,46 +34,17 @@ function toNote(c: Citation): MethodologyNote {
   };
 }
 
-/**
- * 为一个请求挑选方法论说明。
- *
- * 选法是纯规则的：先按请求信号取候选，若已知主要矛盾性质再补一轮，
- * 去重后截到 MAX_METHODOLOGY_NOTES 条。不引入模型判断，保证可复现。
- */
+/** Display only quotes attached to the same methods selected for this request. */
 export function buildMethodologyNotes(
   req: GuideRequest,
-  nature?: ContradictionNature,
+  _nature?: ContradictionNature,
+  methods: Methodology[] = selectMethodologies(signalsFromRequest(req)),
 ): MethodologyNote[] {
-  const picked: Citation[] = [];
-  const seen = new Set<string>();
-  const usedWorks = new Set<string>();
-
-  /**
-   * 取候选并去重。
-   * 优先挑「不同篇目」的引文——两条都出自同一篇（例如连着两条《反对本本主义》）
-   * 会让折叠区看起来像复读，也削弱了「多角度解释」的价值。
-   * 只有凑不满时才放宽篇目限制。
-   */
-  const push = (list: Citation[], enforceDiverseWork: boolean): void => {
-    for (const c of list) {
-      if (seen.has(c.id)) continue;
-      if (enforceDiverseWork && usedWorks.has(c.work)) continue;
-      seen.add(c.id);
-      usedWorks.add(c.work);
-      picked.push(c);
-      if (picked.length >= MAX_METHODOLOGY_NOTES) return;
-    }
-  };
-
-  push(select(signalsFromRequest(req)).citations, true);
-  if (picked.length < MAX_METHODOLOGY_NOTES && nature) {
-    push(select(signalsFromContradiction(nature)).citations, true);
-  }
-  // 放宽篇目限制补齐：宁可同篇，也不要少于预期的条数
-  if (picked.length < MAX_METHODOLOGY_NOTES) {
-    push(select(signalsFromRequest(req)).citations, false);
-    if (nature) push(select(signalsFromContradiction(nature)).citations, false);
-  }
-
-  return picked.slice(0, MAX_METHODOLOGY_NOTES).map(toNote);
+  const candidates = [...new Set(methods.flatMap((method) => method.citations))]
+    .map((id) => CITATIONS.find((citation) => citation.id === id && citation.surface === 'explain'))
+    .filter((citation): citation is Citation => citation !== undefined);
+  const first = candidates[0];
+  if (!first) return [];
+  const second = candidates.find((citation) => citation.work !== first.work) ?? candidates[1];
+  return (second ? [first, second] : [first]).map(toNote);
 }
