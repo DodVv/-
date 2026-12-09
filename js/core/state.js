@@ -4,6 +4,12 @@
 
   var listeners = {};
 
+  var initAudio = true;
+  try {
+    var savedAudio = root.localStorage && root.localStorage.getItem('zqk_audio_enabled_v1');
+    if (savedAudio === '0' || savedAudio === 'false') initAudio = false;
+  } catch (_) {}
+
   var state = {
     theme: 'v1', // 'v1' (绢本金石)
     colorMode: 'day', // 'day' (暖白素宣，默认) | 'night' (夜观玄墨)
@@ -33,7 +39,7 @@
       left: 0,
       right: 0
     },
-    audioEnabled: true,
+    audioEnabled: initAudio,
     sensorEnabled: true,
     v2ShowLabels: true,
     sessionCount: 2,

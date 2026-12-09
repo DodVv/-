@@ -446,13 +446,13 @@
     let lastFrame = null;
     let frameId;
     let rippleIndex = 0;
-    let lastClink = -Infinity;
+    let shakeStep = 0;
+    const SHAKE_BEATS = [0.11, 0.23, 0.35, 0.47];
+    const SHAKE_LEVELS = [0.80, 1.06, 0.95, 0.68];
     let gammaOverride;
     let betaOverride;
     let night;
     let palette;
-    let audio;
-    let audioOutput;
     let artDirty = true;
     let dirty = true;
     let destroyed = false;
@@ -579,7 +579,7 @@
       phaseStart = root.performance.now() / 1000;
       quietTime = 0;
       released = 0;
-      lastClink = -Infinity;
+      shakeStep = 0;
       for (const coin of coins) {
         coin.flatten = null;
         world.removeBody(coin.body);
@@ -589,10 +589,10 @@
       if (root.navigator.vibrate && (!root.navigator.userActivation || root.navigator.userActivation.hasBeenActive)) {
         root.navigator.vibrate([10, 38, 8]);
       }
-      openAudio(true);
-      playBronze(480, 0.052, 0, 0.09);
-      playBronze(540, 0.046, 0.073, 0.11);
-      playBronze(620, 0.039, 0.146, 0.12);
+      if (ZQK.Sound) {
+        ZQK.Sound.unlock();
+        ZQK.Sound.shellShake(0, 0.90);
+      }
       return hintYao;
     }
 
@@ -667,6 +667,7 @@
       world.addBody(coin.body);
       coin.body.wakeUp();
       coin.mesh.visible = true;
+      if (ZQK.Sound) ZQK.Sound.coinPour(index);
     }
 
     function computeFlatQuaternion(bodyQuat, backUp) {
@@ -811,24 +812,30 @@
     }
 
     function unlockAudio() {
-      openAudio(false);
+      if (ZQK.Sound) ZQK.Sound.unlock();
     }
 
     function captureImpact(event) {
       const contact = event.contact;
       const velocity = contact.getImpactVelocityAlongNormal();
-      if (velocity <= 1.2) return;
+      if (velocity <= 0.95) return;
+      const coinToCoin = contact.bi !== wall && contact.bj !== wall;
       const key = Math.min(contact.bi.id, contact.bj.id) + ':' + Math.max(contact.bi.id, contact.bj.id);
       const previous = impacts.get(key);
       // Cannon dispatches one event per contact point on a new contact patch.
       if (!previous || velocity > previous.velocity) {
-        impacts.set(key, { velocity: velocity, x: contact.bi.position.x + contact.ri.x,
-          z: contact.bi.position.z + contact.ri.z });
+        impacts.set(key, {
+          velocity: velocity,
+          coinToCoin: coinToCoin,
+          x: contact.bi.position.x + contact.ri.x,
+          z: contact.bi.position.z + contact.ri.z
+        });
       }
     }
 
     function showImpacts(now) {
-      let loudest = 0;
+      let loudestCoin = 0;
+      let loudestTray = 0;
       for (const impact of impacts.values()) {
         const ripple = ripples[rippleIndex];
         rippleIndex = (rippleIndex + 1) % ripples.length;
@@ -840,12 +847,13 @@
         ripple.strong = impact.velocity > 3.2;
         ripple.mesh.material.color.set(ripple.strong ? palette.red : palette.ink);
         ripple.mesh.visible = true;
-        loudest = Math.max(loudest, impact.velocity);
+        if (impact.coinToCoin) loudestCoin = Math.max(loudestCoin, impact.velocity);
+        else loudestTray = Math.max(loudestTray, impact.velocity);
       }
       impacts.clear();
-      if (loudest && now - lastClink > 0.047) {
-        lastClink = now;
-        playBronze(random(630, 880), clamp(loudest * 0.015, 0.023, 0.10), 0, 0.23);
+      if (ZQK.Sound) {
+        if (loudestCoin > 0) ZQK.Sound.coinImpact(loudestCoin, true);
+        if (loudestTray > 0) ZQK.Sound.coinImpact(loudestTray, false);
       }
     }
 
@@ -863,70 +871,24 @@
       return changed;
     }
 
-    function openAudio(shake) {
-      if (!ZQK.State.data.audioEnabled) return;
-      if (root.navigator.userActivation && !root.navigator.userActivation.hasBeenActive) return;
-      const AudioContext = root.AudioContext || root.webkitAudioContext;
-      if (!AudioContext) return;
-      try {
-        if (!audio) {
-          audio = new AudioContext();
-          audioOutput = audio.createGain();
-          audioOutput.connect(audio.destination);
-        }
-        audioOutput.gain.value = 1;
-        if (audio.state !== 'running') {
-          audio.resume().then(function () {
-            if (!destroyed && shake && phase === 'shaking') playBronze(540, 0.067, 0, 0.14);
-          }).catch(function () {});
-        }
-      } catch (error) {
-        // Audio can be unavailable in embedded WebViews.
-      }
-    }
-
-    function playBronze(pitch, level, delay, duration) {
-      if (!audio || audio.state !== 'running' || !ZQK.State.data.audioEnabled) return;
-      const start = audio.currentTime + delay;
-      const filter = audio.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.value = 2350;
-      filter.Q.value = 0.48;
-      filter.connect(audioOutput);
-      const partials = [1, 2.13, 3.39];
-      partials.forEach(function (ratio, i) {
-        const oscillator = audio.createOscillator();
-        const gain = audio.createGain();
-        const end = start + duration / (1 + i * 0.52);
-        oscillator.type = i === 1 ? 'triangle' : 'sine';
-        oscillator.frequency.value = pitch * ratio;
-        gain.gain.setValueAtTime(0.0001, start);
-        gain.gain.linearRampToValueAtTime(level / (1 + 1.8 * i), start + 0.005);
-        gain.gain.exponentialRampToValueAtTime(0.0001, end);
-        oscillator.connect(gain);
-        gain.connect(filter);
-        oscillator.onended = function () {
-          oscillator.disconnect();
-          gain.disconnect();
-          if (i === 0) filter.disconnect();
-        };
-        oscillator.start(start);
-        oscillator.stop(end);
-      });
-    }
-
     function frame(timestamp) {
       frameId = root.requestAnimationFrame(frame);
       const now = timestamp / 1000;
       const dt = lastFrame === null ? 0 : clamp(now - lastFrame, 0, 0.065);
       lastFrame = now;
       updatePalette();
-      if (audioOutput) audioOutput.gain.value = ZQK.State.data.audioEnabled ? 1 : 0;
 
-      if (phase === 'shaking' && now - phaseStart >= SHAKE_TIME) {
-        phase = 'pouring';
-        phaseStart = now;
-        releaseAt = now + FIRST_RELEASE;
+      if (phase === 'shaking') {
+        const shakeElapsed = now - phaseStart;
+        while (shakeStep < SHAKE_BEATS.length && shakeElapsed >= SHAKE_BEATS[shakeStep]) {
+          if (ZQK.Sound) ZQK.Sound.shellShake(shakeStep + 1, SHAKE_LEVELS[shakeStep]);
+          shakeStep++;
+        }
+        if (shakeElapsed >= SHAKE_TIME) {
+          phase = 'pouring';
+          phaseStart = now;
+          releaseAt = now + FIRST_RELEASE;
+        }
       }
       const elapsed = now - phaseStart;
       if (isBusy()) poseShell(elapsed);
@@ -1029,7 +991,6 @@
         if (coin.body.world) world.removeBody(coin.body);
       }
       world.removeBody(wall);
-      if (audio) audio.close().catch(function () {});
 
       const geometries = new Set();
       const materials = new Set();

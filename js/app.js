@@ -8,6 +8,7 @@
   var ApiClient = ZQK.ApiClient;
   var Clench = ZQK.ClenchController;
   var Motion = ZQK.Motion;
+  var Sound = ZQK.Sound;
 
   function escHtml(str) {
     return String(str == null ? '' : str)
@@ -457,6 +458,7 @@
     strategyUi.loading = false;
     strategyUi.streaming = false;
     var fromHand = State.data.activeHand || (State.data.view === 'qimen' ? 'left' : 'right');
+    if (Sound) Sound.returnHome(fromHand);
     setPalmOrigin(State.data.view === 'qimen' ? viewQimen : viewStrategy, fromHand);
     switchView('portal');
   }
@@ -741,6 +743,7 @@
       qimenUi.source = res.source || 'mock';
       qimenUi.loading = false;
       qimenUi.streaming = false;
+      if (Sound) Sound.chartSettle();
       renderQimenWorkspace();
     }).catch(function (err) {
       if (err && err.isAbort) return;
@@ -787,6 +790,7 @@
       ziweiUi.interpretMeta = res.fallbackNotice ? '本地紫微离线引擎' : (res.source === 'mock' ? '本地紫微引擎 · 13 专题' : '');
       ziweiUi.lastChartHash = '';
       ziweiUi.loadingChart = false;
+      if (saveChart !== false && Sound) Sound.chartSettle();
       renderQimenWorkspace();
       if (saveChart !== false) loadZiweiHistory();
     }).catch(function (err) {
@@ -811,6 +815,7 @@
       ziweiUi.interpretText = '';
       ziweiUi.interpretMeta = '';
       ziweiUi.loadingChart = false;
+      if (Sound) Sound.chartSettle();
       renderQimenWorkspace();
     }).catch(function (err) {
       ziweiUi.loadingChart = false;
@@ -861,6 +866,7 @@
         (res && res.cached ? ' · 缓存' : '') +
         (res && res.fallbackNotice ? (' · 降级(' + res.fallbackNotice + ')') : '');
       ziweiUi.loadingInterpret = false;
+      if (Sound) Sound.cinnabarSeal();
       renderQimenWorkspace();
     }).catch(function (err) {
       if (err && err.isAbort) return;
@@ -1101,6 +1107,7 @@
 
       var nearestBranch = mod12(Math.round(currentPos));
       if (nearestBranch !== activeBranch) {
+        if (Sound) Sound.woodenRatchet(Math.abs(velocity) || 1.25);
         syncActiveFolio(nearestBranch);
       }
 
@@ -1537,6 +1544,7 @@
     var btnToggleMode = document.getElementById('btnToggleZwMode');
     if (btnToggleMode) {
       btnToggleMode.addEventListener('click', function () {
+        if (Sound) Sound.paperFlip();
         ziweiUi.viewMode = ziweiUi.viewMode === 'wheel' ? 'classic' : 'wheel';
         renderQimenWorkspace();
       });
@@ -1545,6 +1553,7 @@
     var btnToggleEdit = document.getElementById('btnToggleZwEdit');
     if (btnToggleEdit) {
       btnToggleEdit.addEventListener('click', function () {
+        if (Sound) Sound.softTap();
         ziweiUi.drawerMode = ziweiUi.drawerMode === 'edit' ? null : 'edit';
         renderQimenWorkspace();
       });
@@ -1552,6 +1561,7 @@
     var btnToggleHist = document.getElementById('btnToggleZwHist');
     if (btnToggleHist) {
       btnToggleHist.addEventListener('click', function () {
+        if (Sound) Sound.softTap();
         ziweiUi.drawerMode = ziweiUi.drawerMode === 'history' ? null : 'history';
         if (ziweiUi.drawerMode === 'history') loadZiweiHistory();
         renderQimenWorkspace();
@@ -1582,6 +1592,7 @@
     var zwCells = qimenMount.querySelectorAll('.zw-classic-grid [data-zw-branch]');
     for (var bi = 0; bi < zwCells.length; bi++) {
       zwCells[bi].addEventListener('click', function () {
+        if (Sound) Sound.woodenRatchet(1.2);
         ziweiUi.selectedBranch = parseInt(this.getAttribute('data-zw-branch'), 10);
         renderQimenWorkspace();
       });
@@ -1590,6 +1601,7 @@
     var topicPills = qimenMount.querySelectorAll('[data-zw-topic-pill]');
     for (var ti = 0; ti < topicPills.length; ti++) {
       topicPills[ti].addEventListener('click', function () {
+        if (Sound) Sound.softTap();
         ziweiUi.topic = this.getAttribute('data-zw-topic-pill');
         renderQimenWorkspace();
       });
@@ -1613,6 +1625,7 @@
     var btnInterp = document.getElementById('btnRunZwInterpret');
     if (btnInterp) {
       btnInterp.addEventListener('click', function () {
+        if (Sound) Sound.softTap();
         ziweiUi.topic = document.getElementById('zwTopic').value;
         ziweiUi.targetYear = parseInt(document.getElementById('zwTargetYear').value, 10) || new Date().getFullYear();
         ziweiUi.question = document.getElementById('zwQuestion').value;
@@ -1623,6 +1636,7 @@
     var btnPrompt = document.getElementById('btnPreviewPrompt');
     if (btnPrompt) {
       btnPrompt.addEventListener('click', function () {
+        if (Sound) Sound.paperFlip();
         ziweiUi.topic = document.getElementById('zwTopic').value;
         ziweiUi.targetYear = parseInt(document.getElementById('zwTargetYear').value, 10) || new Date().getFullYear();
         ziweiUi.question = document.getElementById('zwQuestion').value;
@@ -1633,6 +1647,7 @@
     var btnBridge = document.getElementById('btnBridgeToGuide');
     if (btnBridge) {
       btnBridge.addEventListener('click', function () {
+        if (Sound) Sound.cinnabarSeal();
         var mingP = palaces.filter(function (p) { return p.isMingGong; })[0];
         var mainStars = mingP && Array.isArray(mingP.stars)
           ? mingP.stars.filter(function (s) { return s.type === 'major'; }).map(function (s) { return s.name; }).slice(0, 6)
@@ -1826,6 +1841,7 @@
       var btnBridgeLy = document.getElementById('btnLiuyaoToGuide');
       if (btnBridgeLy && res) {
         btnBridgeLy.addEventListener('click', function () {
+          if (Sound) Sound.cinnabarSeal();
           var q = (liuyaoUi.question || '').trim() || ('围绕所卜【' + res.title + '】，请帮我梳理当下主要矛盾与第一步行动');
           var liveStmt = (liuyaoUi.guideSeed && liuyaoUi.guideSeed.statement) || liuyaoUi.aiText || res.summary;
           var liveHex = (liuyaoUi.guideSeed && liuyaoUi.guideSeed.structuredHint && liuyaoUi.guideSeed.structuredHint.hexagram) || res.title;
@@ -1848,6 +1864,10 @@
     if (liuyaoUi.yaos.length < 6) return;
     liuyaoUi.result = LiuYao.buildResult(liuyaoUi.yaos, liuyaoUi.question);
     liuyaoUi.autoRolling = false;
+    if (Sound) {
+      var hasMoving = liuyaoUi.yaos.some(function (y) { return y && (y.sum === 6 || y.sum === 9); });
+      Sound.hexagramComplete(hasMoving);
+    }
     var reqSeq = ++liuyaoUi.requestSeq;
     liuyaoUi.serverChart = null;
     liuyaoUi.aiText = '';
@@ -1902,6 +1922,10 @@
       if (liuyaoUi.yaos.length >= 6) {
         finishLiuyaoIfComplete();
       } else {
+        if (Sound) {
+          var isMovingYao = !!(doneYao && (doneYao.sum === 6 || doneYao.sum === 9));
+          Sound.yaoSettled(isMovingYao);
+        }
         updateLiuyaoPanelsInPlace();
         if (continueAuto && liuyaoUi.autoRolling) {
           liuyaoUi.autoTimer = setTimeout(function () {
@@ -2008,6 +2032,7 @@
     var btnReset = document.getElementById('btnLiuyaoReset');
     if (btnReset) {
       btnReset.addEventListener('click', function () {
+        if (Sound) Sound.paperFlip();
         if (liuyaoUi.autoTimer) { clearTimeout(liuyaoUi.autoTimer); liuyaoUi.autoTimer = null; }
         liuyaoUi.requestSeq += 1;
         if (ApiClient && ApiClient.abortChannel) {
@@ -2229,6 +2254,7 @@
     for (var pn = 0; pn < palmNodes.length; pn++) {
       palmNodes[pn].addEventListener('click', function () {
         var fid = this.getAttribute('data-xlr-finger');
+        if (Sound) Sound.jadePentatonic(fid);
         qimenUi.inspectFingerId = (qimenUi.inspectFingerId === fid) ? '' : fid;
         renderQimenWorkspace();
       });
@@ -2237,6 +2263,7 @@
     var modeBtns = qimenMount.querySelectorAll('[data-xlr-mode]');
     for (var i = 0; i < modeBtns.length; i++) {
       modeBtns[i].addEventListener('click', function () {
+        if (Sound) Sound.softTap();
         qimenUi.mode = this.getAttribute('data-xlr-mode');
         renderQimenWorkspace();
       });
@@ -2245,6 +2272,7 @@
     var runBtn = document.getElementById('btnRunXlr');
     if (runBtn) {
       runBtn.addEventListener('click', function () {
+        if (Sound) Sound.softTap();
         qimenUi.inspectFingerId = '';
         if (qimenUi.mode === 'numbers') {
           qimenUi.nums = [
@@ -2273,7 +2301,9 @@
     var cells = qimenMount.querySelectorAll('[data-palace-num]');
     for (var j = 0; j < cells.length; j++) {
       cells[j].addEventListener('click', function () {
-        qimenUi.selectedPalaceNum = parseInt(this.getAttribute('data-palace-num'), 10);
+        var pNum = parseInt(this.getAttribute('data-palace-num'), 10);
+        if (Sound) Sound.compassTick(pNum);
+        qimenUi.selectedPalaceNum = pNum;
         renderQimenWorkspace();
       });
     }
@@ -2281,6 +2311,7 @@
     var btnQmBridge = document.getElementById('btnQimenToGuide');
     if (btnQmBridge) {
       btnQmBridge.addEventListener('click', function () {
+        if (Sound) Sound.cinnabarSeal();
         strategyUi.bridge = {
           label: '小六壬 · ' + xlr.finalGod.name + ' / ' + pan.dunLabel,
           branch: 'divine',
@@ -2355,6 +2386,7 @@
       strategyUi.guideId = res.guideId || null;
       strategyUi.loading = false;
       strategyUi.streaming = false;
+      if (Sound && res && res.source === 'live') Sound.cinnabarSeal();
       renderStrategyWorkspace();
     }).catch(function (err) {
       if (err && err.isAbort) return;
@@ -2442,6 +2474,7 @@
       strategyUi.reviewFeedback = '复盘已记录（' + (labelMap[result] || result) + '）' +
         (res && res.nextSuggestion ? (' · 下步建议：' + res.nextSuggestion) : '');
       strategyUi.reviewNote = '';
+      if (Sound) Sound.cinnabarSeal();
       if (strategyUi.tab === 'today') loadTodayGuides();
       else if (strategyUi.tab === 'history') loadGuideHistory();
       else renderStrategyWorkspace();
@@ -2698,6 +2731,7 @@
     var chips = strategyMount.querySelectorAll('[data-topic-id]');
     for (var i = 0; i < chips.length; i++) {
       chips[i].addEventListener('click', function () {
+        if (Sound) Sound.paperFlip();
         var id = this.getAttribute('data-topic-id');
         strategyUi.selectedPresetId = id;
         strategyUi.customQuery = '';
@@ -2709,6 +2743,7 @@
     var hBtns = strategyMount.querySelectorAll('[data-horizon]');
     for (var hi = 0; hi < hBtns.length; hi++) {
       hBtns[hi].addEventListener('click', function () {
+        if (Sound) Sound.softTap();
         strategyUi.horizon = this.getAttribute('data-horizon');
         renderStrategyWorkspace();
       });
@@ -2717,6 +2752,7 @@
     var mBtns = strategyMount.querySelectorAll('[data-mood]');
     for (var mi = 0; mi < mBtns.length; mi++) {
       mBtns[mi].addEventListener('click', function () {
+        if (Sound) Sound.softTap();
         strategyUi.mood = this.getAttribute('data-mood');
         renderStrategyWorkspace();
       });
@@ -2725,6 +2761,7 @@
     var analyzeBtn = document.getElementById('btnAnalyzeMao');
     if (analyzeBtn) {
       analyzeBtn.addEventListener('click', function () {
+        if (Sound) Sound.cinnabarSeal();
         var val = document.getElementById('maoQueryInput').value.trim();
         strategyUi.selectedPresetId = '';
         strategyUi.customQuery = val;
@@ -2755,6 +2792,7 @@
     var cbs = strategyMount.querySelectorAll('[data-phase-key]');
     for (var k = 0; k < cbs.length; k++) {
       cbs[k].addEventListener('change', function () {
+        if (Sound) Sound.softTap();
         var kName = this.getAttribute('data-phase-key');
         strategyUi.checkedPhases[kName] = this.checked;
         renderStrategyWorkspace();
@@ -2766,6 +2804,7 @@
     var openBtns = strategyMount.querySelectorAll('[data-open-guide]');
     for (var i = 0; i < openBtns.length; i++) {
       openBtns[i].addEventListener('click', function () {
+        if (Sound) Sound.paperFlip();
         openGuideDetailById(this.getAttribute('data-open-guide'));
       });
     }
@@ -2798,7 +2837,9 @@
   }
   for (var cmi = 0; cmi < colorBtns.length; cmi++) {
     colorBtns[cmi].addEventListener('click', function () {
-      applyColorMode(this.getAttribute('data-set-color-mode'));
+      var nextM = this.getAttribute('data-set-color-mode');
+      if (Sound && nextM !== State.data.colorMode) Sound.themeSwitch(nextM);
+      applyColorMode(nextM);
     });
   }
   applyColorMode('day');
@@ -2814,7 +2855,9 @@
   }
   for (var v = 0; v < vpBtns.length; v++) {
     vpBtns[v].addEventListener('click', function () {
-      applyViewport(this.getAttribute('data-set-viewport'));
+      var nextVp = this.getAttribute('data-set-viewport');
+      if (Sound && nextVp !== State.data.viewport) Sound.softTap();
+      applyViewport(nextVp);
     });
   }
   // 手机真机（Capacitor 原生壳 / 移动 UA / 触控小屏，含横屏）永久锁定沉浸移动态并彻底隐藏「宽屏展陈」
@@ -2915,15 +2958,24 @@
     }, { passive: true });
   }
 
-  // 音效开关
+  // 音效开关（持久化 + 清音开启回响）
   var btnAudio = document.getElementById('btnAudioToggle');
   var audioIcon = document.getElementById('audioIcon');
+  function syncAudioBtnUi(enabled) {
+    if (audioIcon) audioIcon.textContent = enabled ? '♪' : '✕';
+    if (btnAudio) {
+      btnAudio.classList.toggle('is-muted', !enabled);
+      btnAudio.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+      btnAudio.title = enabled ? '关闭清音音效' : '开启清音音效';
+    }
+  }
+  syncAudioBtnUi(Sound ? Sound.isEnabled() : State.data.audioEnabled !== false);
   if (btnAudio) {
     btnAudio.addEventListener('click', function () {
-      var next = !State.data.audioEnabled;
-      State.set({ audioEnabled: next });
-      if (audioIcon) audioIcon.textContent = next ? '♪' : '✕';
-      btnAudio.style.opacity = next ? '1' : '0.55';
+      var next = !(Sound ? Sound.isEnabled() : State.data.audioEnabled);
+      if (Sound) Sound.setEnabled(next, next);
+      else State.set({ audioEnabled: next });
+      syncAudioBtnUi(next);
     });
   }
 
@@ -2963,9 +3015,9 @@
 
   var btnOpenApi = document.getElementById('btnOpenApiConfig');
   var btnCloseApi = document.getElementById('btnCloseApiConfig');
-  if (btnOpenApi) btnOpenApi.addEventListener('click', function () { toggleApiDrawer(true); });
-  if (btnCloseApi) btnCloseApi.addEventListener('click', function () { toggleApiDrawer(false); });
-  if (apiBackdrop) apiBackdrop.addEventListener('click', function () { toggleApiDrawer(false); });
+  if (btnOpenApi) btnOpenApi.addEventListener('click', function () { if (Sound) Sound.paperFlip(); toggleApiDrawer(true); });
+  if (btnCloseApi) btnCloseApi.addEventListener('click', function () { if (Sound) Sound.softTap(); toggleApiDrawer(false); });
+  if (apiBackdrop) apiBackdrop.addEventListener('click', function () { if (Sound) Sound.softTap(); toggleApiDrawer(false); });
 
   [btnModeMock, btnModeLive].forEach(function (btn) {
     if (!btn) return;
@@ -3107,6 +3159,7 @@
       lNavBtns[li].addEventListener('click', function () {
         var next = this.getAttribute('data-left-tab');
         if (next === qimenUi.tab) return;
+        if (Sound) Sound.paperFlip();
         destroyLiuyaoStage();
         qimenUi.tab = next;
         renderQimenWorkspace();
@@ -3123,6 +3176,7 @@
       rNavBtns[ri].addEventListener('click', function () {
         var next = this.getAttribute('data-right-tab');
         if (next === strategyUi.tab) return;
+        if (Sound) Sound.paperFlip();
         strategyUi.tab = next;
         strategyUi.error = '';
         renderStrategyWorkspace();
@@ -3165,6 +3219,7 @@
       if (e.target === hotspotLeft || e.target === hotspotRight) return;
       var hit = ZQK.HandArtV1.hitTest(canvasV1, e.clientX, e.clientY);
       if (hit) {
+        if (Sound) Sound.clenchCharge(hit.hand);
         State.data.activeZone = hit;
         Clench.startAutoClench(hit.hand, 520);
       }

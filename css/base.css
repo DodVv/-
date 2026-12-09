@@ -436,6 +436,11 @@ body[data-device="mobile"] .mobile-notch {
   }
 }
 
+#btnAudioToggle.is-muted {
+  opacity: 0.56;
+  text-decoration: line-through;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

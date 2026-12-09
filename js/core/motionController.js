@@ -41,29 +41,9 @@
   }
 
   function playDetentTone(hand) {
-    var st = ZQK.State && ZQK.State.data;
-    if (!st || !st.audioEnabled || typeof window === 'undefined') return;
-    var Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
-    try {
-      if (!playDetentTone._ctx) playDetentTone._ctx = new Ctx();
-      var ctx = playDetentTone._ctx;
-      if (ctx.state === 'suspended') ctx.resume();
-      var now = ctx.currentTime;
-      var osc = ctx.createOscillator();
-      var gain = ctx.createGain();
-      osc.type = hand === 'right' ? 'triangle' : 'sine';
-      var baseF = hand === 'left' ? 587 : hand === 'right' ? 330 : 440;
-      osc.frequency.setValueAtTime(baseF, now);
-      osc.frequency.exponentialRampToValueAtTime(baseF * 1.15, now + 0.11);
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.042, now + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.16);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.18);
-    } catch (e) {}
+    if (ZQK.Sound && typeof ZQK.Sound.summonDetent === 'function') {
+      ZQK.Sound.summonDetent(hand);
+    }
   }
 
   function onDeviceOrientation(ev) {
@@ -180,6 +160,9 @@
     }
 
     vibrate(10);
+    if (ZQK.Sound && typeof ZQK.Sound.clutchEngage === 'function') {
+      ZQK.Sound.clutchEngage();
+    }
     ZQK.State.emit('summon:clutch', { active: true });
   }
 

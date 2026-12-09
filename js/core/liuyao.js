@@ -182,70 +182,19 @@
   }
 
   // =========================================================================
-  // Web Audio 古钱碰撞与落盘清音（受全局 ZQK.State.data.audioEnabled 控制）
+  // Web Audio 古钱碰撞与落盘清音（统一委派至 ZQK.Sound 物理合成引擎）
   // =========================================================================
-  var coinAudioCtx = null;
-  function getAudioCtx() {
-    if (!ZQK.State || !ZQK.State.data.audioEnabled) return null;
-    var Ctx = root.AudioContext || root.webkitAudioContext;
-    if (!Ctx) return null;
-    try {
-      if (!coinAudioCtx) coinAudioCtx = new Ctx();
-      if (coinAudioCtx.state === 'suspended') coinAudioCtx.resume();
-      return coinAudioCtx;
-    } catch (_) {
-      return null;
+  var shakeBeatSeq = 0;
+  function playShakeClink(intensity) {
+    if (ZQK.Sound && typeof ZQK.Sound.shellShake === 'function') {
+      ZQK.Sound.shellShake(shakeBeatSeq++, intensity);
     }
   }
 
-  function playShakeClink(intensity) {
-    var ctx = getAudioCtx();
-    if (!ctx) return;
-    try {
-      var now = ctx.currentTime;
-      var osc = ctx.createOscillator();
-      var osc2 = ctx.createOscillator();
-      var gain = ctx.createGain();
-      var baseF = 1650 + Math.random() * 680;
-      osc.type = 'triangle';
-      osc2.type = 'sine';
-      osc.frequency.setValueAtTime(baseF, now);
-      osc2.frequency.setValueAtTime(baseF * 1.48, now);
-      var vol = 0.018 + (intensity || 0.5) * 0.022;
-      gain.gain.setValueAtTime(0.0005, now);
-      gain.gain.linearRampToValueAtTime(vol, now + 0.006);
-      gain.gain.exponentialRampToValueAtTime(0.0004, now + 0.075);
-      osc.connect(gain);
-      osc2.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc2.start(now);
-      osc.stop(now + 0.08);
-      osc2.stop(now + 0.08);
-    } catch (_) {}
-  }
-
-  function playCoinBounce(pitchMul, volume) {
-    var ctx = getAudioCtx();
-    if (!ctx) return;
-    try {
-      var now = ctx.currentTime;
-      var freqs = [1920 * pitchMul, 2860 * pitchMul, 4120 * pitchMul];
-      var master = ctx.createGain();
-      master.gain.setValueAtTime(0.001, now);
-      master.gain.linearRampToValueAtTime(volume || 0.045, now + 0.004);
-      master.gain.exponentialRampToValueAtTime(0.0004, now + 0.26);
-      master.connect(ctx.destination);
-      for (var i = 0; i < freqs.length; i++) {
-        var o = ctx.createOscillator();
-        o.type = i === 0 ? 'triangle' : 'sine';
-        o.frequency.setValueAtTime(freqs[i], now);
-        o.frequency.exponentialRampToValueAtTime(freqs[i] * 0.985, now + 0.24);
-        o.connect(master);
-        o.start(now);
-        o.stop(now + 0.27);
-      }
-    } catch (_) {}
+  function playCoinBounce(_pitchMul, volume) {
+    if (ZQK.Sound && typeof ZQK.Sound.coinImpact === 'function') {
+      ZQK.Sound.coinImpact(1.4 + (volume || 0.03) * 75, false);
+    }
   }
 
   // =========================================================================

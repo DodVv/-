@@ -2,49 +2,11 @@
   'use strict';
   var ZQK = (root.ZQK = root.ZQK || {});
 
-  var audioCtx = null;
-
   function playTone(hand, type) {
-    if (!ZQK.State.data.audioEnabled) return;
-    if (typeof window === 'undefined') return;
-    var Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
-
-    try {
-      if (!audioCtx) audioCtx = new Ctx();
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-
-      var now = audioCtx.currentTime;
-      var osc = audioCtx.createOscillator();
-      var gain = audioCtx.createGain();
-
-      if (hand === 'left') {
-        // 左掌：古玉清磬微鸣
-        osc.type = 'sine';
-        var freq = type === 'burst' ? 660 : type === 'open' ? 528 : 440;
-        osc.frequency.setValueAtTime(freq, now);
-        osc.frequency.exponentialRampToValueAtTime(freq * (type === 'open' ? 1.25 : 1.12), now + (type === 'open' ? 0.36 : 0.25));
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(type === 'open' ? 0.055 : 0.075, now + 0.04);
-        gain.gain.exponentialRampToValueAtTime(0.0008, now + (type === 'open' ? 0.52 : 0.45));
-      } else {
-        // 右掌：朱砂印鉴沉稳落印声 / 展掌舒音
-        osc.type = type === 'open' ? 'sine' : 'triangle';
-        var f2 = type === 'burst' ? 148 : type === 'open' ? 396 : 196;
-        osc.frequency.setValueAtTime(f2, now);
-        osc.frequency.exponentialRampToValueAtTime(type === 'open' ? 528 : 74, now + (type === 'open' ? 0.34 : 0.22));
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(type === 'open' ? 0.055 : 0.11, now + 0.03);
-        gain.gain.exponentialRampToValueAtTime(0.0008, now + (type === 'open' ? 0.48 : 0.34));
-      }
-
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + 0.48);
-    } catch (e) {
-      // 忽略自动播放策略限制
-    }
+    if (!ZQK.Sound) return;
+    if (type === 'burst') ZQK.Sound.clenchBurst(hand);
+    else if (type === 'open') ZQK.Sound.palmOpen(hand);
+    else ZQK.Sound.clenchCharge(hand);
   }
 
   function vibrate(ms) {
