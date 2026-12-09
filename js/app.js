@@ -183,7 +183,10 @@
     todayItems: [],
     loadingToday: false,
     historyItems: [],
-    loadingHistory: false
+    loadingHistory: false,
+    // 方法论说明：后端唯一允许携带经典原文的字段，默认折叠展示
+    methodologyNotes: [],
+    methodologyOpen: false
   };
 
   function destroyLiuyaoStage() {
@@ -2393,6 +2396,7 @@
     strategyUi.error = '';
     strategyUi.aiText = '';
     strategyUi.reviewFeedback = '';
+    strategyUi.methodologyNotes = [];
     renderStrategyWorkspace();
 
     var divHyp = null;
@@ -2441,6 +2445,7 @@
       strategyUi.aiText = res.aiText || strategyUi.aiText;
       strategyUi.source = res.source || 'mock';
       strategyUi.guideId = res.guideId || null;
+      strategyUi.methodologyNotes = Array.isArray(res.methodologyNotes) ? res.methodologyNotes : [];
       strategyUi.loading = false;
       strategyUi.streaming = false;
       if (Sound && res && res.source === 'live') Sound.cinnabarSeal();
@@ -2506,6 +2511,7 @@
       strategyUi.aiText = mapped.aiText;
       strategyUi.guideId = data.guideId || id;
       strategyUi.source = 'live';
+      strategyUi.methodologyNotes = Array.isArray(mapped.methodologyNotes) ? mapped.methodologyNotes : [];
       strategyUi.reviewFeedback = '';
       strategyUi.loading = false;
       renderStrategyWorkspace();
@@ -2578,6 +2584,48 @@
     }
   }
 
+
+  /**
+   * 方法论说明折叠区（结果页）。
+   * 这是整个产品里唯一展示经典原文的地方，三条纪律：
+   *  1. 必须与 explain 成对出现——裸贴语录等于把经典当建议背书；
+   *  2. 默认折叠，用户主动展开才看；
+   *  3. 每条给出篇名、年份与原文链接，方便查证。
+   */
+  function buildMethodologyNotesHtml() {
+    var notes = Array.isArray(strategyUi.methodologyNotes) ? strategyUi.methodologyNotes : [];
+    if (!notes.length) return '';
+
+    var head =
+      '<button class="methodology-toggle" id="btnToggleMethodology" aria-expanded="' + (strategyUi.methodologyOpen ? 'true' : 'false') + '">' +
+      '  <span>方法论说明</span>' +
+      '  <small>' + (strategyUi.methodologyOpen ? '收起' : '为什么这样给建议') + '</small>' +
+      '  <span class="methodology-caret">' + (strategyUi.methodologyOpen ? '▲' : '▼') + '</span>' +
+      '</button>';
+
+    if (!strategyUi.methodologyOpen) {
+      return '<div class="methodology-box">' + head + '</div>';
+    }
+
+    var items = notes.map(function (n) {
+      if (!n || !n.text) return '';
+      return (
+        '<li>' +
+        '  <blockquote class="methodology-quote">' + escHtml(n.text) +
+        '    <cite>《' + escHtml(n.work || '') + '》（' + escHtml(n.year || '') + '）</cite>' +
+        '  </blockquote>' +
+        '  <p class="methodology-explain"><strong>与本功能的关系：</strong>' + escHtml(n.explain || '') + '</p>' +
+        '  <details class="methodology-context">' +
+        '    <summary>展开上下文（避免断章取义）</summary>' +
+        '    <p>' + escHtml(n.context || '') + '</p>' +
+        '    <a href="' + escHtml(n.url || '#') + '" target="_blank" rel="noreferrer noopener">查看原文 ↗</a>' +
+        '  </details>' +
+        '</li>'
+      );
+    }).join('');
+
+    return '<div class="methodology-box">' + head + '<ul class="methodology-list">' + items + '</ul></div>';
+  }
   function renderStrategyWorkspace() {
     syncRightHeaderNav();
 
@@ -2755,6 +2803,7 @@
           (strategyUi.reviewFeedback ? '<div style="margin-top:8px;font-size:12px;color:var(--ws-cinnabar);">' + escHtml(strategyUi.reviewFeedback) + '</div>' : '')
         : '') +
       '  </div>' +
+      buildMethodologyNotesHtml() +
       '  <div class="mao-intel-pair">' +
       '    <div class="mao-intel-box">' +
       '      <div class="mao-intel-title">摸清底数 · 事实核实</div>' +
@@ -2776,6 +2825,15 @@
       '  <div class="mao-rule-left" aria-hidden="true"></div>' +
       '  <div class="mao-wide-grid">' + leftCol + rightCol + '</div>' +
       '</div>';
+
+    var btnToggleMethodology = document.getElementById('btnToggleMethodology');
+    if (btnToggleMethodology) {
+      btnToggleMethodology.addEventListener('click', function () {
+        if (Sound) Sound.paperFlip();
+        strategyUi.methodologyOpen = !strategyUi.methodologyOpen;
+        renderStrategyWorkspace();
+      });
+    }
 
     var btnClearBridge = document.getElementById('btnClearBridge');
     if (btnClearBridge) {

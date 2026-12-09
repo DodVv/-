@@ -394,7 +394,10 @@
       }),
       aiText: aiParts.join(' '),
       guideId: data && data.guideId ? data.guideId : null,
-      meta: meta || null
+      meta: meta || null,
+      // 方法论说明：后端唯一允许携带经典原文的字段，原样透传给渲染层。
+      // 渲染时必须与 explain 成对展示，禁止裸贴原文。
+      methodologyNotes: Array.isArray(data && data.methodologyNotes) ? data.methodologyNotes : []
     };
   }
 

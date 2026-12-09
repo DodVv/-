@@ -393,6 +393,19 @@ export interface GuideResponse {
     currentEmphasis: 'a' | 'b' | 'balanced';
     floor?: string;
   }>;
+  /**
+   * 方法论说明：全模块唯一允许出现经典原文的字段，后端最多返回 2 条。
+   * text 必须与 explain 成对展示，禁止单独渲染原文。
+   */
+  methodologyNotes?: Array<{
+    citationId: string;
+    text: string;
+    work: string;
+    year: string;
+    url: string;
+    explain: string;
+    context: string;
+  }>;
   safety: {
     disclaimer: string;
     blockedTopics: string[];

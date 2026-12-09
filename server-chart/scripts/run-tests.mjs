@@ -13,6 +13,7 @@ const tsxCli = join(root, 'node_modules', 'tsx', 'dist', 'cli.mjs');
 const suites = [
   { name: '引擎算法', dir: join(root, 'scripts', 'regression') },
   { name: 'HTTP 接口', dir: join(root, 'tests', 'api') },
+  { name: '知识库', dir: join(root, 'tests', 'knowledge') },
 ];
 
 let passed = 0;

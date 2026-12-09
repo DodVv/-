@@ -21,7 +21,9 @@
 |---|---|
 | [routes.ts](routes.ts) | 6 个 HTTP 路由与 Fastify Schema：`POST /api/guide`、`GET /api/guides`、`GET /api/guide/:id`、`DELETE /api/guide/:id`、`POST /api/guide/review`、`GET /api/guide/today` |
 | [types.ts](types.ts) | 请求/响应契约定义（`divinationHypothesis.branch: 'chart' \| 'divine'`，可直接接收排盘或六爻输出） |
-| [prompt.ts](prompt.ts) | 系统约束与结构化 Prompt 模板；`structuredHint` 会作为上下文注入（卦名、命宫、五行局、主星、格局） |
+| [prompt.ts](prompt.ts) | 系统约束与结构化 Prompt 模板；`structuredHint` 会作为上下文注入（卦名、命宫、五行局、主星、格局）；并注入知识库的**方法论提示**（只进 promptHint，不进原文） |
+| [methodology.ts](methodology.ts) | 方法论说明生成：全模块**唯一**允许把经典原文送到用户眼前的出口，最多 2 条且必须与 `explain` 成对 |
+| [knowledge/](knowledge/README.md) | **知识库**：43 条逐字核验引文 + 12 个方法论 + 标签/关键词检索 |
 | [rule.ts](rule.ts) | 纯规则兜底生成（`mode: 'rule-only'`，无模型/断网时仍保证返回完整结构） |
 | [validate.ts](validate.ts) | 内容校验（见下节） |
 | [service.ts](service.ts) | 编排：输入净化 → 模型调用（失败重试 ≤2 次）→ 非阻断修正 → 校验 → 降级兜底 → 落库 |
@@ -74,13 +76,38 @@
 - `actionPlan.nextReviewAt`：模型返回非法日期时，`service.ts` 会替换为「当前时间 + 3 天」
 - `completedAt`（复盘）：JSON Schema 层 `format: 'date-time'` 拦截格式错误；业务层再拒绝未来时间（容忍 5 分钟偏差）
 
+## 知识库的接入位置
+
+知识库以两个方向接入，**都不让原文进入行动方案文本**：
+
+| 方向 | 进什么 | 落在哪 | 为什么这样设计 |
+|---|---|---|---|
+| 进 prompt | 只进 `promptHint`（改写后的方法论提示），不进原文 | `prompt.ts` → `buildMethodologyHint()` | 原文若进 prompt，模型很可能原样写进 `mainAction`，直接触发 S9 阻断 |
+| 进响应 | `methodologyNotes`（最多 2 条，每条带 `explain` 与 `context`） | `service.ts` → `buildMethodologyNotes()` | S9 只扫描行动方案文本，该字段不在扫描区，是**唯一安全出口** |
+
+`methodologyNotes` 由服务端规则生成而非模型生成，因此可复现，不受模型漂移影响。
+
+两条说明会尽量取自**不同篇目**（例如《反对本本主义》+《矛盾论》），避免折叠区看起来像复读；
+凑不满两条时才放宽篇目限制。这个不变量由 `tests/knowledge/methodology.test.ts` 守着。
+
+## 前端渲染位置
+
+| 端 | 组件 / 函数 | 位置 |
+|---|---|---|
+| 网页端（React） | [`src/components/MethodologyNotes.tsx`](../../../web-app/src/components/MethodologyNotes.tsx) | 插在 `GuidePanel` 的复盘打卡条之前 |
+| 根 H5（掌中乾坤） | `buildMethodologyNotesHtml()` | `www/js/app.js`，插在「今日实践·落地步骤」之后、事实核实之前 |
+
+两端都默认折叠，展开后每条依次给出：原文 → 篇名年份 → 与本功能的关系 → 可展开的上下文与原文外链。
+
 ## 单独调试与测试
 
 ```bash
 cd server-chart
 npm run typecheck
-npm test                                        # 全部 24 项，含 guide 的 22 条断言
-node --import tsx --test tests/api/guide.test.ts  # 单独跑行动引导
+npm test                                            # 全部 26 项
+node --import tsx --test tests/api/guide.test.ts    # 单独跑行动引导
+node node_modules/tsx/dist/cli.mjs tests/knowledge/knowledge.test.ts    # 知识库自洽性 + 检索
+node node_modules/tsx/dist/cli.mjs tests/knowledge/methodology.test.ts  # 方法论说明集成
 ```
 
 ## 后续扩展点

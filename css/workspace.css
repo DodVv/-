@@ -2046,3 +2046,101 @@ body[data-viewport="mobile"] .mao-intel-pair {
   background: var(--ws-cinnabar);
   transition: width 0.25s ease;
 }
+
+/* ---------- 方法论说明（结果页折叠区） ---------- */
+
+.methodology-box {
+  margin: 14px 0 4px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.methodology-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  background: rgba(0, 0, 0, 0.025);
+  border: none;
+  cursor: pointer;
+  font-size: 13px;
+  color: inherit;
+  text-align: left;
+  font-family: inherit;
+}
+
+.methodology-toggle:hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.methodology-toggle small {
+  margin-left: auto;
+  opacity: 0.62;
+  font-size: 11.5px;
+}
+
+.methodology-caret {
+  font-size: 10px;
+  opacity: 0.55;
+}
+
+.methodology-list {
+  margin: 0;
+  padding: 2px 12px 12px;
+  list-style: none;
+}
+
+.methodology-list > li {
+  padding: 10px 0 0;
+  border-top: 1px dashed rgba(0, 0, 0, 0.1);
+}
+
+.methodology-list > li:first-child {
+  border-top: none;
+}
+
+.methodology-quote {
+  margin: 0 0 8px;
+  padding: 9px 12px;
+  border-left: 3px solid #9c2b25;
+  background: rgba(0, 0, 0, 0.02);
+  border-radius: 0 4px 4px 0;
+  font-size: 13.5px;
+  line-height: 1.75;
+}
+
+.methodology-quote cite {
+  display: block;
+  margin-top: 6px;
+  font-size: 11.5px;
+  font-style: normal;
+  opacity: 0.62;
+}
+
+.methodology-explain {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.methodology-context {
+  font-size: 11.5px;
+  opacity: 0.78;
+}
+
+.methodology-context summary {
+  cursor: pointer;
+  user-select: none;
+}
+
+.methodology-context p {
+  margin: 6px 0;
+  line-height: 1.7;
+}
+
+.methodology-context a {
+  color: #9c2b25;
+  text-decoration: none;
+}

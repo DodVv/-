@@ -9,6 +9,7 @@
 |---|---|---|
 | [server-chart/](server-chart/README.md) | **排盘后端（成员 A）**：紫微斗数引擎、规则格局、流年/提问大模型解读、sqlite/PostgreSQL 双存储 | ✅ M1–M3 完成（24/24 回归全绿，DeepSeek 实测通过） |
 | [server-chart/src/guide/](server-chart/src/guide/README.md) | **问卜后实际建议模块（成员 C）**：行动引导分支（三栏事实分离、主要矛盾、可执行主攻行动、14 条带独立编号的内容校验与复盘） | ✅ M6.5 后端就绪（已独立模块化，方便接手扩展） |
+| [server-chart/src/guide/knowledge/](server-chart/src/guide/knowledge/README.md) | **行动引导知识库（成员 C）**：43 条逐字核验的经典原文 + 12 个方法论，标签/关键词检索，方法论说明唯一出口 | ✅ 已入库并接入 prompt 与响应 |
 | [server-divine/](server-divine/README.md) | **占卜后端（成员 A）**：纯 TypeScript + `lunar-javascript` + Fastify（六爻纳甲：时间起卦 + 手摇铜钱、规则骨架与解读） | ✅ M5–M6 核心服务就绪（14/14 测试全绿：9 六爻算法 + 5 HTTP 接口） |
 | [web-app/](web-app/README.md) | **网页端与安卓端基础（成员 B）**：TypeScript + React + Vite，排盘方盘、流年解读、行动引导与历史切换 | ✅ M3.5 核心界面跑通（待补 `/admin` 与 APK 打包） |
 | [deploy/](deploy/README.md) | **后端上云编排（成员 B）**：Docker Compose、Nginx 统一网关、PostgreSQL 与生产环境变量模板 | ✅ 上云模板就绪 |

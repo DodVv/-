@@ -12,6 +12,7 @@
  */
 
 import type { GuideRequest } from './types';
+import { buildMethodologyHint, signalsFromRequest } from './knowledge/select';
 
 export interface GuidePrompt {
   system: string;
@@ -109,6 +110,14 @@ function buildUser(req: GuideRequest): string {
       lines.push(`- ${it.mainAction}（${it.reviewResult}）`);
     }
     lines.push('（若上次未完成，先判断是行动本身不可行，还是条件不允许，不要直接归因于用户）');
+  }
+
+  // 知识库注入：只进 promptHint，不进原文。
+  // 原文一旦进 prompt，模型很可能把它原样写进 mainAction，触发 S9 阻断。
+  const hint = buildMethodologyHint(signalsFromRequest(req));
+  if (hint) {
+    lines.push('');
+    lines.push(hint);
   }
 
   lines.push('');

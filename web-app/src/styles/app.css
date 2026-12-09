@@ -1458,6 +1458,101 @@ textarea {
   font-size: 12px;
   color: var(--text-muted);
 }
+/* ---------- 方法论说明（结果页折叠区） ---------- */
+
+.methodology-box {
+  margin-top: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.methodology-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--surface-soft);
+  border: none;
+  cursor: pointer;
+  font-size: 13px;
+  color: inherit;
+  text-align: left;
+}
+
+.methodology-toggle:hover {
+  background: var(--surface-hover, rgba(0, 0, 0, 0.03));
+}
+
+.methodology-toggle small {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.methodology-list {
+  margin: 0;
+  padding: 4px 12px 12px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.methodology-list > li {
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+.methodology-list > li:first-child {
+  border-top: none;
+}
+
+.methodology-quote {
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--cinnabar);
+  background: var(--surface-soft);
+  border-radius: 0 6px 6px 0;
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+.methodology-quote cite {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  font-style: normal;
+  color: var(--text-muted);
+}
+
+.methodology-explain {
+  margin: 0 0 6px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.methodology-context {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.methodology-context summary {
+  cursor: pointer;
+  user-select: none;
+}
+
+.methodology-context p {
+  margin: 6px 0;
+  line-height: 1.7;
+}
+
+.methodology-context a {
+  color: var(--cinnabar);
+  text-decoration: none;
+}
+
 
 .guide-history-list {
   display: flex;

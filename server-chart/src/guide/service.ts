@@ -27,6 +27,7 @@ import type {
 import { buildRuleOnlyGuide } from './rule';
 import { applyNonBlockingFixes, hasBlocking, validateGuide } from './validate';
 import { buildGuidePrompt } from './prompt';
+import { buildMethodologyNotes } from './methodology';
 
 export const GUIDE_PROMPT_VERSION = 'guide-v1';
 
@@ -220,6 +221,10 @@ export async function guide(
   screenInput(req);
 
   const { res } = await generateWithFallback(req, deps);
+
+  // 方法论说明：服务端生成而非模型生成，保证可复现且不受模型漂移影响。
+  // 只返回 surface === 'explain' 的条目，且每条都带 relevance（05 文档 R2）。
+  res.methodologyNotes = buildMethodologyNotes(req, res.analysis.contradiction.nature);
 
   // 验证 nextReviewAt；模型返回非法日期时使用默认值（3 天后）
   if (res.actionPlan.nextReviewAt) {

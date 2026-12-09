@@ -22,6 +22,7 @@ import {
   type ZiweiChart,
 } from '../types/chart';
 
+import { MethodologyNotes } from './MethodologyNotes';
 import type { DivineGuidePayload } from './DivinePanel';
 
 interface GuidePanelProps {
@@ -370,6 +371,9 @@ export function GuidePanel({
               </ul>
             </div>
           )}
+
+          {/* 方法论说明：唯一展示经典原文的出口，默认折叠 */}
+          <MethodologyNotes notes={guideRes.methodologyNotes} />
 
           <div className="review-bar">
             <span>行动复盘打卡：</span>

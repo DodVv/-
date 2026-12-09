@@ -171,6 +171,17 @@ export interface SafetyInfo {
   absoluteWordingFree: boolean;
 }
 
+/** 结果页「方法论说明」折叠区的一条，禁止单独展示 text（必须与 explain 成对） */
+export interface MethodologyNote {
+  citationId: string;
+  text: string;
+  work: string;
+  year: string;
+  url: string;
+  explain: string;
+  context: string;
+}
+
 export interface GuideMeta {
   mode: GuideMode;
   promptVersion: string;
@@ -186,6 +197,8 @@ export interface GuideResponse {
   analysis: GuideAnalysis;
   actionPlan: ActionPlan;
   tradeoffs?: Tradeoff[];
+  /** 方法论说明：唯一允许出现经典原文的字段，最多 2 条 */
+  methodologyNotes?: MethodologyNote[];
   safety: SafetyInfo;
   meta: GuideMeta;
 }
