@@ -1,0 +1,758 @@
+/* ==================== 塔罗占卜 · 午夜星盘 × 鎏金古典西幻舞台 ==================== */
+.tr-stage {
+  position: relative;
+  border-radius: 16px;
+  padding: 18px 16px 24px;
+  color: #efe5cf;
+  background:
+    radial-gradient(circle at 50% 44%, rgba(36, 34, 72, 0.52) 0%, rgba(10, 12, 26, 0.94) 44%, rgba(3, 4, 10, 0.99) 100%);
+  border: 1px solid rgba(214, 178, 110, 0.36);
+  box-shadow:
+    0 24px 60px rgba(2, 3, 9, 0.78),
+    inset 0 0 0 1px rgba(243, 217, 153, 0.12),
+    inset 0 0 96px rgba(0, 0, 0, 0.72);
+  overflow: visible;
+  font-family: Georgia, "Times New Roman", "Songti SC", "STSong", "Noto Serif SC", serif;
+  transition: box-shadow 0.45s ease;
+}
+
+.tr-stage.is-orb-awake {
+  box-shadow:
+    0 24px 64px rgba(2, 3, 9, 0.85),
+    inset 0 0 0 1px rgba(243, 217, 153, 0.24),
+    inset 0 0 110px rgba(72, 48, 134, 0.28);
+}
+
+.tr-stage.is-orb-charging .tr-header,
+.tr-stage.is-orb-charging .tr-controls,
+.tr-stage.is-orb-charging .tr-spread-desc {
+  opacity: 0.38;
+  transition: opacity 0.35s ease;
+}
+
+/* 顶部与四角古典鎏金细线装饰 */
+.tr-stage::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border: 1px solid rgba(214, 178, 110, 0.22);
+  border-radius: 11px;
+  pointer-events: none;
+}
+
+.tr-corner {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  pointer-events: none;
+  opacity: 0.78;
+  z-index: 1;
+}
+.tr-corner--tl { top: 10px; left: 10px; }
+.tr-corner--tr { top: 10px; right: 10px; transform: scaleX(-1); }
+.tr-corner--bl { bottom: 10px; left: 10px; transform: scaleY(-1); }
+.tr-corner--br { bottom: 10px; right: 10px; transform: scale(-1); }
+
+/* 舞台内星象背景虚线轨 */
+.tr-bg-astro {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 560px;
+  height: 560px;
+  transform: translate(-50%, -56%);
+  opacity: 0.14;
+  pointer-events: none;
+  animation: trSlowSpin 140s linear infinite;
+}
+
+@keyframes trSlowSpin {
+  from { transform: translate(-50%, -56%) rotate(0deg); }
+  to { transform: translate(-50%, -56%) rotate(360deg); }
+}
+
+.tr-inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* 顶栏标题与牌阵选择 */
+.tr-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid rgba(214, 178, 110, 0.22);
+  padding-bottom: 10px;
+}
+
+.tr-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tr-brand-latin {
+  font-size: 10px;
+  letter-spacing: 0.26em;
+  color: rgba(214, 178, 110, 0.82);
+  text-transform: uppercase;
+}
+
+.tr-brand-title {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: #f6e7c4;
+}
+
+.tr-spread-pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tr-pill {
+  appearance: none;
+  cursor: pointer;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(214, 178, 110, 0.32);
+  background: rgba(16, 20, 42, 0.65);
+  color: #d6c8a8;
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  transition: all 0.22s ease;
+}
+
+.tr-pill:hover {
+  border-color: rgba(243, 217, 153, 0.72);
+  color: #fff2d2;
+}
+
+.tr-pill.is-active {
+  background: linear-gradient(135deg, rgba(214, 178, 110, 0.28), rgba(145, 108, 48, 0.35));
+  border-color: #f0cf87;
+  color: #fff5dc;
+  box-shadow: 0 0 14px rgba(214, 178, 110, 0.28);
+}
+
+/* 问卜心念输入框与选项行 */
+.tr-controls {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.tr-input {
+  flex: 1;
+  min-width: 200px;
+  padding: 8px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(214, 178, 110, 0.34);
+  background: rgba(10, 14, 30, 0.72);
+  color: #f5ebd4;
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.tr-input::placeholder {
+  color: rgba(214, 200, 168, 0.52);
+}
+
+.tr-input:focus {
+  border-color: #f0cf87;
+  box-shadow: 0 0 0 2px rgba(214, 178, 110, 0.2);
+}
+
+.tr-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #d8caa9;
+  cursor: pointer;
+  user-select: none;
+}
+
+.tr-toggle input {
+  accent-color: #d6b26e;
+}
+
+.tr-spread-desc {
+  font-size: 12px;
+  color: rgba(226, 212, 182, 0.72);
+  letter-spacing: 0.03em;
+}
+
+/* ==================== 中央 3D 水晶球占卜祭坛 ==================== */
+.tr-altar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 0 8px;
+  user-select: none;
+}
+
+.tr-altar.is-compact {
+  padding: 0 0 4px;
+}
+
+.tr-orb-assembly {
+  position: relative;
+  width: 248px;
+  height: 248px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: width 0.4s ease, height 0.4s ease, margin 0.4s ease;
+}
+
+.tr-altar.is-compact .tr-orb-assembly {
+  width: 176px;
+  height: 176px;
+  margin: 0;
+}
+
+/* 全屏无界 3D WebGL 水晶球与魔法阵渲染层（彻底打破盒子裁切！） */
+.tr-orb-canvas-fs {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 45;
+  display: block;
+}
+
+/* 圆形交互触控靶区（真正 3D 画面由全屏无界 WebGL 层精准对齐渲染） */
+.tr-orb-btn {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+  z-index: 3;
+}
+
+/* 蓄能金色极细进度指示条（仅在长按时浮现） */
+.tr-charge-meter {
+  width: 164px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(214, 178, 110, 0.16);
+  overflow: hidden;
+  margin-top: 2px;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.tr-charge-meter.is-visible {
+  opacity: 1;
+}
+
+.tr-charge-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b68df5, #f6d88b);
+  box-shadow: 0 0 10px rgba(246, 216, 139, 0.8);
+}
+
+.tr-orb-hint {
+  margin-top: 6px;
+  font-size: 12.5px;
+  letter-spacing: 0.08em;
+  color: #edd8a5;
+  text-align: center;
+  min-height: 20px;
+}
+
+.tr-orb-subhint {
+  font-size: 11px;
+  color: rgba(214, 200, 168, 0.56);
+  margin-top: 2px;
+  text-align: center;
+}
+
+/* ==================== 牌阵桌面与飞牌 / 3D 翻牌 ==================== */
+.tr-board-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(214, 178, 110, 0.25);
+}
+
+.tr-board-meta {
+  font-size: 12px;
+  color: rgba(235, 219, 185, 0.84);
+}
+
+.tr-board-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tr-gold-btn {
+  appearance: none;
+  cursor: pointer;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid #e7c57c;
+  background: linear-gradient(135deg, #c99c47, #966c27);
+  color: #fff9eb;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  box-shadow: 0 4px 16px rgba(201, 156, 71, 0.3);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+}
+
+.tr-gold-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(231, 197, 124, 0.46);
+}
+
+.tr-gold-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.tr-ghost-btn {
+  appearance: none;
+  cursor: pointer;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(214, 178, 110, 0.4);
+  background: rgba(18, 23, 46, 0.65);
+  color: #e9d9b4;
+  font-family: inherit;
+  font-size: 12px;
+  transition: all 0.18s ease;
+}
+
+.tr-ghost-btn:hover {
+  border-color: #f0cf87;
+  color: #fff7e2;
+}
+
+/* 牌阵网格 */
+.tr-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(152px, 1fr));
+  gap: 12px;
+  perspective: 1100px;
+}
+
+.tr-card-slot {
+  position: relative;
+  min-height: 236px;
+  perspective: 1000px;
+  will-change: transform, opacity;
+}
+
+/* 从水晶球飞出落位的光晕拖尾状态 */
+.tr-card-slot.is-flying {
+  opacity: 0;
+  filter: drop-shadow(0 0 18px rgba(243, 217, 153, 0.85));
+}
+
+.tr-card-slot.is-landed {
+  transition:
+    transform 0.72s cubic-bezier(0.18, 0.89, 0.24, 1.06),
+    opacity 0.36s ease-out,
+    filter 0.75s ease-out;
+  transform: translate3d(0, 0, 0) scale(1) rotate(0deg) !important;
+  opacity: 1;
+  filter: drop-shadow(0 8px 18px rgba(4, 6, 15, 0.45));
+}
+
+/* 3D 翻牌容器 */
+.tr-card-3d {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 236px;
+  transform-style: preserve-3d;
+  transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+  cursor: pointer;
+}
+
+.tr-card-3d.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.tr-card-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+/* 精致古典西幻卡背 */
+.tr-card-back {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 10px;
+  background:
+    radial-gradient(circle at 50% 48%, rgba(78, 62, 134, 0.42), rgba(14, 18, 38, 0.96) 72%);
+  border: 1.5px solid rgba(224, 188, 114, 0.74);
+  box-shadow:
+    inset 0 0 0 4px rgba(14, 18, 38, 0.9),
+    inset 0 0 0 5px rgba(214, 178, 110, 0.38);
+  color: #f0dcb0;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.tr-card-3d:not(.is-flipped):hover .tr-card-back {
+  border-color: #fbe1a1;
+  box-shadow:
+    0 0 18px rgba(235, 198, 118, 0.35),
+    inset 0 0 0 4px rgba(14, 18, 38, 0.9),
+    inset 0 0 0 5px rgba(245, 215, 145, 0.6);
+}
+
+.tr-back-pos {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: #e6c67e;
+  text-align: center;
+}
+
+.tr-back-seal {
+  width: 78px;
+  height: 78px;
+  opacity: 0.92;
+}
+
+.tr-back-cta {
+  font-size: 11.5px;
+  letter-spacing: 0.14em;
+  color: rgba(244, 228, 190, 0.82);
+}
+
+/* 卡面（古典羊皮纸 + 清晰辨识） */
+.tr-card-front {
+  transform: rotateY(180deg);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 10px 10px 9px;
+  background: linear-gradient(180deg, #fbf4e4 0%, #f3e6ca 100%);
+  border: 1.5px solid var(--tr-suit-color, #9a6b24);
+  box-shadow:
+    inset 0 0 0 3px rgba(251, 244, 228, 0.9),
+    inset 0 0 0 4px rgba(168, 134, 72, 0.34);
+  color: #261e16;
+}
+
+.tr-front-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.tr-code-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--tr-suit-color, #9a6b24);
+  background: var(--tr-suit-bg, rgba(154, 107, 36, 0.1));
+}
+
+.tr-orient-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.tr-orient-pill.is-up {
+  color: #255f45;
+  background: rgba(37, 95, 69, 0.12);
+}
+
+.tr-orient-pill.is-rev {
+  color: #a63423;
+  background: rgba(166, 52, 35, 0.13);
+}
+
+.tr-front-mid {
+  text-align: center;
+  padding: 4px 0 2px;
+}
+
+.tr-front-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: #1f1710;
+  margin-top: 2px;
+}
+
+.tr-front-en {
+  font-size: 10.5px;
+  color: #6b5a44;
+  letter-spacing: 0.03em;
+}
+
+.tr-front-foot {
+  border-top: 1px dashed rgba(138, 110, 62, 0.34);
+  padding-top: 5px;
+  font-size: 11px;
+  line-height: 1.42;
+}
+
+.tr-front-pos {
+  font-weight: 700;
+  color: var(--tr-suit-color, #9a6b24);
+}
+
+.tr-front-kw {
+  color: #6d5c45;
+  margin-top: 1px;
+}
+
+.tr-front-mean {
+  color: #2b2117;
+  margin-top: 2px;
+}
+
+/* 古典星象解牌手卷 */
+.tr-interpret-box {
+  margin-top: 6px;
+  padding: 14px 15px;
+  border-radius: 12px;
+  background: rgba(12, 16, 34, 0.78);
+  border: 1px solid rgba(214, 178, 110, 0.36);
+  color: #efe4cc;
+}
+
+.tr-interpret-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(214, 178, 110, 0.2);
+}
+
+.tr-interpret-title {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: #f5db9c;
+}
+
+.tr-interpret-text {
+  margin-top: 10px;
+  white-space: pre-wrap;
+  font-size: 13px;
+  line-height: 1.78;
+  color: #ebe0c8;
+}
+
+.tr-disclaimer {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(214, 178, 110, 0.22);
+  font-size: 11px;
+  color: rgba(214, 200, 168, 0.62);
+}
+
+.tr-error {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(166, 46, 36, 0.24);
+  border: 1px solid rgba(235, 116, 102, 0.45);
+  color: #ffd7d2;
+  font-size: 12.5px;
+}
+
+/* ==================== 松手全屏扩散圣光爆发特效（覆盖整屏） ==================== */
+.tr-fs-fx {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  overflow: hidden;
+}
+
+/* 长按蓄能时的全屏魔力聚焦暗角 */
+.tr-fs-charge-veil {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background:
+    radial-gradient(circle at var(--fx-x, 50%) var(--fx-y, 50%),
+      rgba(255, 224, 144, 0.16) 0%,
+      rgba(130, 82, 230, 0.14) 24%,
+      rgba(6, 7, 18, 0.62) 72%,
+      rgba(2, 3, 10, 0.84) 100%);
+  transition: opacity 0.2s ease;
+}
+
+/* 全屏扩散的径向金紫圣光洪流 */
+.tr-fs-wash {
+  position: absolute;
+  left: var(--fx-x, 50%);
+  top: var(--fx-y, 50%);
+  width: 260vmax;
+  height: 260vmax;
+  margin-left: -130vmax;
+  margin-top: -130vmax;
+  border-radius: 50%;
+  opacity: 0;
+  background:
+    radial-gradient(circle,
+      rgba(255, 252, 232, 0.96) 0%,
+      rgba(255, 218, 128, 0.78) 14%,
+      rgba(176, 118, 255, 0.48) 32%,
+      rgba(96, 168, 255, 0.22) 52%,
+      rgba(14, 16, 40, 0) 72%);
+  mix-blend-mode: screen;
+  will-change: transform, opacity;
+}
+
+.tr-fs-fx.is-bursting .tr-fs-wash {
+  animation: trFsWashExpand 1.38s cubic-bezier(0.14, 0.88, 0.24, 1) forwards;
+}
+
+@keyframes trFsWashExpand {
+  0% { transform: scale(0.03); opacity: 0.98; }
+  22% { transform: scale(0.46); opacity: 0.92; }
+  62% { transform: scale(0.95); opacity: 0.42; }
+  100% { transform: scale(1.18); opacity: 0; }
+}
+
+/* 三道扩散至整屏边缘的秘法冲击波纹 */
+.tr-fs-wave {
+  position: absolute;
+  left: var(--fx-x, 50%);
+  top: var(--fx-y, 50%);
+  width: 240vmax;
+  height: 240vmax;
+  margin-left: -120vmax;
+  margin-top: -120vmax;
+  border-radius: 50%;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.tr-fs-wave--gold {
+  border: 3px solid rgba(255, 232, 160, 0.96);
+  box-shadow:
+    0 0 38px rgba(255, 214, 112, 0.9),
+    inset 0 0 38px rgba(255, 214, 112, 0.7);
+}
+
+.tr-fs-wave--violet {
+  border: 2.5px dashed rgba(206, 152, 255, 0.92);
+  box-shadow: 0 0 34px rgba(164, 96, 255, 0.85);
+}
+
+.tr-fs-wave--astral {
+  border: 2px solid rgba(146, 218, 255, 0.82);
+  box-shadow: 0 0 28px rgba(102, 184, 255, 0.72);
+}
+
+.tr-fs-fx.is-bursting .tr-fs-wave--gold {
+  animation: trFsWaveExpand 1.15s cubic-bezier(0.12, 0.86, 0.22, 1) forwards;
+}
+.tr-fs-fx.is-bursting .tr-fs-wave--violet {
+  animation: trFsWaveExpand 1.32s cubic-bezier(0.12, 0.86, 0.22, 1) 0.09s forwards;
+}
+.tr-fs-fx.is-bursting .tr-fs-wave--astral {
+  animation: trFsWaveExpand 1.48s cubic-bezier(0.12, 0.86, 0.22, 1) 0.18s forwards;
+}
+
+@keyframes trFsWaveExpand {
+  0% { transform: scale(0.02) rotate(0deg); opacity: 1; }
+  45% { opacity: 0.75; }
+  100% { transform: scale(1.06) rotate(24deg); opacity: 0; }
+}
+
+/* 横贯屏幕的星芒十字光束 */
+.tr-fs-flare {
+  position: absolute;
+  left: var(--fx-x, 50%);
+  top: var(--fx-y, 50%);
+  width: 180vmax;
+  height: 14px;
+  margin-left: -90vmax;
+  margin-top: -7px;
+  opacity: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 224, 138, 0.85) 36%, rgba(255, 254, 244, 1) 50%, rgba(255, 224, 138, 0.85) 64%, transparent 100%);
+  filter: blur(2px);
+  mix-blend-mode: screen;
+}
+
+.tr-fs-fx.is-bursting .tr-fs-flare {
+  animation: trFsFlareFlash 0.92s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes trFsFlareFlash {
+  0% { transform: scaleX(0.04) scaleY(0.5); opacity: 0.95; }
+  25% { transform: scaleX(1) scaleY(1.8); opacity: 1; }
+  100% { transform: scaleX(1.15) scaleY(0.1); opacity: 0; }
+}
+
+/* 全屏飞散星屑粒子 */
+.tr-fs-sparks {
+  position: absolute;
+  inset: 0;
+}
+
+.tr-fs-spark {
+  position: absolute;
+  left: var(--fx-x, 50%);
+  top: var(--fx-y, 50%);
+  width: var(--sp-size, 6px);
+  height: var(--sp-size, 6px);
+  border-radius: 50%;
+  background: var(--sp-col, #ffe8a3);
+  box-shadow: 0 0 12px var(--sp-col, #ffe8a3);
+  opacity: 0;
+  animation: trFsSparkFly var(--sp-dur, 1.1s) cubic-bezier(0.14, 0.84, 0.25, 1) var(--sp-delay, 0s) forwards;
+}
+
+@keyframes trFsSparkFly {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.4);
+    opacity: 1;
+  }
+  70% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(var(--sp-dx, 0px), var(--sp-dy, 0px), 0) scale(0.1);
+    opacity: 0;
+  }
+}

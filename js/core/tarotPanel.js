@@ -11,12 +11,15 @@
   ];
 
   var SUIT_STYLE = {
-    major: { color: '#9a6b24', bg: 'rgba(154,107,36,0.08)', badge: '大阿卡纳' },
-    wands: { color: '#b3452e', bg: 'rgba(179,69,46,0.08)', badge: '权杖 · 火' },
-    cups: { color: '#2b6a7c', bg: 'rgba(43,106,124,0.08)', badge: '圣杯 · 水' },
-    swords: { color: '#465466', bg: 'rgba(70,84,102,0.08)', badge: '宝剑 · 风' },
-    pentacles: { color: '#566f3e', bg: 'rgba(86,111,62,0.08)', badge: '星币 · 土' }
+    major: { color: '#9a6b24', bg: 'rgba(154,107,36,0.12)', badge: '大阿卡纳' },
+    wands: { color: '#b3452e', bg: 'rgba(179,69,46,0.11)', badge: '权杖 · 火' },
+    cups: { color: '#2b6a7c', bg: 'rgba(43,106,124,0.11)', badge: '圣杯 · 水' },
+    swords: { color: '#465466', bg: 'rgba(70,84,102,0.11)', badge: '宝剑 · 风' },
+    pentacles: { color: '#566f3e', bg: 'rgba(86,111,62,0.11)', badge: '星币 · 土' }
   };
+
+  var CHARGE_DURATION_MS = 1400;
+  var MIN_HOLD_SUMMON = 0.25;
 
   var state = {
     spreads: DEFAULT_SPREADS,
@@ -33,8 +36,118 @@
     interpretResult: null
   };
 
+  var orbAnim = {
+    rafId: 0,
+    lastTs: 0,
+    holding: false,
+    awake: false,     // 点击一次后唤醒 3D 黄道与符文特效
+    charge: 0,        // 0..1
+    burst: 0,         // 1..0
+    triggeredInHold: false,
+    instance3d: null
+  };
+
   var activeMountEl = null;
   var activeOnBridge = null;
+  var fsFxEl = null;
+  var fsOrbCanvasEl = null;
+  var fsBurstTimer = 0;
+  var resizeHandler = null;
+
+  function ensureFullscreenOrbCanvas() {
+    if (fsOrbCanvasEl && document.body.contains(fsOrbCanvasEl)) return fsOrbCanvasEl;
+    fsOrbCanvasEl = document.createElement('canvas');
+    fsOrbCanvasEl.id = 'trOrbCanvas3d';
+    fsOrbCanvasEl.className = 'tr-orb-canvas-fs';
+    document.body.appendChild(fsOrbCanvasEl);
+    return fsOrbCanvasEl;
+  }
+
+  function removeFullscreenOrbCanvas() {
+    if (resizeHandler) {
+      window.removeEventListener('resize', resizeHandler);
+      resizeHandler = null;
+    }
+    if (fsOrbCanvasEl && fsOrbCanvasEl.parentNode) {
+      fsOrbCanvasEl.parentNode.removeChild(fsOrbCanvasEl);
+    }
+    fsOrbCanvasEl = null;
+  }
+
+  function ensureFullscreenFx() {
+    if (fsFxEl && document.body.contains(fsFxEl)) return fsFxEl;
+    fsFxEl = document.createElement('div');
+    fsFxEl.id = 'trFullscreenFx';
+    fsFxEl.className = 'tr-fs-fx';
+    fsFxEl.innerHTML =
+      '<div class="tr-fs-charge-veil" id="trFsChargeVeil"></div>' +
+      '<div class="tr-fs-wash"></div>' +
+      '<div class="tr-fs-wave tr-fs-wave--gold"></div>' +
+      '<div class="tr-fs-wave tr-fs-wave--violet"></div>' +
+      '<div class="tr-fs-wave tr-fs-wave--astral"></div>' +
+      '<div class="tr-fs-flare"></div>' +
+      '<div class="tr-fs-sparks" id="trFsSparks"></div>';
+    document.body.appendChild(fsFxEl);
+    return fsFxEl;
+  }
+
+  function removeFullscreenFx() {
+    if (fsBurstTimer) {
+      clearTimeout(fsBurstTimer);
+      fsBurstTimer = 0;
+    }
+    if (fsFxEl && fsFxEl.parentNode) {
+      fsFxEl.parentNode.removeChild(fsFxEl);
+    }
+    fsFxEl = null;
+  }
+
+  function getOrbScreenCenter() {
+    var orbBtn = document.getElementById('trOrbBtn');
+    if (!orbBtn) return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+    var rect = orbBtn.getBoundingClientRect();
+    return {
+      x: rect.left + rect.width / 2,
+      y: rect.top + rect.height * 0.48
+    };
+  }
+
+  function fireFullscreenArcaneBurst() {
+    var fx = ensureFullscreenFx();
+    var center = getOrbScreenCenter();
+    fx.style.setProperty('--fx-x', center.x.toFixed(1) + 'px');
+    fx.style.setProperty('--fx-y', center.y.toFixed(1) + 'px');
+
+    var sparksHost = document.getElementById('trFsSparks');
+    if (sparksHost) {
+      var colors = ['#fff5cc', '#ffd978', '#d49eff', '#94dcff'];
+      var maxDist = Math.hypot(window.innerWidth, window.innerHeight) * 0.68;
+      var html = '';
+      for (var i = 0; i < 42; i++) {
+        var ang = (i / 42) * Math.PI * 2 + (Math.random() - 0.5) * 0.16;
+        var dist = maxDist * (0.35 + Math.random() * 0.65);
+        var dx = (Math.cos(ang) * dist).toFixed(1) + 'px';
+        var dy = (Math.sin(ang) * dist).toFixed(1) + 'px';
+        var size = (3.5 + Math.random() * 5.5).toFixed(1) + 'px';
+        var dur = (0.78 + Math.random() * 0.62).toFixed(2) + 's';
+        var delay = (Math.random() * 0.12).toFixed(2) + 's';
+        var col = colors[i % colors.length];
+        html += '<span class="tr-fs-spark" style="--sp-dx:' + dx + ';--sp-dy:' + dy + ';--sp-size:' + size + ';--sp-dur:' + dur + ';--sp-delay:' + delay + ';--sp-col:' + col + ';"></span>';
+      }
+      sparksHost.innerHTML = html;
+    }
+
+    fx.classList.remove('is-bursting');
+    void fx.offsetWidth;
+    fx.classList.add('is-bursting');
+
+    if (fsBurstTimer) clearTimeout(fsBurstTimer);
+    fsBurstTimer = setTimeout(function () {
+      if (fsFxEl) fsFxEl.classList.remove('is-bursting');
+      var sh = document.getElementById('trFsSparks');
+      if (sh) sh.innerHTML = '';
+    }, 1650);
+  }
 
   function escHtml(str) {
     return String(str == null ? '' : str)
@@ -45,40 +158,187 @@
       .replace(/'/g, '&#39;');
   }
 
+  function destroyOrb3d() {
+    if (orbAnim.rafId) {
+      cancelAnimationFrame(orbAnim.rafId);
+      orbAnim.rafId = 0;
+    }
+    if (orbAnim.instance3d) {
+      try { orbAnim.instance3d.destroy(); } catch (_) {}
+      orbAnim.instance3d = null;
+    }
+    removeFullscreenOrbCanvas();
+    orbAnim.holding = false;
+  }
+
+  function updateOrbHud() {
+    var stageEl = activeMountEl ? activeMountEl.querySelector('.tr-stage') : null;
+    var assemblyEl = document.getElementById('trOrbAssembly');
+    var meterEl = document.getElementById('trChargeMeter');
+    var fillEl = document.getElementById('trChargeFill');
+    var hintEl = document.getElementById('trOrbHint');
+
+    var isCharging = orbAnim.holding || orbAnim.charge > 0.08;
+    var isAwake = orbAnim.awake || isCharging || orbAnim.burst > 0.05;
+
+    if (stageEl) {
+      stageEl.classList.toggle('is-orb-awake', isAwake);
+      stageEl.classList.toggle('is-orb-charging', orbAnim.holding);
+    }
+    if (assemblyEl) {
+      assemblyEl.classList.toggle('is-awake', isAwake);
+      assemblyEl.classList.toggle('is-charging', isCharging);
+    }
+    if (meterEl && fillEl) {
+      meterEl.classList.toggle('is-visible', orbAnim.holding || orbAnim.charge > 0.02);
+      fillEl.style.width = Math.min(100, Math.round(orbAnim.charge * 100)) + '%';
+    }
+    var veilEl = document.getElementById('trFsChargeVeil');
+    if (veilEl && fsFxEl) {
+      if (orbAnim.holding || orbAnim.charge > 0.02) {
+        var center = getOrbScreenCenter();
+        fsFxEl.style.setProperty('--fx-x', center.x.toFixed(1) + 'px');
+        fsFxEl.style.setProperty('--fx-y', center.y.toFixed(1) + 'px');
+        veilEl.style.opacity = String(Math.min(0.92, orbAnim.charge * 0.92));
+      } else {
+        veilEl.style.opacity = '0';
+      }
+    }
+    if (hintEl) {
+      if (state.loadingDraw) {
+        hintEl.textContent = '黄道星环共鸣中，正在从球心唤出命定之牌…';
+      } else if (orbAnim.holding) {
+        var pct = Math.min(100, Math.round(orbAnim.charge * 100));
+        hintEl.textContent = pct >= 25
+          ? ('星雾涌动 · 符文共鸣 ' + pct + '%（松手即可飞牌）')
+          : ('黄道十二宫与符文浮现中… ' + pct + '%');
+      } else if (orbAnim.awake) {
+        hintEl.textContent = state.reading
+          ? '星环已唤醒 · 长按或轻触水晶球重新抽牌，或点击下方卡牌翻面'
+          : '黄道与符文已浮现 · 再次点击或长按水晶球即可飞出命定之牌';
+      } else if (state.reading) {
+        hintEl.textContent = '轻触或长按水晶球重新占卜 · 点击下方卡牌翻面';
+      } else {
+        hintEl.textContent = '轻触水晶球唤醒黄道与神秘学符文 · 长按松手飞出卡牌';
+      }
+    }
+  }
+
+  function initOrb3d() {
+    destroyOrb3d();
+    var canvas = ensureFullscreenOrbCanvas();
+    if (!canvas) return;
+    if (ZQK.TarotOrb3D && typeof ZQK.TarotOrb3D.create === 'function') {
+      orbAnim.instance3d = ZQK.TarotOrb3D.create(canvas);
+    }
+    resizeHandler = function () {
+      if (orbAnim.instance3d) orbAnim.instance3d.resize();
+    };
+    window.addEventListener('resize', resizeHandler);
+    orbAnim.lastTs = 0;
+
+    function tick(ts) {
+      if (!activeMountEl) {
+        orbAnim.rafId = 0;
+        return;
+      }
+      var dt = orbAnim.lastTs ? Math.min(0.05, (ts - orbAnim.lastTs) / 1000) : 0.016;
+      orbAnim.lastTs = ts;
+
+      if (orbAnim.holding && !state.loadingDraw) {
+        orbAnim.charge = Math.min(1, orbAnim.charge + (dt * 1000) / CHARGE_DURATION_MS);
+        if (orbAnim.charge >= 1 && !orbAnim.triggeredInHold) {
+          orbAnim.triggeredInHold = true;
+          orbAnim.holding = false;
+          triggerSummonDraw();
+        }
+      } else if (!state.loadingDraw) {
+        orbAnim.charge = Math.max(0, orbAnim.charge - dt * 1.65);
+      }
+
+      if (orbAnim.burst > 0) {
+        orbAnim.burst = Math.max(0, orbAnim.burst - dt * 1.15);
+      }
+
+      updateOrbHud();
+
+      if (orbAnim.instance3d) {
+        var orbBtn = document.getElementById('trOrbBtn');
+        if (orbBtn) {
+          var rect = orbBtn.getBoundingClientRect();
+          var inView = rect.width > 0 && rect.bottom > -80 && rect.top < (window.innerHeight + 80);
+          orbAnim.instance3d.setAnchor(
+            rect.left + rect.width / 2,
+            rect.top + rect.height * 0.5,
+            rect.height,
+            inView
+          );
+        }
+        orbAnim.instance3d.setState({
+          holding: orbAnim.holding,
+          awake: orbAnim.awake,
+          charge: orbAnim.charge,
+          burst: orbAnim.burst
+        });
+        orbAnim.instance3d.renderStep(dt);
+      }
+
+      orbAnim.rafId = requestAnimationFrame(tick);
+    }
+
+    orbAnim.rafId = requestAnimationFrame(tick);
+  }
+
+  function cornerSvg(cls) {
+    return (
+      '<svg class="tr-corner ' + cls + '" viewBox="0 0 32 32" aria-hidden="true">' +
+      '  <path d="M2 28 V8 C2 4.5 4.5 2 8 2 H28" fill="none" stroke="#d6b26e" stroke-width="1.3"/>' +
+      '  <path d="M6 22 V10 C6 7.8 7.8 6 10 6 H22" fill="none" stroke="#d6b26e" stroke-width="0.8" opacity="0.65"/>' +
+      '  <circle cx="9.5" cy="9.5" r="2" fill="#f3d999"/>' +
+      '</svg>'
+    );
+  }
+
+  function cardBackSealSvg() {
+    return (
+      '<svg class="tr-back-seal" viewBox="0 0 80 80" aria-hidden="true">' +
+      '  <circle cx="40" cy="40" r="34" fill="none" stroke="#d6b26e" stroke-width="1" stroke-dasharray="2 3"/>' +
+      '  <circle cx="40" cy="40" r="24" fill="none" stroke="#e8c882" stroke-width="1.1"/>' +
+      '  <polygon points="40,10 45,33 68,40 45,47 40,70 35,47 12,40 35,33" fill="rgba(232,200,130,0.16)" stroke="#f0d38e" stroke-width="1.1" stroke-linejoin="round"/>' +
+      '  <circle cx="40" cy="40" r="5" fill="#f3d999" opacity="0.88"/>' +
+      '</svg>'
+    );
+  }
+
   function suitEmblemSvg(suit, color, reversed) {
     var rot = reversed ? ' style="transform:rotate(180deg);"' : '';
     var inner = '';
     if (suit === 'major') {
-      // 八芒星 + 中心圆（大阿卡纳辨识徽记）
       inner =
         '<polygon points="24,4 28,18 42,18 31,26 35,40 24,31 13,40 17,26 6,18 20,18" fill="none" stroke="' + color + '" stroke-width="1.8" stroke-linejoin="round"/>' +
         '<circle cx="24" cy="24" r="4.5" fill="' + color + '" opacity="0.22" stroke="' + color + '" stroke-width="1.4"/>';
     } else if (suit === 'wands') {
-      // 权杖 + 芽叶/火焰
       inner =
         '<line x1="24" y1="8" x2="24" y2="42" stroke="' + color + '" stroke-width="2.6" stroke-linecap="round"/>' +
         '<path d="M24 14 C18 12,16 17,20 19 M24 22 C30 20,32 25,28 27" fill="none" stroke="' + color + '" stroke-width="1.8" stroke-linecap="round"/>' +
-        '<path d="M24 4 C27 8,27 11,24 13 C21 11,21 8,24 4 Z" fill="' + color + '" opacity="0.75"/>';
+        '<path d="M24 4 C27 8,27 11,24 13 C21 11,21 8,24 4 Z" fill="' + color + '" opacity="0.78"/>';
     } else if (suit === 'cups') {
-      // 圣杯
       inner =
         '<path d="M13 11 H35 C35 23,30 28,24 28 C18 28,13 23,13 11 Z" fill="' + color + '" fill-opacity="0.14" stroke="' + color + '" stroke-width="2" stroke-linejoin="round"/>' +
         '<line x1="24" y1="28" x2="24" y2="38" stroke="' + color + '" stroke-width="2.2"/>' +
         '<line x1="16" y1="39" x2="32" y2="39" stroke="' + color + '" stroke-width="2.4" stroke-linecap="round"/>';
     } else if (suit === 'swords') {
-      // 宝剑
       inner =
-        '<path d="M24 6 L27 12 L26 31 H22 L21 12 Z" fill="' + color + '" fill-opacity="0.15" stroke="' + color + '" stroke-width="1.8" stroke-linejoin="round"/>' +
+        '<path d="M24 6 L27 12 L26 31 H22 L21 12 Z" fill="' + color + '" fill-opacity="0.16" stroke="' + color + '" stroke-width="1.8" stroke-linejoin="round"/>' +
         '<line x1="14" y1="31" x2="34" y2="31" stroke="' + color + '" stroke-width="2.4" stroke-linecap="round"/>' +
         '<line x1="24" y1="31" x2="24" y2="41" stroke="' + color + '" stroke-width="2.4" stroke-linecap="round"/>' +
         '<circle cx="24" cy="42" r="2.2" fill="' + color + '"/>';
     } else {
-      // 星币（五芒星圆币）
       inner =
         '<circle cx="24" cy="24" r="16" fill="' + color + '" fill-opacity="0.12" stroke="' + color + '" stroke-width="2"/>' +
         '<polygon points="24,11 27,20 36,20 29,25 31,34 24,29 17,34 19,25 12,20 21,20" fill="none" stroke="' + color + '" stroke-width="1.5" stroke-linejoin="round"/>';
     }
-    return '<svg width="42" height="42" viewBox="0 0 48 48" aria-hidden="true"' + rot + '>' + inner + '</svg>';
+    return '<svg width="40" height="40" viewBox="0 0 48 48" aria-hidden="true"' + rot + '>' + inner + '</svg>';
   }
 
   function loadSpreadsIfNeeded() {
@@ -100,16 +360,48 @@
     return true;
   }
 
-  function handleDraw() {
+  function launchCardFlightAnimation() {
+    var orbBtn = document.getElementById('trOrbBtn');
+    var slots = activeMountEl ? activeMountEl.querySelectorAll('.tr-card-slot') : [];
+    if (!slots.length) return;
+
+    var orbRect = orbBtn ? orbBtn.getBoundingClientRect() : null;
+    var orbCx = orbRect ? orbRect.left + orbRect.width / 2 : window.innerWidth / 2;
+    var orbCy = orbRect ? orbRect.top + orbRect.height * 0.48 : 220;
+
+    for (var i = 0; i < slots.length; i++) {
+      (function (slot, idx) {
+        var r = slot.getBoundingClientRect();
+        var dx = orbCx - (r.left + r.width / 2);
+        var dy = orbCy - (r.top + r.height / 2);
+        var rot = (idx - (slots.length - 1) / 2) * 14;
+
+        slot.classList.add('is-flying');
+        slot.style.transform = 'translate3d(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px,0) scale(0.16) rotate(' + rot + 'deg)';
+
+        setTimeout(function () {
+          slot.classList.remove('is-flying');
+          slot.classList.add('is-landed');
+        }, 75 + idx * 145);
+      })(slots[i], i);
+    }
+  }
+
+  function triggerSummonDraw() {
+    if (state.loadingDraw) return;
     if (!ZQK.ApiClient || typeof ZQK.ApiClient.drawTarot !== 'function') {
       state.error = '接口客户端未就绪';
       render();
       return;
     }
+
+    orbAnim.awake = true;
+    orbAnim.burst = 1;
+    fireFullscreenArcaneBurst();
     state.loadingDraw = true;
     state.error = '';
     state.interpretResult = null;
-    render();
+    updateOrbHud();
 
     ZQK.ApiClient.drawTarot({
       spreadId: state.spreadId,
@@ -120,11 +412,14 @@
       state.loadingDraw = false;
       state.reading = res;
       state.revealed = {};
-      if (activeMountEl) render();
+      orbAnim.burst = 1;
+      if (activeMountEl) {
+        renderBoardOnly(true);
+      }
     }).catch(function (err) {
       state.loadingDraw = false;
       state.error = (err && err.message) || '抽牌失败';
-      if (activeMountEl) render();
+      if (activeMountEl) renderBoardOnly(false);
     });
   }
 
@@ -132,12 +427,11 @@
     if (!state.reading || !Array.isArray(state.reading.cards) || !state.reading.cards.length) return;
     if (!ZQK.ApiClient || typeof ZQK.ApiClient.interpretTarot !== 'function') return;
 
-    // 触发解牌时自动翻开所有牌
     for (var i = 0; i < state.reading.cards.length; i++) state.revealed[i] = true;
 
     state.loadingInterpret = true;
     state.error = '';
-    render();
+    renderBoardOnly(false);
 
     var payload = {
       spreadId: state.reading.spread.id,
@@ -155,125 +449,167 @@
     ZQK.ApiClient.interpretTarot(payload).then(function (res) {
       state.loadingInterpret = false;
       state.interpretResult = res;
-      if (activeMountEl) render();
+      if (activeMountEl) renderBoardOnly(false);
     }).catch(function (err) {
       state.loadingInterpret = false;
       state.error = (err && err.message) || '解牌失败';
-      if (activeMountEl) render();
+      if (activeMountEl) renderBoardOnly(false);
     });
   }
 
-  function renderCardHtml(item, idx) {
+  function renderCardSlotHtml(item, idx) {
     var isOpen = Boolean(state.revealed[idx]);
     var card = item.card;
     var isRev = item.orientation === 'reversed';
     var style = SUIT_STYLE[card.suit] || SUIT_STYLE.major;
-
-    if (!isOpen) {
-      return (
-        '<button type="button" data-tarot-flip="' + idx + '" style="appearance:none;text-align:center;cursor:pointer;padding:14px 10px;min-height:196px;border-radius:10px;border:1.5px solid var(--ws-gold-line);background:linear-gradient(155deg,rgba(48,40,31,0.92),rgba(78,64,46,0.92));color:#f3ead8;display:flex;flex-direction:column;align-items:center;justify-content:space-between;box-shadow:0 4px 12px rgba(40,30,18,0.12);">' +
-        '  <div style="font-size:11px;opacity:0.85;">位 ' + (idx + 1) + ' · ' + escHtml(item.positionTitle) + '</div>' +
-        '  <div style="width:46px;height:46px;border:1px dashed rgba(243,234,216,0.55);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;">✦</div>' +
-        '  <div style="font-size:12px;letter-spacing:0.12em;">点击翻牌</div>' +
-        '</button>'
-      );
-    }
-
     var kws = isRev ? card.reversedKeywords : card.uprightKeywords;
     var meaning = isRev ? card.reversedMeaning : card.uprightMeaning;
 
     return (
-      '<div style="padding:10px;min-height:196px;border-radius:10px;border:1.5px solid ' + style.color + ';background:rgba(255,253,248,0.94);display:flex;flex-direction:column;justify-content:space-between;gap:6px;box-shadow:0 4px 12px rgba(40,30,18,0.06);">' +
-      '  <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">' +
-      '    <span style="font-size:11px;font-weight:700;color:' + style.color + ';padding:1px 6px;border-radius:999px;background:' + style.bg + ';">' + escHtml(card.code) + ' · ' + escHtml(card.suitZh) + '</span>' +
-      '    <span style="font-size:11px;font-weight:600;padding:1px 6px;border-radius:999px;color:' + (isRev ? '#b3452e' : '#2d6a4f') + ';background:' + (isRev ? 'rgba(179,69,46,0.1)' : 'rgba(45,106,79,0.1)') + ';">' + (isRev ? '逆位' : '正位') + '</span>' +
-      '  </div>' +
-      '  <div style="text-align:center;padding:4px 0;">' +
+      '<div class="tr-card-slot" data-slot-idx="' + idx + '">' +
+      '  <div class="tr-card-3d' + (isOpen ? ' is-flipped' : '') + '" data-tarot-flip="' + idx + '" role="button" tabindex="0" aria-label="翻开第' + (idx + 1) + '张牌">' +
+      '    <div class="tr-card-face tr-card-back">' +
+      '      <div class="tr-back-pos">位 ' + (idx + 1) + ' · ' + escHtml(item.positionTitle) + '</div>' +
+      cardBackSealSvg() +
+      '      <div class="tr-back-cta">轻触翻启</div>' +
+      '    </div>' +
+      '    <div class="tr-card-face tr-card-front" style="--tr-suit-color:' + style.color + ';--tr-suit-bg:' + style.bg + ';">' +
+      '      <div class="tr-front-top">' +
+      '        <span class="tr-code-pill">' + escHtml(card.code) + ' · ' + escHtml(card.suitZh) + '</span>' +
+      '        <span class="tr-orient-pill ' + (isRev ? 'is-rev' : 'is-up') + '">' + (isRev ? '逆位' : '正位') + '</span>' +
+      '      </div>' +
+      '      <div class="tr-front-mid">' +
       suitEmblemSvg(card.suit, style.color, isRev) +
-      '    <div style="font-size:15px;font-weight:700;margin-top:2px;color:var(--ws-ink);">' + escHtml(card.nameZh) + '</div>' +
-      '    <div style="font-size:11px;color:var(--ws-ink-muted);">' + escHtml(card.nameEn) + ' · ' + escHtml(card.element) + '</div>' +
-      '  </div>' +
-      '  <div style="border-top:1px dashed var(--ws-border);padding-top:6px;font-size:11.5px;line-height:1.45;">' +
-      '    <div style="color:' + style.color + ';font-weight:600;">位 ' + (idx + 1) + '：' + escHtml(item.positionTitle) + '</div>' +
-      '    <div style="color:var(--ws-ink-muted);margin-top:2px;">' + escHtml((kws || []).join(' · ')) + '</div>' +
-      '    <div style="margin-top:3px;color:var(--ws-ink);">' + escHtml(meaning) + '</div>' +
+      '        <div class="tr-front-name">' + escHtml(card.nameZh) + '</div>' +
+      '        <div class="tr-front-en">' + escHtml(card.nameEn) + ' · ' + escHtml(card.element) + '</div>' +
+      '      </div>' +
+      '      <div class="tr-front-foot">' +
+      '        <div class="tr-front-pos">位 ' + (idx + 1) + '：' + escHtml(item.positionTitle) + '</div>' +
+      '        <div class="tr-front-kw">' + escHtml((kws || []).join(' · ')) + '</div>' +
+      '        <div class="tr-front-mean">' + escHtml(meaning) + '</div>' +
+      '      </div>' +
+      '    </div>' +
       '  </div>' +
       '</div>'
     );
+  }
+
+  function buildBoardSectionHtml() {
+    var reading = state.reading;
+    var hasReading = Boolean(reading && Array.isArray(reading.cards) && reading.cards.length);
+    var flippedAll = allRevealed();
+
+    var html = '';
+    if (state.error) {
+      html += '<div class="tr-error">' + escHtml(state.error) + '</div>';
+    }
+    if (hasReading) {
+      html +=
+        '<div class="tr-board-bar">' +
+        '  <span class="tr-board-meta">' +
+        escHtml(reading.spread.name) + ' · 大阿卡纳 ' + reading.summary.majorCount + ' 张 · 逆位 ' + reading.summary.reversedCount + ' 张 · 主导元素「' + escHtml(reading.summary.dominantElement) + '」</span>' +
+        '  <div class="tr-board-actions">' +
+        (!flippedAll ? '<button class="tr-ghost-btn" id="btnTarotFlipAll">一键全翻</button>' : '') +
+        '    <button class="tr-ghost-btn" id="btnTarotReset">收起牌阵</button>' +
+        '    <button class="tr-gold-btn" id="btnTarotInterpret" ' + (state.loadingInterpret ? 'disabled' : '') + '>' +
+        (state.loadingInterpret ? '星象解牌中…' : 'AI 深度解牌') + '</button>' +
+        '  </div>' +
+        '</div>' +
+        '<div class="tr-cards-grid" id="trCardsGrid">' +
+        reading.cards.map(renderCardSlotHtml).join('') +
+        '</div>';
+    }
+    if (state.interpretResult) {
+      html +=
+        '<div class="tr-interpret-box">' +
+        '  <div class="tr-interpret-head">' +
+        '    <span class="tr-interpret-title">✦ 塔罗星象启示录</span>' +
+        '    <span class="tr-pill is-active" style="pointer-events:none;font-size:11px;padding:3px 9px;">' + escHtml(state.interpretResult.model) + (state.interpretResult.fallback ? ' · 规则兜底' : '') + '</span>' +
+        '  </div>' +
+        '  <div class="tr-interpret-text">' + escHtml(state.interpretResult.text) + '</div>' +
+        '  <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">' +
+        '    <button class="tr-gold-btn" id="btnTarotToGuide">结合塔罗带入右掌问策 →</button>' +
+        '  </div>' +
+        '  <div class="tr-disclaimer">' + escHtml(state.interpretResult.disclaimer) + '</div>' +
+        '</div>';
+    }
+    return html;
+  }
+
+  // 仅更新牌阵区，不销毁正在运行的 3D WebGL 水晶球，保证星环与飞牌无缝衔接！
+  function renderBoardOnly(withFlight) {
+    var boardHost = document.getElementById('trBoardHost');
+    var altarEl = document.getElementById('trAltar');
+    var hasReading = Boolean(state.reading && Array.isArray(state.reading.cards) && state.reading.cards.length);
+    if (altarEl) {
+      altarEl.classList.toggle('is-compact', hasReading);
+      if (orbAnim.instance3d) {
+        setTimeout(function () {
+          if (orbAnim.instance3d) orbAnim.instance3d.resize();
+        }, 460);
+      }
+    }
+    if (boardHost) {
+      boardHost.innerHTML = buildBoardSectionHtml();
+      bindBoardEvents();
+      if (withFlight) {
+        requestAnimationFrame(function () {
+          launchCardFlightAnimation();
+        });
+      }
+    }
+    updateOrbHud();
   }
 
   function render() {
     if (!activeMountEl) return;
 
     var curSpread = state.spreads.filter(function (s) { return s.id === state.spreadId; })[0] || state.spreads[0];
-    var reading = state.reading;
-    var hasReading = Boolean(reading && Array.isArray(reading.cards) && reading.cards.length);
-    var flippedAll = allRevealed();
-
-    var cardsAreaHtml = !hasReading
-      ? '<div style="padding:26px 14px;border:1px dashed var(--ws-border-strong);border-radius:8px;text-align:center;color:var(--ws-ink-muted);font-size:13px;line-height:1.7;">' +
-        '  <div><strong>标准 78 张伟特塔罗牌库（22 大阿卡纳 + 56 小阿卡纳）</strong></div>' +
-        '  <div style="margin-top:4px;">选好上方牌阵并输入所问事项后，点击「洗牌抽牌」即可开始翻牌。</div>' +
-        '</div>'
-      : '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">' +
-        '  <span style="font-size:12.5px;color:var(--ws-ink-muted);">' +
-        escHtml(reading.spread.name) + ' · 大阿卡纳 ' + reading.summary.majorCount + ' 张 · 逆位 ' + reading.summary.reversedCount + ' 张 · 主导元素「' + escHtml(reading.summary.dominantElement) + '」</span>' +
-        '  <div style="display:flex;gap:6px;">' +
-        (!flippedAll ? '<button class="ws-ghost-btn" id="btnTarotFlipAll">一键全翻</button>' : '') +
-        '    <button class="ws-primary-btn ws-primary-btn--qimen" id="btnTarotInterpret" style="margin-top:0;padding:6px 12px;font-size:12.5px;" ' + (state.loadingInterpret ? 'disabled' : '') + '>' +
-        (state.loadingInterpret ? '正在结合牌阵解牌…' : 'AI 深度解牌') + '</button>' +
-        '  </div>' +
-        '</div>' +
-        '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;">' +
-        reading.cards.map(renderCardHtml).join('') +
-        '</div>';
-
-    var interpretHtml = state.interpretResult
-      ? '<div class="zw-interpret-folio" style="margin-top:12px;">' +
-        '  <div class="zw-section-kicker">' +
-        '    <span class="zw-section-title">★ 塔罗牌阵解读</span>' +
-        '    <span class="ws-badge">' + escHtml(state.interpretResult.model) + (state.interpretResult.fallback ? ' · 规则兜底' : '') + '</span>' +
-        '  </div>' +
-        '  <div style="white-space:pre-wrap;font-size:13px;line-height:1.7;margin-top:6px;">' + escHtml(state.interpretResult.text) + '</div>' +
-        '  <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">' +
-        '    <button class="ws-primary-btn ws-primary-btn--mao" id="btnTarotToGuide" style="margin-top:0;">结合塔罗带入右掌问策 →</button>' +
-        '  </div>' +
-        '  <div style="font-size:11.5px;color:var(--ws-ink-muted);margin-top:8px;border-top:1px dashed var(--ws-border);padding-top:6px;">' +
-        escHtml(state.interpretResult.disclaimer) + '</div>' +
-        '</div>'
-      : '';
+    var hasReading = Boolean(state.reading && Array.isArray(state.reading.cards) && state.reading.cards.length);
 
     activeMountEl.innerHTML =
-      '<div class="zw-folio-stage">' +
-      '  <div style="display:flex;flex-direction:column;gap:10px;">' +
-      '    <div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+      '<div class="tr-stage">' +
+      cornerSvg('tr-corner--tl') +
+      cornerSvg('tr-corner--tr') +
+      cornerSvg('tr-corner--bl') +
+      cornerSvg('tr-corner--br') +
+      '  <div class="tr-inner">' +
+      '    <div class="tr-header">' +
+      '      <div class="tr-brand">' +
+      '        <span class="tr-brand-latin">ARCANA · ASTROLABIUM TAROT</span>' +
+      '        <span class="tr-brand-title">幽夜星盘 · 3D 水晶球占卜台</span>' +
+      '      </div>' +
+      '      <div class="tr-spread-pills">' +
       state.spreads.map(function (sp) {
-        return '<button class="ws-pill-btn ' + (sp.id === state.spreadId ? 'is-active' : '') + '" data-tarot-spread="' + escHtml(sp.id) + '">' + escHtml(sp.name) + '（' + sp.cardCount + '张）</button>';
+        return '<button type="button" class="tr-pill ' + (sp.id === state.spreadId ? 'is-active' : '') + '" data-tarot-spread="' + escHtml(sp.id) + '">' + escHtml(sp.name) + '（' + sp.cardCount + '）</button>';
       }).join('') +
+      '      </div>' +
       '    </div>' +
-      (curSpread ? '<div style="font-size:12px;color:var(--ws-ink-muted);">' + escHtml(curSpread.description) + '</div>' : '') +
-      '    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
-      '      <input class="ws-input" id="tarotQuestionInput" style="flex:1;min-width:180px;padding:7px 10px;font-size:13px;" placeholder="输入你想占卜的问题（例如：这段合作近期推进重心是什么？）" value="' + escHtml(state.question) + '" />' +
-      '      <label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;">' +
-      '        <input type="checkbox" id="tarotAllowReversed"' + (state.allowReversed ? ' checked' : '') + ' /> 含逆位' +
-      '      </label>' +
-      '      <label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;">' +
-      '        <input type="checkbox" id="tarotMajorOnly"' + (state.majorOnly ? ' checked' : '') + ' /> 仅大阿卡纳(22张)' +
-      '      </label>' +
-      '      <button class="ws-primary-btn ws-primary-btn--qimen" id="btnTarotDraw" style="margin-top:0;" ' + (state.loadingDraw ? 'disabled' : '') + '>' +
-      (state.loadingDraw ? '洗牌中…' : (hasReading ? '重新洗牌抽牌' : '洗牌抽牌')) +
-      '</button>' +
+      '    <div class="tr-controls">' +
+      '      <input class="tr-input" id="tarotQuestionInput" placeholder="默念你的问题（例如：这段合作近期推进重心是什么？）" value="' + escHtml(state.question) + '" />' +
+      '      <label class="tr-toggle"><input type="checkbox" id="tarotAllowReversed"' + (state.allowReversed ? ' checked' : '') + ' /> 含逆位</label>' +
+      '      <label class="tr-toggle"><input type="checkbox" id="tarotMajorOnly"' + (state.majorOnly ? ' checked' : '') + ' /> 仅大阿卡纳(22张)</label>' +
       '    </div>' +
-      (state.error ? '<div class="ws-error-bar"><div>' + escHtml(state.error) + '</div></div>' : '') +
-      cardsAreaHtml +
-      interpretHtml +
+      (curSpread ? '<div class="tr-spread-desc" id="trSpreadDesc">✦ ' + escHtml(curSpread.name) + '：' + escHtml(curSpread.description) + '</div>' : '') +
+      '    <div class="tr-altar' + (hasReading ? ' is-compact' : '') + '" id="trAltar">' +
+      '      <div class="tr-orb-assembly" id="trOrbAssembly">' +
+      '        <button type="button" class="tr-orb-btn" id="trOrbBtn" aria-label="点击或长按3D水晶球唤醒黄道与符文并抽牌"></button>' +
+      '      </div>' +
+      '      <div class="tr-charge-meter" id="trChargeMeter"><div class="tr-charge-fill" id="trChargeFill"></div></div>' +
+      '      <div class="tr-orb-hint" id="trOrbHint">轻触水晶球唤醒黄道与神秘学符文 · 长按松手飞出卡牌</div>' +
+      '      <div class="tr-orb-subhint">标准 78 张伟特塔罗 · 3D 黄道十二宫与古卢恩符文星环</div>' +
+      '    </div>' +
+      '    <div id="trBoardHost">' + buildBoardSectionHtml() + '</div>' +
       '  </div>' +
       '</div>';
 
-    bindEvents();
+    bindTopEvents();
+    bindBoardEvents();
+    initOrb3d();
+    updateOrbHud();
   }
 
-  function bindEvents() {
+  function bindTopEvents() {
     var spreadBtns = activeMountEl.querySelectorAll('[data-tarot-spread]');
     for (var i = 0; i < spreadBtns.length; i++) {
       spreadBtns[i].addEventListener('click', function () {
@@ -284,7 +620,14 @@
         state.revealed = {};
         state.interpretResult = null;
         state.error = '';
-        render();
+
+        for (var k = 0; k < spreadBtns.length; k++) {
+          spreadBtns[k].classList.toggle('is-active', spreadBtns[k].getAttribute('data-tarot-spread') === nextId);
+        }
+        var sp = state.spreads.filter(function (s) { return s.id === nextId; })[0];
+        var descEl = document.getElementById('trSpreadDesc');
+        if (sp && descEl) descEl.textContent = '✦ ' + sp.name + '：' + sp.description;
+        renderBoardOnly(false);
       });
     }
 
@@ -309,23 +652,99 @@
       });
     }
 
-    var btnDraw = document.getElementById('btnTarotDraw');
-    if (btnDraw) btnDraw.addEventListener('click', handleDraw);
+    var orbBtn = document.getElementById('trOrbBtn');
+    if (orbBtn) {
+      orbBtn.addEventListener('pointermove', function (ev) {
+        if (!orbAnim.instance3d) return;
+        var rect = orbBtn.getBoundingClientRect();
+        var nx = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+        var ny = ((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
+        orbAnim.instance3d.setPointer(nx, ny);
+      });
 
-    var flipBtns = activeMountEl.querySelectorAll('[data-tarot-flip]');
-    for (var j = 0; j < flipBtns.length; j++) {
-      flipBtns[j].addEventListener('click', function () {
+      orbBtn.addEventListener('pointerleave', function () {
+        if (orbAnim.instance3d) orbAnim.instance3d.setPointer(0, 0);
+      });
+
+      var beginHold = function (ev) {
+        if (ev && ev.button !== undefined && ev.button !== 0) return;
+        if (state.loadingDraw) return;
+        orbAnim.wasAwakeBeforeDown = orbAnim.awake;
+        orbAnim.awake = true;
+        orbAnim.holding = true;
+        orbAnim.triggeredInHold = false;
+        if (orbBtn.setPointerCapture && ev && ev.pointerId !== undefined) {
+          try { orbBtn.setPointerCapture(ev.pointerId); } catch (_) {}
+        }
+        updateOrbHud();
+      };
+
+      var endHold = function () {
+        if (!orbAnim.holding) return;
+        orbAnim.holding = false;
+        if (orbAnim.triggeredInHold || state.loadingDraw) return;
+
+        // 情况 1：长按蓄能达到阈值 -> 松手立即飞牌
+        // 情况 2：已唤醒星环后再次轻触 -> 直接飞牌
+        // 情况 3：首次轻触 -> 唤醒周身 3D 黄道与神秘学符文星环供欣赏，待再次点击或长按飞牌
+        if (orbAnim.charge >= MIN_HOLD_SUMMON || orbAnim.wasAwakeBeforeDown) {
+          orbAnim.triggeredInHold = true;
+          triggerSummonDraw();
+        } else {
+          orbAnim.awake = true;
+          updateOrbHud();
+        }
+      };
+
+      orbBtn.addEventListener('pointerdown', beginHold);
+      orbBtn.addEventListener('pointerup', endHold);
+      orbBtn.addEventListener('pointercancel', endHold);
+    }
+  }
+
+  function bindBoardEvents() {
+    var boardHost = document.getElementById('trBoardHost');
+    if (!boardHost) return;
+
+    var flipEls = boardHost.querySelectorAll('[data-tarot-flip]');
+    for (var j = 0; j < flipEls.length; j++) {
+      flipEls[j].addEventListener('click', function () {
         var idx = Number(this.getAttribute('data-tarot-flip'));
+        if (state.revealed[idx]) return;
         state.revealed[idx] = true;
-        render();
+        this.classList.add('is-flipped');
+        if (allRevealed()) {
+          var flipAllBtn = document.getElementById('btnTarotFlipAll');
+          if (flipAllBtn) flipAllBtn.style.display = 'none';
+        }
       });
     }
 
     var btnFlipAll = document.getElementById('btnTarotFlipAll');
     if (btnFlipAll && state.reading) {
       btnFlipAll.addEventListener('click', function () {
-        for (var k = 0; k < state.reading.cards.length; k++) state.revealed[k] = true;
-        render();
+        var cards = boardHost.querySelectorAll('[data-tarot-flip]');
+        for (var k = 0; k < cards.length; k++) {
+          (function (el, idx) {
+            setTimeout(function () {
+              state.revealed[idx] = true;
+              el.classList.add('is-flipped');
+            }, idx * 110);
+          })(cards[k], k);
+        }
+        btnFlipAll.style.display = 'none';
+      });
+    }
+
+    var btnReset = document.getElementById('btnTarotReset');
+    if (btnReset) {
+      btnReset.addEventListener('click', function () {
+        state.reading = null;
+        state.revealed = {};
+        state.interpretResult = null;
+        state.error = '';
+        orbAnim.awake = false;
+        renderBoardOnly(false);
       });
     }
 
@@ -350,11 +769,14 @@
   function mount(containerEl, opts) {
     activeMountEl = containerEl;
     activeOnBridge = (opts && typeof opts.onBridgeToGuide === 'function') ? opts.onBridgeToGuide : null;
+    ensureFullscreenFx();
     loadSpreadsIfNeeded();
     render();
   }
 
   function unmount() {
+    destroyOrb3d();
+    removeFullscreenFx();
     activeMountEl = null;
     activeOnBridge = null;
   }
