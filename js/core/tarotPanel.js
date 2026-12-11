@@ -120,16 +120,16 @@
 
     var sparksHost = document.getElementById('trFsSparks');
     if (sparksHost) {
-      var colors = ['#fff5cc', '#ffd978', '#d49eff', '#94dcff'];
-      var maxDist = Math.hypot(window.innerWidth, window.innerHeight) * 0.68;
+      var colors = ['#fff5cc', '#ffe082', '#6ee4ff', '#cf92ff', '#ff8cb8'];
+      var maxDist = Math.hypot(window.innerWidth, window.innerHeight) * 0.7;
       var html = '';
-      for (var i = 0; i < 42; i++) {
-        var ang = (i / 42) * Math.PI * 2 + (Math.random() - 0.5) * 0.16;
-        var dist = maxDist * (0.35 + Math.random() * 0.65);
+      for (var i = 0; i < 52; i++) {
+        var ang = (i / 52) * Math.PI * 2 + (Math.random() - 0.5) * 0.14;
+        var dist = maxDist * (0.32 + Math.random() * 0.68);
         var dx = (Math.cos(ang) * dist).toFixed(1) + 'px';
         var dy = (Math.sin(ang) * dist).toFixed(1) + 'px';
-        var size = (3.5 + Math.random() * 5.5).toFixed(1) + 'px';
-        var dur = (0.78 + Math.random() * 0.62).toFixed(2) + 's';
+        var size = (7 + Math.random() * 9).toFixed(1) + 'px';
+        var dur = (0.82 + Math.random() * 0.62).toFixed(2) + 's';
         var delay = (Math.random() * 0.12).toFixed(2) + 's';
         var col = colors[i % colors.length];
         html += '<span class="tr-fs-spark" style="--sp-dx:' + dx + ';--sp-dy:' + dy + ';--sp-size:' + size + ';--sp-dur:' + dur + ';--sp-delay:' + delay + ';--sp-col:' + col + ';"></span>';
@@ -301,11 +301,18 @@
 
   function cardBackSealSvg() {
     return (
-      '<svg class="tr-back-seal" viewBox="0 0 80 80" aria-hidden="true">' +
-      '  <circle cx="40" cy="40" r="34" fill="none" stroke="#d6b26e" stroke-width="1" stroke-dasharray="2 3"/>' +
-      '  <circle cx="40" cy="40" r="24" fill="none" stroke="#e8c882" stroke-width="1.1"/>' +
-      '  <polygon points="40,10 45,33 68,40 45,47 40,70 35,47 12,40 35,33" fill="rgba(232,200,130,0.16)" stroke="#f0d38e" stroke-width="1.1" stroke-linejoin="round"/>' +
-      '  <circle cx="40" cy="40" r="5" fill="#f3d999" opacity="0.88"/>' +
+      '<svg class="tr-back-seal" viewBox="0 0 88 88" aria-hidden="true">' +
+      '  <circle cx="44" cy="44" r="39" fill="none" stroke="#d6b26e" stroke-width="0.9" stroke-dasharray="2 3"/>' +
+      '  <circle cx="44" cy="44" r="31" fill="none" stroke="#e8c882" stroke-width="1"/>' +
+      '  <polygon points="44,9 49,35 75,44 49,53 44,79 39,53 13,44 39,35" fill="rgba(232,200,130,0.14)" stroke="#f0d38e" stroke-width="1.1" stroke-linejoin="round"/>' +
+      '  <polygon points="44,20 64,55 24,55" fill="none" stroke="rgba(196,154,255,0.65)" stroke-width="0.9"/>' +
+      '  <polygon points="44,68 64,33 24,33" fill="none" stroke="rgba(196,154,255,0.65)" stroke-width="0.9"/>' +
+      '  <circle cx="44" cy="44" r="6" fill="rgba(243,217,153,0.22)" stroke="#f5dc9b" stroke-width="1.1"/>' +
+      '  <circle cx="44" cy="44" r="2.2" fill="#fff1c4"/>' +
+      '  <text x="44" y="18" text-anchor="middle" font-size="7" fill="#e8c882">🜂</text>' +
+      '  <text x="44" y="76" text-anchor="middle" font-size="7" fill="#9cdbff">🜄</text>' +
+      '  <text x="15" y="47" text-anchor="middle" font-size="7" fill="#d8b8ff">🜁</text>' +
+      '  <text x="73" y="47" text-anchor="middle" font-size="7" fill="#c8de9a">🜃</text>' +
       '</svg>'
     );
   }
@@ -423,15 +430,32 @@
     });
   }
 
+  function scrollInterpretIntoView() {
+    var box = document.getElementById('trInterpretBox');
+    if (box && typeof box.scrollIntoView === 'function') {
+      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }
+
   function handleInterpret() {
     if (!state.reading || !Array.isArray(state.reading.cards) || !state.reading.cards.length) return;
     if (!ZQK.ApiClient || typeof ZQK.ApiClient.interpretTarot !== 'function') return;
 
+    // 若本次牌阵已生成解析，直接定位展示解析窗口
+    if (state.interpretResult && !state.loadingInterpret) {
+      state.interpretClosed = false;
+      renderBoardOnly(false);
+      requestAnimationFrame(scrollInterpretIntoView);
+      return;
+    }
+
     for (var i = 0; i < state.reading.cards.length; i++) state.revealed[i] = true;
 
+    state.interpretClosed = false;
     state.loadingInterpret = true;
     state.error = '';
     renderBoardOnly(false);
+    requestAnimationFrame(scrollInterpretIntoView);
 
     var payload = {
       spreadId: state.reading.spread.id,
@@ -449,10 +473,13 @@
     ZQK.ApiClient.interpretTarot(payload).then(function (res) {
       state.loadingInterpret = false;
       state.interpretResult = res;
-      if (activeMountEl) renderBoardOnly(false);
+      if (activeMountEl) {
+        renderBoardOnly(false);
+        requestAnimationFrame(scrollInterpretIntoView);
+      }
     }).catch(function (err) {
       state.loadingInterpret = false;
-      state.error = (err && err.message) || '解牌失败';
+      state.error = (err && err.message) || '获取解析失败';
       if (activeMountEl) renderBoardOnly(false);
     });
   }
@@ -504,33 +531,47 @@
       html += '<div class="tr-error">' + escHtml(state.error) + '</div>';
     }
     if (hasReading) {
+      var ec = (reading.summary && reading.summary.elementCounts) || {};
       html +=
+        '<div class="tr-occult-divider">✦ 🜂 · 🜄 · 🜁 · 🜃 ✦</div>' +
         '<div class="tr-board-bar">' +
-        '  <span class="tr-board-meta">' +
-        escHtml(reading.spread.name) + ' · 大阿卡纳 ' + reading.summary.majorCount + ' 张 · 逆位 ' + reading.summary.reversedCount + ' 张 · 主导元素「' + escHtml(reading.summary.dominantElement) + '」</span>' +
+        '  <div class="tr-element-strip">' +
+        '    <span class="tr-board-meta">' + escHtml(reading.spread.name) + ' · 大阿卡纳 ' + reading.summary.majorCount + ' · 逆位 ' + reading.summary.reversedCount + '</span>' +
+        '    <span class="tr-el-chip">🜂 火 ' + (ec['火'] || 0) + '</span>' +
+        '    <span class="tr-el-chip">🜄 水 ' + (ec['水'] || 0) + '</span>' +
+        '    <span class="tr-el-chip">🜁 风 ' + (ec['风'] || 0) + '</span>' +
+        '    <span class="tr-el-chip">🜃 土 ' + (ec['土'] || 0) + '</span>' +
+        '  </div>' +
         '  <div class="tr-board-actions">' +
         (!flippedAll ? '<button class="tr-ghost-btn" id="btnTarotFlipAll">一键全翻</button>' : '') +
         '    <button class="tr-ghost-btn" id="btnTarotReset">收起牌阵</button>' +
         '    <button class="tr-gold-btn" id="btnTarotInterpret" ' + (state.loadingInterpret ? 'disabled' : '') + '>' +
-        (state.loadingInterpret ? '星象解牌中…' : 'AI 深度解牌') + '</button>' +
+        (state.loadingInterpret ? '解析推演中…' : '查看解析') + '</button>' +
         '  </div>' +
         '</div>' +
         '<div class="tr-cards-grid" id="trCardsGrid">' +
         reading.cards.map(renderCardSlotHtml).join('') +
         '</div>';
     }
-    if (state.interpretResult) {
+    if ((state.loadingInterpret || state.interpretResult) && !state.interpretClosed) {
       html +=
-        '<div class="tr-interpret-box">' +
+        '<div class="tr-interpret-box" id="trInterpretBox">' +
         '  <div class="tr-interpret-head">' +
-        '    <span class="tr-interpret-title">✦ 塔罗星象启示录</span>' +
-        '    <span class="tr-pill is-active" style="pointer-events:none;font-size:11px;padding:3px 9px;">' + escHtml(state.interpretResult.model) + (state.interpretResult.fallback ? ' · 规则兜底' : '') + '</span>' +
+        '    <span class="tr-interpret-title">✦ 塔罗牌阵解析</span>' +
+        '    <div style="display:flex;align-items:center;gap:8px;">' +
+        (state.interpretResult
+          ? '<span class="tr-pill is-active" style="pointer-events:none;font-size:11px;padding:3px 9px;">' + escHtml(state.interpretResult.spreadName || '牌阵解析') + (state.interpretResult.fallback ? ' · 规则版' : '') + '</span>'
+          : '<span class="tr-pill is-active" style="pointer-events:none;font-size:11px;padding:3px 9px;">推演中…</span>') +
+        '      <button type="button" class="tr-ghost-btn" id="btnTarotCloseInterpret" style="padding:3px 10px;font-size:11.5px;">收起</button>' +
+        '    </div>' +
         '  </div>' +
-        '  <div class="tr-interpret-text">' + escHtml(state.interpretResult.text) + '</div>' +
-        '  <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">' +
-        '    <button class="tr-gold-btn" id="btnTarotToGuide">结合塔罗带入右掌问策 →</button>' +
-        '  </div>' +
-        '  <div class="tr-disclaimer">' + escHtml(state.interpretResult.disclaimer) + '</div>' +
+        (state.loadingInterpret
+          ? '  <div class="tr-interpret-loading"><span class="tr-loading-dot"></span>正在结合所抽牌面与牌位脉络生成解析，请稍候…</div>'
+          : '  <div class="tr-interpret-text">' + escHtml(state.interpretResult.text) + '</div>' +
+            '  <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;">' +
+            '    <button class="tr-gold-btn" id="btnTarotToGuide">结合塔罗带入右掌问策 →</button>' +
+            '  </div>' +
+            '  <div class="tr-disclaimer">' + escHtml(state.interpretResult.disclaimer) + '</div>') +
         '</div>';
     }
     return html;
@@ -750,6 +791,14 @@
 
     var btnInterp = document.getElementById('btnTarotInterpret');
     if (btnInterp) btnInterp.addEventListener('click', handleInterpret);
+
+    var btnCloseInterp = document.getElementById('btnTarotCloseInterpret');
+    if (btnCloseInterp) {
+      btnCloseInterp.addEventListener('click', function () {
+        state.interpretClosed = true;
+        renderBoardOnly(false);
+      });
+    }
 
     var btnGuide = document.getElementById('btnTarotToGuide');
     if (btnGuide && typeof activeOnBridge === 'function' && state.reading) {

@@ -27,7 +27,12 @@
   var viewPortal = document.getElementById('viewPortal');
   var viewQimen = document.getElementById('viewQimen');
   var viewStrategy = document.getElementById('viewStrategy');
+  var viewTarot = document.getElementById('viewTarot');
   var transitionVeil = document.getElementById('transitionVeil');
+
+  var portalCelestialOrbit = document.getElementById('portalCelestialOrbit');
+  var portalOrbitRing = document.getElementById('portalOrbitRing');
+  var btnPortalCelestial = document.getElementById('btnPortalCelestial');
 
   var v1Clock = document.getElementById('v1GanzhiClock');
   var leftWsHeading = document.getElementById('leftWsHeading');
@@ -38,6 +43,7 @@
   var rightWsNav = document.getElementById('rightWsNav');
   var qimenMount = document.getElementById('qimenWorkspaceMount');
   var strategyMount = document.getElementById('strategyWorkspaceMount');
+  var tarotMount = document.getElementById('tarotWorkspaceMount');
 
   // 手机水平仪离合召手玄印台 DOM
   var summonDock = document.getElementById('mobileSummonDock');
@@ -376,9 +382,11 @@
     if (nextView !== 'qimen') {
       destroyLiuyaoStage();
       if (ZQK.FacePanel && ZQK.FacePanel.unmount) ZQK.FacePanel.unmount();
+    }
+    if (nextView !== 'tarot') {
       if (ZQK.TarotPanel && ZQK.TarotPanel.unmount) ZQK.TarotPanel.unmount();
     }
-    State.set({ view: nextView, activeHand: nextView === 'portal' ? null : (fromHand || (nextView === 'qimen' ? 'left' : 'right')) });
+    State.set({ view: nextView, activeHand: nextView === 'portal' ? null : (fromHand || (nextView === 'qimen' ? 'left' : nextView === 'strategy' ? 'right' : null)) });
     viewPortal.classList.add('is-active');
     viewPortal.classList.toggle('has-floating-sheet', nextView !== 'portal');
 
@@ -401,10 +409,28 @@
       } else if (ApiClient && ApiClient.getConfig().mode === 'live' && strategyUi.source !== 'live' && !strategyUi.loading) {
         runStrategyQuery();
       }
+    } else if (nextView === 'tarot') {
+      if (viewTarot) {
+        viewTarot.style.setProperty('--palm-dx', '0px');
+        viewTarot.style.setProperty('--palm-dy', '-24px');
+      }
+      if (tarotMount && ZQK.TarotPanel && typeof ZQK.TarotPanel.mount === 'function') {
+        ZQK.TarotPanel.mount(tarotMount, {
+          onBridgeToGuide: function (summaryText) {
+            strategyUi.bridge = null;
+            strategyUi.tab = 'ask';
+            strategyUi.customQuery = summaryText;
+            strategyUi.source = 'pending';
+            switchView('strategy', 'right');
+          }
+        });
+      }
     }
 
     viewQimen.classList.toggle('is-active', nextView === 'qimen');
     viewStrategy.classList.toggle('is-active', nextView === 'strategy');
+    if (viewTarot) viewTarot.classList.toggle('is-active', nextView === 'tarot');
+    document.body.classList.toggle('is-tarot-view', nextView === 'tarot');
   }
 
   // 攥拳完成 → 根据掌上点击字区直达专属子模块
@@ -468,7 +494,9 @@
     strategyUi.streaming = false;
     var fromHand = State.data.activeHand || (State.data.view === 'qimen' ? 'left' : 'right');
     if (Sound) Sound.returnHome(fromHand);
-    setPalmOrigin(State.data.view === 'qimen' ? viewQimen : viewStrategy, fromHand);
+    if (State.data.view === 'qimen' || State.data.view === 'strategy') {
+      setPalmOrigin(State.data.view === 'qimen' ? viewQimen : viewStrategy, fromHand);
+    }
     switchView('portal');
   }
 
@@ -920,9 +948,7 @@
           ? '纸上乾坤'
           : qimenUi.tab === 'face'
             ? '观面相法'
-            : qimenUi.tab === 'tarot'
-              ? '塔罗占卜'
-              : '奇门九宫';
+            : '奇门九宫';
     }
     if (leftWsSub) {
       leftWsSub.textContent = qimenUi.tab === 'ziwei'
@@ -931,9 +957,7 @@
           ? '纸上物理 · 立体白描倾屏滚钱'
           : qimenUi.tab === 'face'
             ? '双入口采图 · 上传正面照片与实时取景抓拍'
-            : qimenUi.tab === 'tarot'
-              ? '标准 78 张伟特牌库 · 牌阵翻牌与 AI 解读'
-              : '宣纸暗格 · 洛书九宫与小六壬';
+            : '宣纸暗格 · 洛书九宫与小六壬';
     }
     if (leftWsNav) {
       var btns = leftWsNav.querySelectorAll('[data-left-tab]');
@@ -2076,9 +2100,6 @@
 
     if (qimenUi.tab === 'face') {
       destroyLiuyaoStage();
-      if (ZQK.TarotPanel && typeof ZQK.TarotPanel.unmount === 'function') {
-        ZQK.TarotPanel.unmount();
-      }
       if (ZQK.FacePanel && typeof ZQK.FacePanel.mount === 'function') {
         ZQK.FacePanel.mount(qimenMount, {
           onBridgeToGuide: function (summaryText) {
@@ -2093,30 +2114,8 @@
       return;
     }
 
-    if (qimenUi.tab === 'tarot') {
-      destroyLiuyaoStage();
-      if (ZQK.FacePanel && typeof ZQK.FacePanel.unmount === 'function') {
-        ZQK.FacePanel.unmount();
-      }
-      if (ZQK.TarotPanel && typeof ZQK.TarotPanel.mount === 'function') {
-        ZQK.TarotPanel.mount(qimenMount, {
-          onBridgeToGuide: function (summaryText) {
-            strategyUi.bridge = null;
-            strategyUi.tab = 'ask';
-            strategyUi.customQuery = summaryText;
-            strategyUi.source = 'pending';
-            switchView('strategy', 'right');
-          }
-        });
-      }
-      return;
-    }
-
     if (ZQK.FacePanel && typeof ZQK.FacePanel.unmount === 'function') {
       ZQK.FacePanel.unmount();
-    }
-    if (ZQK.TarotPanel && typeof ZQK.TarotPanel.unmount === 'function') {
-      ZQK.TarotPanel.unmount();
     }
 
     if (qimenUi.tab === 'ziwei') {
@@ -3364,6 +3363,63 @@
 
   // 主渲染循环（进入子页面时停止首页重绘，彻底消除后台空转卡顿）
   var lastFrame = performance.now();
+  // 绕双掌公转的昼日 / 夜月星仪（贴合素宣金石星轨，点击进入独立塔罗星盘）
+  var celestialOrbit = {
+    angle: -0.62,
+    paused: false
+  };
+
+  if (btnPortalCelestial) {
+    btnPortalCelestial.addEventListener('pointerenter', function () { celestialOrbit.paused = true; });
+    btnPortalCelestial.addEventListener('pointerleave', function () { celestialOrbit.paused = false; });
+    btnPortalCelestial.addEventListener('focus', function () { celestialOrbit.paused = true; });
+    btnPortalCelestial.addEventListener('blur', function () { celestialOrbit.paused = false; });
+    btnPortalCelestial.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      var isDay = State.data.colorMode === 'day';
+      var glowCol = isDay ? 'rgba(182, 136, 59, 0.16)' : 'rgba(148, 122, 224, 0.18)';
+      if (transitionVeil) {
+        transitionVeil.style.background = 'radial-gradient(circle at center, ' + glowCol + ' 0%, transparent 72%)';
+        transitionVeil.classList.add('is-entering');
+        setTimeout(function () {
+          transitionVeil.classList.remove('is-entering');
+        }, 280);
+      }
+      switchView('tarot', 'celestial');
+    });
+  }
+
+  function stepCelestialOrbit(dt) {
+    if (!portalCelestialOrbit || !btnPortalCelestial) return;
+    var w = portalCelestialOrbit.clientWidth || window.innerWidth;
+    var h = portalCelestialOrbit.clientHeight || window.innerHeight;
+    if (w < 10 || h < 10) return;
+
+    var isCompact = w < 560;
+    var cx = w * 0.5;
+    var cy = h * (isCompact ? 0.48 : 0.53);
+    var rx = isCompact ? Math.min(w * 0.41, 170) : Math.min(w * 0.37, 430);
+    var ry = isCompact ? Math.min(h * 0.22, 150) : Math.min(h * 0.31, 240);
+
+    if (portalOrbitRing) {
+      portalOrbitRing.style.left = cx.toFixed(1) + 'px';
+      portalOrbitRing.style.top = cy.toFixed(1) + 'px';
+      portalOrbitRing.style.width = (rx * 2).toFixed(1) + 'px';
+      portalOrbitRing.style.height = (ry * 2).toFixed(1) + 'px';
+    }
+
+    if (!celestialOrbit.paused) {
+      celestialOrbit.angle += dt * 0.145;
+    }
+
+    var x = cx + Math.cos(celestialOrbit.angle) * rx;
+    var y = cy + Math.sin(celestialOrbit.angle) * ry;
+    var depthScale = 0.92 + 0.14 * ((Math.sin(celestialOrbit.angle) + 1) * 0.5);
+    var hoverBoost = celestialOrbit.paused ? 1.1 : 1;
+    btnPortalCelestial.style.transform =
+      'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) scale(' + (depthScale * hoverBoost).toFixed(3) + ')';
+  }
+
   var lastHoverAttr = '';
   var lastTiltDegText = null;
   function tick(now) {
@@ -3375,6 +3431,7 @@
     if (State.data.view === 'portal') {
       Clench.step(now, dt);
       syncMobileSummonUi();
+      stepCelestialOrbit(dt);
 
       var hoverSide = State.data.hoverHand || (State.data.hoverZone ? State.data.hoverZone.hand : '') || '';
       if (viewPortal && hoverSide !== lastHoverAttr) {

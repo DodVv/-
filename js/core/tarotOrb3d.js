@@ -268,19 +268,69 @@
     return new THREE.CanvasTexture(canvas);
   }
 
+  // 128x128 锐利璀璨四芒星芒纹理（针尖亮核 + 纤细十字星芒，彻底告别糊成一团的软圆点）
   function createSparkTexture(THREE) {
+    var size = 128;
+    var c = size / 2;
     var canvas = document.createElement('canvas');
-    canvas.width = 64;
-    canvas.height = 64;
+    canvas.width = size;
+    canvas.height = size;
     var ctx = canvas.getContext('2d');
-    var g = ctx.createRadialGradient(32, 32, 1, 32, 32, 30);
-    g.addColorStop(0, 'rgba(255, 254, 245, 1)');
-    g.addColorStop(0.28, 'rgba(255, 224, 140, 0.88)');
-    g.addColorStop(0.65, 'rgba(176, 124, 255, 0.35)');
-    g.addColorStop(1, 'rgba(120, 88, 224, 0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 64, 64);
+    ctx.clearRect(0, 0, size, size);
+
+    // 极薄紧致光晕（不发糊）
+    var halo = ctx.createRadialGradient(c, c, 1, c, c, 34);
+    halo.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    halo.addColorStop(0.22, 'rgba(255, 255, 255, 0.72)');
+    halo.addColorStop(0.5, 'rgba(255, 255, 255, 0.16)');
+    halo.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(c, c, 34, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 清晰纤细的十字四芒星射线
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(c, 4);
+    ctx.quadraticCurveTo(c + 3.5, c - 3.5, size - 4, c);
+    ctx.quadraticCurveTo(c + 3.5, c + 3.5, c, size - 4);
+    ctx.quadraticCurveTo(c - 3.5, c + 3.5, 4, c);
+    ctx.quadraticCurveTo(c - 3.5, c - 3.5, c, 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // 45° 次级微星芒
+    ctx.save();
+    ctx.translate(c, c);
+    ctx.rotate(Math.PI / 4);
+    ctx.globalAlpha = 0.65;
+    ctx.beginPath();
+    ctx.moveTo(0, -26);
+    ctx.quadraticCurveTo(2.5, -2.5, 26, 0);
+    ctx.quadraticCurveTo(2.5, 2.5, 0, 26);
+    ctx.quadraticCurveTo(-2.5, 2.5, -26, 0);
+    ctx.quadraticCurveTo(-2.5, -2.5, 0, -26);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // 极亮星核
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(c, c, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+
     return new THREE.CanvasTexture(canvas);
+  }
+
+  // 高级西幻星界宝石四色盘（鎏金 42% / 冰青蓝宝 26% / 秘紫 20% / 玫瑰星云 12%）
+  function pickCelestialColor(THREE, idx) {
+    var r = (idx * 37) % 100;
+    if (r < 42) return new THREE.Color(0xffe69c);      // 圣光鎏金
+    if (r < 68) return new THREE.Color(0x6ee4ff);      // 星界冰青
+    if (r < 88) return new THREE.Color(0xcf92ff);      // 秘法紫晶
+    return new THREE.Color(0xff8cb8);                  // 玫瑰星云点缀
   }
 
   function create(canvasEl) {
@@ -380,15 +430,17 @@
     var glassSphere = new THREE.Mesh(new THREE.SphereGeometry(1.24, 48, 48), glassMat);
     orbGroup.add(glassSphere);
 
-    // 球内 240 颗 3D 螺旋星尘
+    // 球内 260 颗锐利多色星界粒子（vertexColors 宝石四色）
     var sparkTex = createSparkTexture(THREE);
-    var insideCount = 240;
+    var insideCount = 260;
     var insidePos = new Float32Array(insideCount * 3);
+    var insideCol = new Float32Array(insideCount * 3);
     var insideMeta = [];
     for (var i = 0; i < insideCount; i++) {
       var rad = 0.16 + Math.random() * 0.92;
       var theta = Math.random() * Math.PI * 2;
       var phi = Math.acos(2 * Math.random() - 1);
+      var cIn = pickCelestialColor(THREE, i);
       insideMeta.push({
         rad: rad,
         theta: theta,
@@ -398,14 +450,19 @@
       insidePos[i * 3] = rad * Math.sin(phi) * Math.cos(theta);
       insidePos[i * 3 + 1] = rad * Math.cos(phi);
       insidePos[i * 3 + 2] = rad * Math.sin(phi) * Math.sin(theta);
+      insideCol[i * 3] = cIn.r;
+      insideCol[i * 3 + 1] = cIn.g;
+      insideCol[i * 3 + 2] = cIn.b;
     }
     var insideGeo = new THREE.BufferGeometry();
     insideGeo.setAttribute('position', new THREE.BufferAttribute(insidePos, 3));
+    insideGeo.setAttribute('color', new THREE.BufferAttribute(insideCol, 3));
     var insideMat = new THREE.PointsMaterial({
-      size: 0.12,
+      size: 0.145,
       map: sparkTex,
+      vertexColors: true,
       transparent: true,
-      opacity: 0.68,
+      opacity: 0.92,
       blending: THREE.AdditiveBlending,
       depthWrite: false
     });
@@ -558,14 +615,16 @@
       arcs.push({ geo: aGeo, shardIdx: a });
     }
 
-    // 3g. 220 颗环绕球外与魔法阵的 3D 星尘光粒
+    // 3g. 球外双层星界粒子：220 颗细密锐利多色星尘 + 42 颗璀璨主星芒
     var outerCount = 220;
     var outerPos = new Float32Array(outerCount * 3);
+    var outerCol = new Float32Array(outerCount * 3);
     var outerMeta = [];
     for (var j = 0; j < outerCount; j++) {
-      var orad = 1.45 + Math.random() * 1.45;
+      var orad = 1.48 + Math.random() * 1.65;
       var oang = Math.random() * Math.PI * 2;
-      var oy = (Math.random() - 0.5) * 2.5;
+      var oy = (Math.random() - 0.5) * 2.6;
+      var cOut = pickCelestialColor(THREE, j + 11);
       outerMeta.push({
         rad: orad,
         ang: oang,
@@ -575,18 +634,54 @@
       outerPos[j * 3] = Math.cos(oang) * orad;
       outerPos[j * 3 + 1] = oy;
       outerPos[j * 3 + 2] = Math.sin(oang) * orad;
+      outerCol[j * 3] = cOut.r;
+      outerCol[j * 3 + 1] = cOut.g;
+      outerCol[j * 3 + 2] = cOut.b;
     }
     var outerGeo = new THREE.BufferGeometry();
     outerGeo.setAttribute('position', new THREE.BufferAttribute(outerPos, 3));
+    outerGeo.setAttribute('color', new THREE.BufferAttribute(outerCol, 3));
     var outerPointsMat = new THREE.PointsMaterial({
       size: 0.16,
       map: sparkTex,
+      vertexColors: true,
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
       depthWrite: false
     });
     runeGroup.add(new THREE.Points(outerGeo, outerPointsMat));
+
+    var heroCount = 42;
+    var heroPos = new Float32Array(heroCount * 3);
+    var heroCol = new Float32Array(heroCount * 3);
+    var heroMeta = [];
+    for (var h = 0; h < heroCount; h++) {
+      var hrad = 1.62 + Math.random() * 1.8;
+      var hang = (h / heroCount) * Math.PI * 2;
+      var hy = (Math.random() - 0.5) * 2.4;
+      var cHero = pickCelestialColor(THREE, h * 3 + 5);
+      heroMeta.push({ rad: hrad, ang: hang, y: hy, speed: (0.3 + Math.random() * 0.55) * (h % 2 === 0 ? 1 : -1) });
+      heroPos[h * 3] = Math.cos(hang) * hrad;
+      heroPos[h * 3 + 1] = hy;
+      heroPos[h * 3 + 2] = Math.sin(hang) * hrad;
+      heroCol[h * 3] = cHero.r;
+      heroCol[h * 3 + 1] = cHero.g;
+      heroCol[h * 3 + 2] = cHero.b;
+    }
+    var heroGeo = new THREE.BufferGeometry();
+    heroGeo.setAttribute('position', new THREE.BufferAttribute(heroPos, 3));
+    heroGeo.setAttribute('color', new THREE.BufferAttribute(heroCol, 3));
+    var heroPointsMat = new THREE.PointsMaterial({
+      size: 0.34,
+      map: sparkTex,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    runeGroup.add(new THREE.Points(heroGeo, heroPointsMat));
 
     // 3h. 三重立体 3D 爆发光环
     var burstRings = [];
@@ -732,7 +827,8 @@
       latinMat.opacity = rv * (0.52 + c * 0.44);
       grandMat1.opacity = rv * (0.64 + c * 0.36);
       grandMat2.opacity = rv * (0.36 + c * 0.52);
-      outerPointsMat.opacity = rv * (0.62 + c * 0.38);
+      outerPointsMat.opacity = rv * (0.78 + c * 0.22);
+      heroPointsMat.opacity = rv * (0.72 + Math.sin(ctrl.elapsed * 5.2) * 0.16 + c * 0.25);
 
       zodiacBand.rotation.y += dt * (0.36 + c * 2.1);
       occultBand.rotation.y -= dt * (0.52 + c * 2.6);
@@ -772,17 +868,28 @@
         arcs[a].geo.attributes.position.needsUpdate = true;
       }
 
-      // 球外星尘光粒旋涡
+      // 球外双层多色星尘旋涡 + 璀璨主星芒
       var oArr = outerGeo.attributes.position.array;
       for (var j = 0; j < outerCount; j++) {
         var om = outerMeta[j];
         om.ang += dt * om.speed * (0.55 + c * 3.1 + b * 2.2);
-        var radPull = om.rad * (1 - c * 0.28 + b * 0.45);
+        var radPull = om.rad * (1 - c * 0.26 + b * 0.48);
         oArr[j * 3] = Math.cos(om.ang) * radPull;
         oArr[j * 3 + 1] = om.y + Math.sin(om.ang * 2.2) * 0.12;
         oArr[j * 3 + 2] = Math.sin(om.ang) * radPull;
       }
       outerGeo.attributes.position.needsUpdate = true;
+
+      var hArr = heroGeo.attributes.position.array;
+      for (var h = 0; h < heroCount; h++) {
+        var hm = heroMeta[h];
+        hm.ang += dt * hm.speed * (0.5 + c * 2.6 + b * 2.5);
+        var hPull = hm.rad * (1 - c * 0.22 + b * 0.55);
+        hArr[h * 3] = Math.cos(hm.ang) * hPull;
+        hArr[h * 3 + 1] = hm.y + Math.cos(hm.ang * 2.0 + h) * 0.16;
+        hArr[h * 3 + 2] = Math.sin(hm.ang) * hPull;
+      }
+      heroGeo.attributes.position.needsUpdate = true;
 
       // 三重 3D 爆发光环
       for (var br = 0; br < burstRings.length; br++) {
@@ -809,6 +916,7 @@
       sparkTex.dispose();
       insideGeo.dispose();
       outerGeo.dispose();
+      heroGeo.dispose();
       shardGeo.dispose();
       for (var a = 0; a < arcs.length; a++) arcs[a].geo.dispose();
       renderer.dispose();

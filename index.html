@@ -4,10 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>掌中乾坤 · 双掌玄仪</title>
-  <link rel="stylesheet" href="css/base.css?v=107" />
-  <link rel="stylesheet" href="css/v1-jinshi.css?v=107" />
-  <link rel="stylesheet" href="css/workspace.css?v=107" />
-  <link rel="stylesheet" href="css/tarot-arcane.css?v=110" />
+  <link rel="stylesheet" href="css/base.css?v=111" />
+  <link rel="stylesheet" href="css/v1-jinshi.css?v=111" />
+  <link rel="stylesheet" href="css/workspace.css?v=111" />
+  <link rel="stylesheet" href="css/tarot-arcane.css?v=115" />
 </head>
 <body data-theme="v1" data-color-mode="day" data-viewport="wide">
 
@@ -83,7 +83,47 @@
         </div>
 
         <div class="v1-only v1-bottom-tip">
-          轻点掌上任意字铭直达对应功能 · 攥拳展掌推入无框星仪空间
+          轻点掌上任意字铭直达对应功能 · 点击绕掌日月进入塔罗星盘 · 攥拳展掌推入无框星仪空间
+        </div>
+
+        <!-- 绕双掌运转的日月星仪入口（昼览显泥金白描太阳，夜观显鎏金银辉弦月，点击进入独立塔罗星盘） -->
+        <div class="v1-only v1-celestial-orbit" id="portalCelestialOrbit" aria-label="日月塔罗星仪轨道">
+          <div class="v1-orbit-ring" id="portalOrbitRing" aria-hidden="true"></div>
+          <button type="button" class="v1-celestial-orb" id="btnPortalCelestial" title="点击进入塔罗星盘（昼日 / 夜月）" aria-label="点击绕掌日月进入塔罗占卜">
+            <span class="v1-orb-aura" aria-hidden="true"></span>
+            <span class="v1-orb-halo" aria-hidden="true"></span>
+            <!-- 白昼：素宣白描泥金太阳 -->
+            <svg class="v1-orb-glyph v1-orb-glyph--sun" viewBox="0 0 64 64" aria-hidden="true">
+              <circle cx="32" cy="32" r="28" fill="none" stroke="currentColor" stroke-width="0.9" stroke-dasharray="2 3.5" opacity="0.65" />
+              <circle cx="32" cy="32" r="22" fill="none" stroke="currentColor" stroke-width="0.85" opacity="0.55" />
+              <g stroke="currentColor" stroke-linecap="round">
+                <line x1="32" y1="7" x2="32" y2="14" stroke-width="1.5" />
+                <line x1="32" y1="50" x2="32" y2="57" stroke-width="1.5" />
+                <line x1="7" y1="32" x2="14" y2="32" stroke-width="1.5" />
+                <line x1="50" y1="32" x2="57" y2="32" stroke-width="1.5" />
+                <line x1="14.3" y1="14.3" x2="19.2" y2="19.2" stroke-width="1.25" />
+                <line x1="44.8" y1="44.8" x2="49.7" y2="49.7" stroke-width="1.25" />
+                <line x1="49.7" y1="14.3" x2="44.8" y2="19.2" stroke-width="1.25" />
+                <line x1="19.2" y1="44.8" x2="14.3" y2="49.7" stroke-width="1.25" />
+                <line x1="22.4" y1="9.2" x2="24.5" y2="14.2" stroke-width="0.9" opacity="0.72" />
+                <line x1="39.5" y1="49.8" x2="41.6" y2="54.8" stroke-width="0.9" opacity="0.72" />
+                <line x1="41.6" y1="9.2" x2="39.5" y2="14.2" stroke-width="0.9" opacity="0.72" />
+                <line x1="24.5" y1="49.8" x2="22.4" y2="54.8" stroke-width="0.9" opacity="0.72" />
+              </g>
+              <circle cx="32" cy="32" r="11.5" fill="rgba(182, 136, 59, 0.14)" stroke="currentColor" stroke-width="1.4" />
+              <circle cx="32" cy="32" r="4.6" fill="var(--v1-mao, #B7281F)" opacity="0.88" />
+            </svg>
+            <!-- 夜晚：深砚玄墨鎏金弦月 -->
+            <svg class="v1-orb-glyph v1-orb-glyph--moon" viewBox="0 0 64 64" aria-hidden="true">
+              <circle cx="32" cy="32" r="28" fill="none" stroke="currentColor" stroke-width="0.9" stroke-dasharray="2 3.5" opacity="0.62" />
+              <circle cx="32" cy="32" r="22" fill="none" stroke="currentColor" stroke-width="0.75" opacity="0.42" />
+              <path d="M36.5 17.5 A14.5 14.5 0 1 0 46.5 41.2 A11.8 11.8 0 1 1 36.5 17.5 Z" fill="currentColor" opacity="0.92" />
+              <path d="M44 18 L45.3 21.2 L48.5 22.5 L45.3 23.8 L44 27 L42.7 23.8 L39.5 22.5 L42.7 21.2 Z" fill="var(--v1-qimen, #77BBD1)" opacity="0.95" />
+              <circle cx="48.5" cy="31" r="1.4" fill="currentColor" opacity="0.82" />
+            </svg>
+            <span class="v1-orb-tag v1-orb-tag--sun">昼日 · 塔罗</span>
+            <span class="v1-orb-tag v1-orb-tag--moon">夜月 · 塔罗</span>
+          </button>
         </div>
 
         <!-- 手机端专属：水平仪物理离合召手玄印台（按住轻摆召出左右单掌，支持左右拖曳） -->
@@ -159,7 +199,7 @@
           <div class="workspace-scroll">
             <div class="ws-stage" id="qimenWorkspaceMount"></div>
           </div>
-          <nav class="ws-arc-dock ws-arc-dock--qimen" id="leftWsNav" aria-label="左掌五器切换">
+          <nav class="ws-arc-dock ws-arc-dock--qimen" id="leftWsNav" aria-label="左掌四器切换">
             <button class="ws-arc-tab is-active" data-left-tab="ziwei">
               <span class="arc-name">紫微经折</span>
             </button>
@@ -171,9 +211,6 @@
             </button>
             <button class="ws-arc-tab" data-left-tab="face">
               <span class="arc-name">观面相法</span>
-            </button>
-            <button class="ws-arc-tab" data-left-tab="tarot">
-              <span class="arc-name">塔罗占卜</span>
             </button>
           </nav>
         </div>
@@ -209,6 +246,44 @@
               <span class="arc-name">问策档案</span>
             </button>
           </nav>
+        </div>
+      </section>
+
+      <!-- ================= 视图 4：日月星仪 · 独立塔罗占卜台 ================= -->
+      <section class="view-layer workspace-layer workspace-layer--tarot" id="viewTarot" aria-label="日月星仪塔罗占卜台">
+        <div class="ws-backdrop tr-sanctuary-backdrop" aria-hidden="true">
+          <div class="tr-sanctuary-stars"></div>
+          <svg class="tr-sanctuary-astro" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+            <circle cx="720" cy="450" r="390" fill="none" stroke="rgba(214,178,110,0.16)" stroke-width="0.9" stroke-dasharray="3 7" />
+            <circle cx="720" cy="450" r="520" fill="none" stroke="rgba(214,178,110,0.10)" stroke-width="0.7" />
+            <circle cx="720" cy="450" r="640" fill="none" stroke="rgba(162,130,242,0.08)" stroke-width="0.8" stroke-dasharray="6 10" />
+            <line x1="60" y1="450" x2="1380" y2="450" stroke="rgba(214,178,110,0.07)" stroke-width="0.7" />
+            <line x1="720" y1="30" x2="720" y2="870" stroke="rgba(214,178,110,0.07)" stroke-width="0.7" />
+          </svg>
+          <div class="tr-margin-runes tr-margin-runes--left">♈ ♉ ♊ ♋ ♌ ♍ ☉ ☽ ☿ 🜂 🜄</div>
+          <div class="tr-margin-runes tr-margin-runes--right">♎ ♏ ♐ ♑ ♒ ♓ ♀ ♂ ♃ 🜁 🜃</div>
+        </div>
+        <div class="ws-cosmos-stage ws-cosmos-stage--tarot">
+          <header class="workspace-header tr-workspace-header">
+            <div class="ws-title-group">
+              <span class="ws-seal-orb ws-seal-orb--tarot">星仪</span>
+              <div class="ws-title-meta">
+                <h2 class="ws-heading" id="tarotWsHeading">日月塔罗</h2>
+                <span class="ws-heading-sub" id="tarotWsSub">ARCANA COELESTIS · 幽夜星盘与 3D 水晶球</span>
+              </div>
+            </div>
+            <div class="tr-header-moonbar" aria-hidden="true">
+              <span>🌑</span><span>🌒</span><span>🌓</span><span>🌔</span>
+              <span class="tr-moon-motto">QUOD SUPERIUS · SICUT INFERIUS</span>
+              <span>🌕</span><span>🌖</span><span>🌗</span><span>🌘</span>
+            </div>
+            <button class="ws-back-btn tr-back-btn" data-action="release-home" title="收仪归掌（或按 Esc）">
+              <span class="ws-back-glyph">↻</span> 归掌
+            </button>
+          </header>
+          <div class="workspace-scroll tr-workspace-scroll">
+            <div class="ws-stage tr-ws-stage" id="tarotWorkspaceMount"></div>
+          </div>
         </div>
       </section>
 
@@ -283,7 +358,7 @@
           <tr><td><code>POST /api/guide/review</code></td><td>右掌·行动复盘打卡与下步建议（已接入）</td></tr>
           <tr><td><code>POST /api/divine · /interpret</code></td><td>左掌·六爻京房装卦与 DeepSeek 解卦（<code>server-divine</code> 已接入）</td></tr>
           <tr><td><code>POST /api/face/analyze</code></td><td>左掌·面相视觉分析（支持上传正面照片与实时取景抓拍）</td></tr>
-          <tr><td><code>POST /api/tarot/draw · /interpret</code></td><td>左掌·标准 78 张塔罗牌阵抽牌与 AI 解牌</td></tr>
+          <tr><td><code>POST /api/tarot/draw · /interpret</code></td><td>日月星仪·标准 78 张塔罗牌阵抽牌与深度解析</td></tr>
         </tbody>
       </table>
     </div>
@@ -301,12 +376,12 @@
   <script defer src="js/core/maoEngine.js?v=107"></script>
   <script defer src="js/core/apiClient.js?v=107"></script>
   <script defer src="js/core/facePanel.js?v=107"></script>
-  <script defer src="js/core/tarotOrb3d.js?v=110"></script>
-  <script defer src="js/core/tarotPanel.js?v=110"></script>
+  <script defer src="js/core/tarotOrb3d.js?v=112"></script>
+  <script defer src="js/core/tarotPanel.js?v=115"></script>
   <script defer src="js/core/clenchController.js?v=107"></script>
   <script defer src="js/v1/fontsV1.js?v=107"></script>
   <script defer src="js/v1/handTrack.js?v=107"></script>
   <script defer src="js/v1/handArtV1.js?v=108"></script>
-  <script defer src="js/app.js?v=107"></script>
+  <script defer src="js/app.js?v=113"></script>
 </body>
 </html>

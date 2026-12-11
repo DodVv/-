@@ -254,13 +254,13 @@ body[data-device="mobile"] .ws-cosmos-stage {
 }
 
 .ws-arc-dock--qimen {
-  width: min(468px, calc(100% - 20px));
+  width: min(408px, calc(100% - 24px));
 }
 
 .ws-arc-dock--qimen .ws-arc-tab {
-  padding: 6px 4px;
-  font-size: 12px;
-  letter-spacing: 0.04em;
+  padding: 6px;
+  font-size: 12.5px;
+  letter-spacing: 0.05em;
 }
 
 .ws-arc-tab {
