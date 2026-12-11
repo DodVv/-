@@ -555,12 +555,13 @@
     }
     if ((state.loadingInterpret || state.interpretResult) && !state.interpretClosed) {
       html +=
-        '<div class="tr-interpret-box" id="trInterpretBox">' +
+        '<div class="tr-interpret-box" id="trInterpretBox" title="双击放大至全屏阅读">' +
         '  <div class="tr-interpret-head">' +
-        '    <span class="tr-interpret-title">✦ 塔罗牌阵解析</span>' +
+        '    <span class="tr-interpret-title">✦ 塔罗牌阵解析 <small style="font-size:11px;font-weight:400;opacity:0.65;">（双击放大）</small></span>' +
         '    <div style="display:flex;align-items:center;gap:8px;">' +
         (state.interpretResult
-          ? '<span class="tr-pill is-active" style="pointer-events:none;font-size:11px;padding:3px 9px;">' + escHtml(state.interpretResult.spreadName || '牌阵解析') + (state.interpretResult.fallback ? ' · 规则版' : '') + '</span>'
+          ? '<span class="tr-pill is-active" style="pointer-events:none;font-size:11px;padding:3px 9px;">' + escHtml(state.interpretResult.spreadName || '牌阵解析') + (state.interpretResult.fallback ? ' · 规则版' : '') + '</span>' +
+            '<button type="button" class="tr-ghost-btn" id="btnTarotFullscreen" style="padding:3px 10px;font-size:11.5px;">⛶ 全屏</button>'
           : '<span class="tr-pill is-active" style="pointer-events:none;font-size:11px;padding:3px 9px;">推演中…</span>') +
         '      <button type="button" class="tr-ghost-btn" id="btnTarotCloseInterpret" style="padding:3px 10px;font-size:11.5px;">收起</button>' +
         '    </div>' +
@@ -799,6 +800,25 @@
         renderBoardOnly(false);
       });
     }
+
+    var openTarotFs = function () {
+      if (!state.interpretResult || !ZQK.openFullscreenReader) return;
+      var bodyHtml =
+        '<div style="white-space:pre-wrap;line-height:1.95;">' + escHtml(state.interpretResult.text) + '</div>' +
+        (state.interpretResult.disclaimer
+          ? '<div style="margin-top:16px;padding-top:10px;border-top:1px dashed rgba(214,178,110,0.28);font-size:12px;opacity:0.7;">' + escHtml(state.interpretResult.disclaimer) + '</div>'
+          : '');
+      ZQK.openFullscreenReader({
+        title: '✦ 塔罗牌阵解析',
+        badge: state.interpretResult.spreadName || '塔罗星盘',
+        html: bodyHtml,
+        theme: 'arcane'
+      });
+    };
+    var btnTarotFs = document.getElementById('btnTarotFullscreen');
+    var tarotBoxEl = document.getElementById('trInterpretBox');
+    if (btnTarotFs) btnTarotFs.addEventListener('click', openTarotFs);
+    if (tarotBoxEl) tarotBoxEl.addEventListener('dblclick', openTarotFs);
 
     var btnGuide = document.getElementById('btnTarotToGuide');
     if (btnGuide && typeof activeOnBridge === 'function' && state.reading) {

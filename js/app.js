@@ -18,6 +18,51 @@
       .replace(/"/g, '&quot;');
   }
 
+  // 通用全屏解析阅读卷轴（支持紫微 / 塔罗 / 面相双击放大与一键全屏）
+  var activeReaderOverlay = null;
+
+  function closeFullscreenReader() {
+    if (activeReaderOverlay && activeReaderOverlay.parentNode) {
+      activeReaderOverlay.parentNode.removeChild(activeReaderOverlay);
+    }
+    activeReaderOverlay = null;
+  }
+
+  function openFullscreenReader(opts) {
+    closeFullscreenReader();
+    var o = opts || {};
+    var overlay = document.createElement('div');
+    overlay.className = 'zqk-reader-overlay' + (o.theme === 'arcane' ? ' zqk-reader-overlay--arcane' : '');
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.innerHTML =
+      '<div class="zqk-reader-card">' +
+      '  <div class="zqk-reader-head">' +
+      '    <div class="zqk-reader-title-wrap">' +
+      '      <span class="zqk-reader-title">' + escHtml(o.title || '深度解析') + '</span>' +
+      (o.badge ? '<span class="zqk-reader-badge">' + escHtml(o.badge) + '</span>' : '') +
+      '    </div>' +
+      '    <button type="button" class="zqk-reader-close" id="btnCloseReaderModal">✕ 收起全屏</button>' +
+      '  </div>' +
+      '  <div class="zqk-reader-body" id="zqkReaderBody">' + (o.html || '') + '</div>' +
+      '  <div class="zqk-reader-foot">双击正文、点击空白处或按 Esc 即可收起全屏</div>' +
+      '</div>';
+
+    overlay.addEventListener('click', function (ev) {
+      if (ev.target === overlay) closeFullscreenReader();
+    });
+    var closeBtn = overlay.querySelector('#btnCloseReaderModal');
+    if (closeBtn) closeBtn.addEventListener('click', closeFullscreenReader);
+    var bodyEl = overlay.querySelector('#zqkReaderBody');
+    if (bodyEl) bodyEl.addEventListener('dblclick', closeFullscreenReader);
+
+    document.body.appendChild(overlay);
+    activeReaderOverlay = overlay;
+  }
+
+  ZQK.openFullscreenReader = openFullscreenReader;
+  ZQK.closeFullscreenReader = closeFullscreenReader;
+
   // DOM 引用
   var canvasV1 = document.getElementById('canvasV1');
   var hotspotLeft = document.getElementById('hotspotLeft');
@@ -90,15 +135,23 @@
     { id: 'parents', label: '父母长辈' }
   ];
   var ZIWEI_CITIES = [
-    { name: '北京', lng: 116.4 },
-    { name: '上海', lng: 121.47 },
-    { name: '广州', lng: 113.26 },
-    { name: '成都', lng: 104.07 },
-    { name: '西安', lng: 108.94 }
+    { name: '北京', lng: 116.40, lat: 39.90 },
+    { name: '上海', lng: 121.47, lat: 31.23 },
+    { name: '广州', lng: 113.26, lat: 23.13 },
+    { name: '深圳', lng: 114.06, lat: 22.54 },
+    { name: '杭州', lng: 120.15, lat: 30.28 },
+    { name: '南京', lng: 118.80, lat: 32.06 },
+    { name: '成都', lng: 104.07, lat: 30.67 },
+    { name: '重庆', lng: 106.55, lat: 29.56 },
+    { name: '武汉', lng: 114.30, lat: 30.59 },
+    { name: '西安', lng: 108.94, lat: 34.34 },
+    { name: '沈阳', lng: 123.43, lat: 41.80 },
+    { name: '乌鲁木齐', lng: 87.62, lat: 43.83 },
+    { name: '自定义坐标', lng: null, lat: null }
   ];
 
   var ziweiUi = {
-    form: { name: '演示盘', gender: 'male', year: 2002, month: 6, day: 15, clockHour: 10, clockMinute: 30, city: '北京', longitude: 116.4 },
+    form: { name: '演示盘', gender: 'male', year: 2002, month: 6, day: 15, clockHour: 10, clockMinute: 30, unknownTime: false, city: '北京', longitude: 116.40, latitude: 39.90 },
     chartId: null,
     chartData: null,
     analysis: null,
@@ -807,18 +860,22 @@
     ziweiUi.promptPreview = '';
     renderQimenWorkspace();
     var f = ziweiUi.form;
-    ApiClient.createChart({
+    var reqPayload = {
       name: f.name || '未命名',
       gender: f.gender,
       year: f.year,
       month: f.month,
       day: f.day,
-      clockHour: f.clockHour,
-      clockMinute: f.clockMinute,
+      unknownTime: Boolean(f.unknownTime),
       city: f.city,
       longitude: f.longitude,
       save: saveChart !== false
-    }).then(function (res) {
+    };
+    if (!f.unknownTime) {
+      reqPayload.clockHour = f.clockHour;
+      reqPayload.clockMinute = f.clockMinute;
+    }
+    ApiClient.createChart(reqPayload).then(function (res) {
       ziweiUi.chartId = res.chartId || null;
       ziweiUi.chartData = res.chart || null;
       ziweiUi.analysis = res.analysis || null;
@@ -984,6 +1041,32 @@
 
   var ziweiDialCleanup = null;
 
+  var STEM_NAMES = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
+
+  function formatRichProse(raw) {
+    if (!raw) return '';
+    var lines = String(raw).replace(/\r\n/g, '\n').split('\n');
+    var html = [];
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].trim();
+      if (!line) continue;
+      var hMatch = /^#{1,4}\s+(.+)$/.exec(line);
+      if (hMatch) {
+        html.push('<div class="zw-prose-h">' + escHtml(hMatch[1].replace(/\*\*/g, '')) + '</div>');
+        continue;
+      }
+      var bulletMatch = /^(?:[-*•]|\d+[.、)])\s+(.+)$/.exec(line);
+      var body = bulletMatch ? bulletMatch[1] : line;
+      var formatted = escHtml(body).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+      if (bulletMatch) {
+        html.push('<div class="zw-prose-li"><span class="zw-prose-dot">◆</span><span>' + formatted + '</span></div>');
+      } else {
+        html.push('<p class="zw-prose-p">' + formatted + '</p>');
+      }
+    }
+    return html.join('');
+  }
+
   function computeZiweiFolioData(chart, palaces, byBranch, patterns, selBranch) {
     var selPalace = byBranch[selBranch] || palaces[0] || null;
     var sanfangSet = {};
@@ -996,30 +1079,59 @@
     var palaceTitle = selPalace ? selPalace.name : '命宫';
     var shortSeal = palaceTitle.replace(/宫$/, '').slice(0, 1) || '命';
     var branchCh = BRANCH_NAMES[selBranch] || '子';
-    var majors = selPalace ? (selPalace.stars || []).filter(function (s) { return s.type === 'major'; }) : [];
-    var minorCount = selPalace ? Math.max(0, (selPalace.stars || []).length - majors.length) : 0;
+    var stemCh = selPalace && typeof selPalace.stem === 'number'
+      ? (STEM_NAMES[selPalace.stem] || '')
+      : (selPalace && typeof selPalace.stem === 'string' ? selPalace.stem : '');
+    var ganZhi = stemCh + branchCh;
+    var allStars = (selPalace && Array.isArray(selPalace.stars)) ? selPalace.stars : [];
+    var majors = allStars.filter(function (s) { return s.type === 'major'; });
+    var minors = allStars.filter(function (s) { return s.type === 'minor' || (!s.type && s.type !== 'major' && s.type !== 'sha'); });
+    var shas = allStars.filter(function (s) { return s.type === 'sha'; });
     var mainStarsText = majors.length
-      ? majors.map(function (s) { return s.name + (s.siHua ? '·化' + s.siHua : ''); }).join(' · ')
-      : '空宫借对宫';
-    var brightText = majors[0] && majors[0].brightnessRaw ? majors[0].brightnessRaw : (selPalace && selPalace.isMingGong ? '本命' : '守垣');
+      ? majors.map(function (s) {
+          return s.name + (s.brightnessRaw ? '(' + s.brightnessRaw + ')' : '') + (s.siHua ? '·化' + s.siHua : '');
+        }).join('  ')
+      : '空宫（借对宫主星）';
+    var daXianText = (selPalace && Array.isArray(selPalace.daXianAge) && selPalace.daXianAge.length === 2)
+      ? ('大限 ' + selPalace.daXianAge[0] + '~' + selPalace.daXianAge[1] + '岁')
+      : '';
+    var badges = [];
+    if (selPalace && selPalace.isMingGong) badges.push('命宫');
+    if (selPalace && selPalace.isShenGong) badges.push('身宫');
+    if (selPalace && selPalace.isCurrentDaXian) badges.push('当前大限');
+
     var motto = ZW_PALACE_MOTTO[palaceTitle] || '「观象察微，顺势而行」';
-    var topPattern = patterns[0];
-    var proseText = topPattern && topPattern.description
-      ? topPattern.description
-      : ('此宫落于' + branchCh + '垣，主星' + mainStarsText + '坐守，大限行至 ' + (selPalace && selPalace.daXianAge ? selPalace.daXianAge.join('~') + ' 岁' : '本运') + '。贵在收拢重心、循序推进。');
     var oppPalace = byBranch[(selBranch + 6) % 12];
     var triA = byBranch[(selBranch + 4) % 12];
     var triB = byBranch[(selBranch + 8) % 12];
-    var sfSummary = '三方四正：对宫' + (oppPalace ? oppPalace.name : '-') + ' · 三合' + (triA ? triA.name : '-') + ' / ' + (triB ? triB.name : '-');
+    var palaceBrief = function (p) {
+      if (!p) return '-';
+      var ms = (p.stars || []).filter(function (s) { return s.type === 'major'; }).map(function (s) { return s.name; });
+      return p.name + '(' + (ms.length ? ms.join('·') : '空宫') + ')';
+    };
+    var sfSummary = '三方四正：对宫 ' + palaceBrief(oppPalace) + ' ｜ 三合 ' + palaceBrief(triA) + ' · ' + palaceBrief(triB);
+
+    var topPattern = patterns[0];
+    var proseText = (selPalace && selPalace.isMingGong && topPattern && topPattern.description)
+      ? topPattern.description
+      : ('本宫干支为「' + ganZhi + '」，' + (daXianText ? daXianText + '，' : '') +
+        (majors.length ? ('主星 ' + majors.map(function (s) { return s.name; }).join('、') + ' 坐守') : '本宫无主星，宜参看对宫主星气势') +
+        (minors.length ? ('，会辅星 ' + minors.slice(0, 4).map(function (s) { return s.name; }).join('、')) : '') +
+        (shas.length ? ('，见煞曜 ' + shas.slice(0, 3).map(function (s) { return s.name; }).join('、')) : '') + '。');
+
     return {
       selPalace: selPalace,
       sanfangSet: sanfangSet,
       palaceTitle: palaceTitle,
       shortSeal: shortSeal,
       branchCh: branchCh,
-      minorCount: minorCount,
+      ganZhi: ganZhi,
+      daXianText: daXianText,
+      badges: badges,
+      majors: majors,
+      minors: minors,
+      shas: shas,
       mainStarsText: mainStarsText,
-      brightText: brightText,
       motto: motto,
       proseText: proseText,
       sfSummary: sfSummary,
@@ -1028,16 +1140,30 @@
   }
 
   function renderZiweiFolioInner(info) {
+    var minorHtml = info.minors.length
+      ? info.minors.map(function (s) {
+          return '<span class="zw-mini-tag zw-mini-tag--minor">' + escHtml(s.name + (s.siHua ? '·' + s.siHua : '')) + '</span>';
+        }).join('')
+      : '<span class="zw-mini-tag zw-mini-tag--empty">无辅星</span>';
+
+    var shaHtml = info.shas.length
+      ? info.shas.map(function (s) {
+          return '<span class="zw-mini-tag zw-mini-tag--sha">' + escHtml(s.name) + '</span>';
+        }).join('')
+      : '';
+
     return (
       '<div class="zw-folio-kicker">' +
       '  <span class="ws-seal-stamp">' + escHtml(info.shortSeal) + '</span>' +
-      '  <span>' + escHtml(info.wuxingJu) + ' · ' + info.branchCh + '垣</span>' +
+      '  <span>' + escHtml(info.wuxingJu) + ' · ' + escHtml(info.ganZhi) + '宫</span>' +
+      (info.daXianText ? '<span class="zw-daxian-pill">' + escHtml(info.daXianText) + '</span>' : '') +
+      info.badges.map(function (b) { return '<span class="zw-flag-pill">' + escHtml(b) + '</span>'; }).join('') +
       '</div>' +
       '<div class="zw-big-palace">' + escHtml(info.palaceTitle) + '</div>' +
       '<div class="zw-star-pills">' +
       '  <span class="zw-star-chip">' + escHtml(info.mainStarsText) + '</span>' +
-      '  <span class="zw-star-chip zw-star-chip--sub">' + escHtml(info.brightText) + (info.minorCount ? (' · ' + info.minorCount + '辅星') : '') + '</span>' +
       '</div>' +
+      '<div class="zw-substar-row">' + minorHtml + shaHtml + '</div>' +
       '<div class="zw-folio-divider"></div>' +
       '<p class="zw-folio-prose">' + escHtml(info.proseText) + '</p>' +
       '<div class="zw-folio-motto">' + escHtml(info.motto) + '</div>' +
@@ -1426,22 +1552,66 @@
 
     var genderLabel = f.gender === 'female' ? '女' : '男';
     var pad2 = function (n) { return (n < 10 ? '0' : '') + n; };
-    var birthSummary = f.year + '年' + pad2(f.month) + '月' + pad2(f.day) + '日 · ' + pad2(f.clockHour) + ':' + pad2(f.clockMinute) + ' · ' + genderLabel + ' · ' + f.city;
+    var lonStr = Number.isFinite(Number(f.longitude)) ? Number(f.longitude).toFixed(2) : '116.40';
+    var latStr = Number.isFinite(Number(f.latitude)) ? Number(f.latitude).toFixed(2) : '39.90';
+    var timeSummary = f.unknownTime ? '时辰不确定' : (pad2(f.clockHour) + ':' + pad2(f.clockMinute));
+    var birthSummary = f.year + '年' + pad2(f.month) + '月' + pad2(f.day) + '日 · ' + timeSummary + ' · ' + genderLabel + ' · ' + f.city + ' (' + lonStr + '°E, ' + latStr + '°N)';
 
     var drawerHtml = '';
     if (ziweiUi.drawerMode === 'edit') {
+      var isUnknown = Boolean(f.unknownTime);
       drawerHtml =
         '<div class="zw-drawer-card">' +
-        '  <div class="zw-form-inline">' +
-        '    <input class="ws-input" id="zwName" placeholder="姓名" value="' + escHtml(f.name) + '" />' +
-        '    <select class="ws-input" id="zwGender"><option value="male"' + (f.gender === 'male' ? ' selected' : '') + '>男</option><option value="female"' + (f.gender === 'female' ? ' selected' : '') + '>女</option></select>' +
-        '    <select class="ws-input" id="zwCity" title="出生地经度（真太阳时校正）">' + ZIWEI_CITIES.map(function (c) { return '<option value="' + c.name + '"' + (f.city === c.name ? ' selected' : '') + '>' + c.name + '</option>'; }).join('') + '</select>' +
-        '    <input class="ws-input" id="zwYear" type="number" min="1900" max="2100" value="' + f.year + '" title="公历年" />' +
-        '    <input class="ws-input" id="zwMonth" type="number" min="1" max="12" value="' + f.month + '" title="公历月" />' +
-        '    <input class="ws-input" id="zwDay" type="number" min="1" max="31" value="' + f.day + '" title="公历日" />' +
-        '    <input class="ws-input" id="zwHour" type="number" min="0" max="23" value="' + f.clockHour + '" title="时" />' +
-        '    <input class="ws-input" id="zwMin" type="number" min="0" max="59" value="' + f.clockMinute + '" title="分" />' +
-        '    <button class="ws-primary-btn ws-primary-btn--mao" id="btnRunZiwei" style="padding:7px 10px;font-size:12px;" ' + (ziweiUi.loadingChart ? 'disabled' : '') + '>' + (ziweiUi.loadingChart ? '排盘中…' : '立即重排') + '</button>' +
+        '  <div class="zw-form-grid">' +
+        '    <div class="zw-field">' +
+        '      <label class="zw-field-label" for="zwName">姓名 / 备注</label>' +
+        '      <input class="ws-input" id="zwName" placeholder="例如：张三" value="' + escHtml(f.name) + '" />' +
+        '    </div>' +
+        '    <div class="zw-field">' +
+        '      <label class="zw-field-label" for="zwGender">性别</label>' +
+        '      <select class="ws-input" id="zwGender"><option value="male"' + (f.gender === 'male' ? ' selected' : '') + '>男</option><option value="female"' + (f.gender === 'female' ? ' selected' : '') + '>女</option></select>' +
+        '    </div>' +
+        '    <div class="zw-field">' +
+        '      <label class="zw-field-label" for="zwCity">快捷城市（自动带出坐标）</label>' +
+        '      <select class="ws-input" id="zwCity">' + ZIWEI_CITIES.map(function (c) { return '<option value="' + c.name + '"' + (f.city === c.name ? ' selected' : '') + '>' + c.name + '</option>'; }).join('') + '</select>' +
+        '    </div>' +
+        '    <div class="zw-field">' +
+        '      <label class="zw-field-label" for="zwYear">公历年份</label>' +
+        '      <input class="ws-input" id="zwYear" type="number" min="1900" max="2100" value="' + f.year + '" />' +
+        '    </div>' +
+        '    <div class="zw-field">' +
+        '      <label class="zw-field-label" for="zwMonth">公历月份 (1-12)</label>' +
+        '      <input class="ws-input" id="zwMonth" type="number" min="1" max="12" value="' + f.month + '" />' +
+        '    </div>' +
+        '    <div class="zw-field">' +
+        '      <label class="zw-field-label" for="zwDay">公历日期 (1-31)</label>' +
+        '      <input class="ws-input" id="zwDay" type="number" min="1" max="31" value="' + f.day + '" />' +
+        '    </div>' +
+        '    <div class="zw-field">' +
+        '      <label class="zw-field-label" for="zwHour">出生小时 (0-23)</label>' +
+        '      <input class="ws-input" id="zwHour" type="number" min="0" max="23" value="' + (Number.isFinite(Number(f.clockHour)) ? f.clockHour : 10) + '"' + (isUnknown ? ' disabled' : '') + ' />' +
+        '    </div>' +
+        '    <div class="zw-field">' +
+        '      <label class="zw-field-label" for="zwMin">出生分钟 (0-59)</label>' +
+        '      <input class="ws-input" id="zwMin" type="number" min="0" max="59" value="' + (Number.isFinite(Number(f.clockMinute)) ? f.clockMinute : 30) + '"' + (isUnknown ? ' disabled' : '') + ' />' +
+        '    </div>' +
+        '    <div class="zw-field">' +
+        '      <label class="zw-field-label">具体时间不确定？</label>' +
+        '      <button type="button" class="zw-unknown-btn' + (isUnknown ? ' is-active' : '') + '" id="btnZwUnknownTime" aria-pressed="' + (isUnknown ? 'true' : 'false') + '">' +
+        (isUnknown ? '✓ 出生时间不确定' : '选择：时间不确定') + '</button>' +
+        '    </div>' +
+        '    <div class="zw-field">' +
+        '      <label class="zw-field-label" for="zwLon">出生地东经 (°E · 真太阳时)</label>' +
+        '      <input class="ws-input" id="zwLon" type="number" step="0.01" min="-180" max="180" value="' + lonStr + '" placeholder="如 116.40" />' +
+        '    </div>' +
+        '    <div class="zw-field">' +
+        '      <label class="zw-field-label" for="zwLat">出生地北纬 (°N · 精确坐标)</label>' +
+        '      <input class="ws-input" id="zwLat" type="number" step="0.01" min="-90" max="90" value="' + latStr + '" placeholder="如 39.90" />' +
+        '    </div>' +
+        '  </div>' +
+        '  <div class="zw-form-footer">' +
+        '    <span class="zw-form-tip" id="zwFormTip">' + (isUnknown ? '已选择「出生时间不确定」：将按无确切时辰口径兼容排盘' : '可先选城市快速填充，再直接修改精确东经 / 北纬（真太阳时按精确东经计算）') + '</span>' +
+        '    <button class="ws-primary-btn ws-primary-btn--mao" id="btnRunZiwei" style="padding:7px 18px;font-size:12.5px;margin-top:0;" ' + (ziweiUi.loadingChart ? 'disabled' : '') + '>' + (ziweiUi.loadingChart ? '排盘中…' : '立即重排') + '</button>' +
         '  </div>' +
         '</div>';
     } else if (ziweiUi.drawerMode === 'history') {
@@ -1480,34 +1650,41 @@
         '  </div>' +
         '</div>';
     } else if (palaces.length) {
-      // 可选：古制四边十二宫（无底色淡金丝格）
+      // 可选：古制四边十二宫（补全宫干支、主辅煞星、身宫与大限岁数）
       var cellsHtml = palaces.map(function (p) {
         var pos = ZIWEI_GRID_POS[p.branch] || [1, 1];
         var isSel = selPalace && p.branch === selPalace.branch;
         var isSanfang = !!sanfangSet[p.branch];
-        var showStars = (p.stars || []).filter(function (s) { return s.type === 'major' || s.siHua; });
-        if (!showStars.length) showStars = (p.stars || []).slice(0, 3);
+        var stemStr = typeof p.stem === 'number' ? (STEM_NAMES[p.stem] || '') : (p.stem || '');
+        var pMajors = (p.stars || []).filter(function (s) { return s.type === 'major'; });
+        var pOthers = (p.stars || []).filter(function (s) { return s.type !== 'major'; }).slice(0, 3);
+        var ageStr = (Array.isArray(p.daXianAge) && p.daXianAge.length === 2) ? (p.daXianAge[0] + '~' + p.daXianAge[1]) : '';
         return (
-          '<button class="zw-palace ' + (isSanfang ? 'is-sanfang ' : '') + (isSel ? 'is-selected' : '') + '" ' +
+          '<button class="zw-palace ' + (isSanfang ? 'is-sanfang ' : '') + (isSel ? 'is-selected ' : '') + (p.isCurrentDaXian ? 'is-cur-dx' : '') + '" ' +
           'data-zw-branch="' + p.branch + '" style="grid-column:' + pos[0] + ';grid-row:' + pos[1] + ';">' +
-          '  <div class="zw-palace-top"><span class="zw-palace-name">' + escHtml(p.name) + '</span><span>' + (BRANCH_NAMES[p.branch] || '') + '</span></div>' +
+          '  <div class="zw-palace-top"><span class="zw-palace-name">' + escHtml(p.name) + (p.isShenGong ? '<em class="zw-shen-tag">身</em>' : '') + '</span><span>' + escHtml(stemStr + (BRANCH_NAMES[p.branch] || '')) + '</span></div>' +
           '  <div class="zw-palace-stars">' +
-          (showStars.length
-            ? showStars.slice(0, 4).map(function (s) {
-                return '<span class="' + (s.type === 'major' ? 'zw-star--major' : '') + '">' +
-                  escHtml(s.name) + (s.siHua ? '<em class="zw-sihua">' + escHtml(s.siHua) + '</em>' : '') + '</span>';
+          (pMajors.length
+            ? pMajors.map(function (s) {
+                return '<span class="zw-star--major">' + escHtml(s.name + (s.brightnessRaw || '')) + (s.siHua ? '<em class="zw-sihua">' + escHtml(s.siHua) + '</em>' : '') + '</span>';
               }).join('')
-            : '<span style="opacity:0.5;">借对宫</span>') +
+            : '<span style="opacity:0.55;">借对宫</span>') +
+          pOthers.map(function (s) {
+            return '<span class="' + (s.type === 'sha' ? 'zw-star--sha' : 'zw-star--minor') + '">' + escHtml(s.name) + (s.siHua ? '<em class="zw-sihua">' + escHtml(s.siHua) + '</em>' : '') + '</span>';
+          }).join('') +
           '  </div>' +
+          (ageStr ? '<div class="zw-palace-age">' + escHtml(ageStr) + '岁</div>' : '') +
           '</button>'
         );
       }).join('');
 
+      var fp = (chart && chart.lunarInfo && Array.isArray(chart.lunarInfo.fourPillars)) ? chart.lunarInfo.fourPillars.join(' · ') : '';
       var centerAltarHtml =
         '<div class="zw-center-altar">' +
-        '  <div style="font-family:var(--ws-font-brush);font-size:22px;color:var(--ws-cinnabar);">' + escHtml((chart && chart.wuxingJuName) || '紫微古盘') + '</div>' +
-        '  <div style="font-family:var(--ws-font-kai);font-size:11.5px;color:var(--ws-ink-muted);">' + (selPalace ? (escHtml(selPalace.name) + ' · ' + (BRANCH_NAMES[selPalace.branch] || '') + '宫') : '点击十二宫查看') + '</div>' +
-        (patterns.length ? '<div style="font-size:11px;color:var(--ws-qimen);">' + patterns.slice(0, 2).map(function (pt) { return escHtml(pt.name); }).join(' · ') + '</div>' : '') +
+        '  <div style="font-family:var(--ws-font-brush);font-size:21px;color:var(--ws-cinnabar);">' + escHtml((chart && chart.wuxingJuName) || '紫微古盘') + '</div>' +
+        (fp ? '<div style="font-size:11px;color:var(--ws-ink-mid);letter-spacing:0.06em;">' + escHtml(fp) + '</div>' : '') +
+        (chart && (chart.mingZhu || chart.shenZhu) ? '<div style="font-size:10.5px;color:var(--ws-ink-muted);">命主 ' + escHtml(chart.mingZhu || '-') + ' · 身主 ' + escHtml(chart.shenZhu || '-') + '</div>' : '') +
+        (patterns.length ? '<div style="font-size:11px;color:var(--ws-qimen);margin-top:2px;">' + patterns.slice(0, 2).map(function (pt) { return escHtml(pt.name); }).join(' · ') + '</div>' : '') +
         '</div>';
 
       astrolabeHtml = '<div class="zw-classic-grid">' + cellsHtml + centerAltarHtml + '</div>';
@@ -1531,6 +1708,40 @@
       '  </div>' +
       '</div>';
 
+    // 顶部完整命理总览条（补全四柱八字、农历、五行局、命主/身主、本命四化与格局）
+    var summaryStripHtml = '';
+    if (chart) {
+      var li = chart.lunarInfo || {};
+      var fpStr = Array.isArray(li.fourPillars) && li.fourPillars.length === 4 ? li.fourPillars.join(' · ') : '';
+      var lunarStr = li.lunarYear ? ('农历 ' + li.lunarYear + '年' + (li.isLeapMonth ? '闰' : '') + li.lunarMonth + '月' + li.lunarDay + '日') : '';
+      var siHuaList = (ziweiUi.analysis && Array.isArray(ziweiUi.analysis.siHua)) ? ziweiUi.analysis.siHua : [];
+      var shenPalace = palaces.filter(function (p) { return p.isShenGong; })[0];
+
+      summaryStripHtml =
+        '<div class="zw-summary-strip">' +
+        '  <div class="zw-summary-row">' +
+        (fpStr ? '<span class="zw-meta-item"><strong>四柱：</strong>' + escHtml(fpStr) + '</span>' : '') +
+        (lunarStr ? '<span class="zw-meta-item">' + escHtml(lunarStr) + '</span>' : '') +
+        (chart.yinYangGender ? '<span class="zw-meta-item">' + escHtml(chart.yinYangGender) + '</span>' : '') +
+        (chart.wuxingJuName ? '<span class="zw-meta-item zw-meta-item--accent">' + escHtml(chart.wuxingJuName) + '</span>' : '') +
+        (chart.mingZhu ? '<span class="zw-meta-item">命主 ' + escHtml(chart.mingZhu) + '</span>' : '') +
+        (chart.shenZhu ? '<span class="zw-meta-item">身主 ' + escHtml(chart.shenZhu) + '</span>' : '') +
+        (shenPalace ? '<span class="zw-meta-item">身宫 ' + escHtml(shenPalace.name) + '</span>' : '') +
+        (typeof chart.currentAge === 'number' ? '<span class="zw-meta-item">虚岁 ' + chart.currentAge + '</span>' : '') +
+        '  </div>' +
+        ((siHuaList.length || patterns.length)
+          ? '<div class="zw-summary-row zw-summary-row--tags">' +
+            siHuaList.map(function (sh) {
+              return '<span class="zw-sihua-chip zw-sihua-chip--' + escHtml(sh.siHua) + '">化' + escHtml(sh.siHua) + ' · ' + escHtml(sh.starName) + '(' + escHtml(sh.palaceName) + ')</span>';
+            }).join('') +
+            patterns.slice(0, 4).map(function (pt) {
+              return '<span class="zw-pattern-chip" title="' + escHtml(pt.description || '') + '">✦ ' + escHtml(pt.name) + '</span>';
+            }).join('') +
+            '</div>'
+          : '') +
+        '</div>';
+    }
+
     var interpretHtml =
       '<div class="zw-interpret-folio">' +
       '  <div class="zw-section-kicker">' +
@@ -1551,12 +1762,21 @@
       '    <button class="ws-primary-btn ws-primary-btn--qimen" id="btnRunZwInterpret" style="flex:1;" ' + (ziweiUi.loadingInterpret || !chart ? 'disabled' : '') + '>' + (ziweiUi.loadingInterpret ? '研墨论命中…' : '展开深度论命') + '</button>' +
       (chart ? '<button class="ws-primary-btn ws-primary-btn--mao" id="btnBridgeToGuide">送入右掌定策 →</button>' : '') +
       '  </div>' +
-      '  <div class="zw-scroll-readout" id="zwInterpretBox">' +
+      '  <div class="zw-readout-shell">' +
+      '    <div class="zw-readout-bar">' +
+      '      <span class="zw-readout-label">论命批注卷（可滚动 · 双击放大全屏）</span>' +
+      '      <span class="zw-readout-tools">' +
+      (ziweiUi.interpretText ? '<span class="zw-readout-count">' + ziweiUi.interpretText.length + ' 字</span>' : '') +
+      (ziweiUi.interpretText ? '<button type="button" class="zw-fs-btn" id="btnZwFullscreen" title="全屏放大阅读">⛶ 全屏</button>' : '') +
+      '      </span>' +
+      '    </div>' +
+      '    <div class="zw-scroll-readout" id="zwInterpretBox" title="双击放大至全屏阅读">' +
       (ziweiUi.loadingInterpret
         ? '<span class="ws-ink-loading"><span class="ws-ink-dot"></span>正在结合十二宫四化与流年研墨论命…</span>'
         : ziweiUi.interpretText
-          ? escHtml(ziweiUi.interpretText).replace(/\n/g, '<br/>')
-          : '单指上下拨动右缘弧盘可速览十二宫三方四正；选定上方专题后点「展开深度论命」，即可落纸朱批。') +
+          ? formatRichProse(ziweiUi.interpretText)
+          : '<p class="zw-prose-p" style="color:var(--ws-ink-muted);">单指上下拨动右缘弧盘或切换「古盘」可速览十二宫完整主辅煞星与三方四正；选定上方专题后点「展开深度论命」，即可在此卷轴内滚动阅读完整批注。</p>') +
+      '    </div>' +
       '  </div>' +
       (ziweiUi.promptPreview ? '<div class="ws-prompt-preview">【解读依据 · /api/chart/prompt】\n' + escHtml(ziweiUi.promptPreview) + '</div>' : '') +
       (chart ? '<div style="margin-top:8px;"><button class="ws-ghost-btn" id="btnPreviewPrompt">' + (ziweiUi.loadingPrompt ? '加载依据…' : (ziweiUi.promptPreview ? '收起命盘依据' : '查看命盘依据')) + '</button></div>' : '') +
@@ -1565,8 +1785,9 @@
     qimenMount.innerHTML =
       '<div class="zw-folio-stage">' +
       '  <div class="zw-folio-rule-left" aria-hidden="true"></div>' +
+      summaryStripHtml +
       '  <div class="zw-wide-grid">' +
-      '    <div>' + astrolabeHtml + foldSheetHtml + drawerHtml + (ziweiUi.error ? '<div class="ws-error-bar" style="margin:10px 0 0;"><div><strong>后端提示：</strong>' + escHtml(ziweiUi.error) + '</div></div>' : '') + '</div>' +
+      '    <div class="zw-left-col">' + astrolabeHtml + foldSheetHtml + drawerHtml + (ziweiUi.error ? '<div class="ws-error-bar" style="margin:10px 0 0;"><div><strong>后端提示：</strong>' + escHtml(ziweiUi.error) + '</div></div>' : '') + '</div>' +
       '    ' + interpretHtml +
       '  </div>' +
       '</div>';
@@ -1591,6 +1812,20 @@
       });
     }
 
+    var btnZwFs = document.getElementById('btnZwFullscreen');
+    var zwBoxEl = document.getElementById('zwInterpretBox');
+    var openZwFs = function () {
+      if (!ziweiUi.interpretText) return;
+      openFullscreenReader({
+        title: '紫微深度论命 · 朱笔批注',
+        badge: ziweiUi.interpretMeta || '专题论命',
+        html: formatRichProse(ziweiUi.interpretText),
+        theme: 'paper'
+      });
+    };
+    if (btnZwFs) btnZwFs.addEventListener('click', openZwFs);
+    if (zwBoxEl) zwBoxEl.addEventListener('dblclick', openZwFs);
+
     var btnToggleEdit = document.getElementById('btnToggleZwEdit');
     if (btnToggleEdit) {
       btnToggleEdit.addEventListener('click', function () {
@@ -1609,21 +1844,69 @@
       });
     }
 
+    var zwCityEl = document.getElementById('zwCity');
+    var zwLonEl = document.getElementById('zwLon');
+    var zwLatEl = document.getElementById('zwLat');
+    if (zwCityEl && zwLonEl && zwLatEl) {
+      zwCityEl.addEventListener('change', function () {
+        var found = ZIWEI_CITIES.filter(function (c) { return c.name === zwCityEl.value; })[0];
+        if (found && found.lng != null && found.lat != null) {
+          zwLonEl.value = found.lng.toFixed(2);
+          zwLatEl.value = found.lat.toFixed(2);
+        }
+      });
+      var markCustomCity = function () {
+        zwCityEl.value = '自定义坐标';
+      };
+      zwLonEl.addEventListener('input', markCustomCity);
+      zwLatEl.addEventListener('input', markCustomCity);
+    }
+
+    var btnUnknownTime = document.getElementById('btnZwUnknownTime');
+    if (btnUnknownTime) {
+      btnUnknownTime.addEventListener('click', function () {
+        var nextUnknown = btnUnknownTime.getAttribute('aria-pressed') !== 'true';
+        btnUnknownTime.setAttribute('aria-pressed', nextUnknown ? 'true' : 'false');
+        btnUnknownTime.classList.toggle('is-active', nextUnknown);
+        btnUnknownTime.textContent = nextUnknown ? '✓ 出生时间不确定' : '选择：时间不确定';
+        var hEl = document.getElementById('zwHour');
+        var mEl = document.getElementById('zwMin');
+        if (hEl) hEl.disabled = nextUnknown;
+        if (mEl) mEl.disabled = nextUnknown;
+        var tipEl = document.getElementById('zwFormTip');
+        if (tipEl) {
+          tipEl.textContent = nextUnknown
+            ? '已选择「出生时间不确定」：将按无确切时辰口径兼容排盘'
+            : '可先选城市快速填充，再直接修改精确东经 / 北纬（真太阳时按精确东经计算）';
+        }
+      });
+    }
+
     var btnRunZw = document.getElementById('btnRunZiwei');
     if (btnRunZw) {
       btnRunZw.addEventListener('click', function () {
-        var cityVal = document.getElementById('zwCity').value;
-        var cityObj = ZIWEI_CITIES.filter(function (c) { return c.name === cityVal; })[0] || ZIWEI_CITIES[0];
+        var cityVal = zwCityEl ? zwCityEl.value : '北京';
+        var unknownFlag = btnUnknownTime ? btnUnknownTime.getAttribute('aria-pressed') === 'true' : false;
+        var parsedYear = parseInt(document.getElementById('zwYear').value, 10);
+        var parsedMonth = parseInt(document.getElementById('zwMonth').value, 10);
+        var parsedDay = parseInt(document.getElementById('zwDay').value, 10);
+        var parsedHour = parseInt(document.getElementById('zwHour').value, 10);
+        var parsedMin = parseInt(document.getElementById('zwMin').value, 10);
+        var parsedLon = parseFloat(zwLonEl ? zwLonEl.value : '');
+        var parsedLat = parseFloat(zwLatEl ? zwLatEl.value : '');
+
         ziweiUi.form = {
           name: document.getElementById('zwName').value.trim() || '演示盘',
           gender: document.getElementById('zwGender').value,
-          year: parseInt(document.getElementById('zwYear').value, 10) || 2002,
-          month: parseInt(document.getElementById('zwMonth').value, 10) || 6,
-          day: parseInt(document.getElementById('zwDay').value, 10) || 15,
-          clockHour: parseInt(document.getElementById('zwHour').value, 10) || 10,
-          clockMinute: parseInt(document.getElementById('zwMin').value, 10) || 30,
-          city: cityObj.name,
-          longitude: cityObj.lng
+          year: Number.isFinite(parsedYear) ? parsedYear : 2002,
+          month: Number.isFinite(parsedMonth) ? Math.min(12, Math.max(1, parsedMonth)) : 6,
+          day: Number.isFinite(parsedDay) ? Math.min(31, Math.max(1, parsedDay)) : 15,
+          clockHour: Number.isFinite(parsedHour) ? Math.min(23, Math.max(0, parsedHour)) : 10,
+          clockMinute: Number.isFinite(parsedMin) ? Math.min(59, Math.max(0, parsedMin)) : 30,
+          unknownTime: unknownFlag,
+          city: cityVal,
+          longitude: Number.isFinite(parsedLon) ? Math.min(180, Math.max(-180, parsedLon)) : 116.40,
+          latitude: Number.isFinite(parsedLat) ? Math.min(90, Math.max(-90, parsedLat)) : 39.90
         };
         ziweiUi.drawerMode = null;
         runZiweiChart(true);
@@ -3322,8 +3605,14 @@
     backBtns[b].addEventListener('click', releaseToHome);
   }
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && State.data.view !== 'portal') {
-      releaseToHome();
+    if (e.key === 'Escape') {
+      if (activeReaderOverlay) {
+        closeFullscreenReader();
+        return;
+      }
+      if (State.data.view !== 'portal') {
+        releaseToHome();
+      }
     }
   });
 
