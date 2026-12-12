@@ -931,3 +931,215 @@ body[data-theme="v1"][data-color-mode="day"] .api-table code {
   color: #1E435A;
   background: rgba(30, 67, 90, 0.08);
 }
+
+/* ==========================================================================
+   绕双掌运转的日月星仪入口（白昼为泥金白描太阳，夜晚为鎏金弦月 -> 塔罗星盘）
+   ========================================================================== */
+.v1-celestial-orbit {
+  position: absolute;
+  inset: 0;
+  z-index: 16;
+  pointer-events: none;
+  transition: opacity 0.36s ease;
+}
+
+.portal-layer.has-floating-sheet .v1-celestial-orbit {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.v1-orbit-ring {
+  position: absolute;
+  left: 50%;
+  top: 53%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1px dashed rgba(217, 179, 108, 0.24);
+  box-shadow: inset 0 0 28px rgba(217, 179, 108, 0.04);
+  pointer-events: none;
+  transition: border-color 0.4s ease;
+}
+
+body[data-theme="v1"][data-color-mode="day"] .v1-orbit-ring {
+  border-color: rgba(154, 111, 45, 0.26);
+  box-shadow: none;
+}
+
+.v1-celestial-orb {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 60px;
+  height: 60px;
+  margin-left: -30px;
+  margin-top: -30px;
+  padding: 0;
+  border: 1px solid rgba(217, 179, 108, 0.56);
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 34%, rgba(28, 34, 54, 0.92), rgba(10, 13, 22, 0.88));
+  color: #EBD095;
+  cursor: pointer;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    0 6px 22px rgba(4, 6, 14, 0.56),
+    0 0 22px rgba(217, 179, 108, 0.22),
+    inset 0 0 12px rgba(119, 187, 209, 0.14);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition: border-color 0.28s ease, box-shadow 0.28s ease, background 0.38s ease, color 0.35s ease;
+  will-change: transform;
+}
+
+body[data-theme="v1"][data-color-mode="day"] .v1-celestial-orb {
+  border-color: rgba(182, 136, 59, 0.58);
+  background: radial-gradient(circle at 36% 32%, rgba(255, 253, 247, 0.95), rgba(242, 236, 220, 0.9));
+  color: #A6782D;
+  box-shadow:
+    0 6px 18px rgba(46, 36, 20, 0.12),
+    0 0 18px rgba(182, 136, 59, 0.22),
+    inset 0 0 10px rgba(182, 136, 59, 0.12);
+}
+
+.v1-celestial-orb:hover,
+.v1-celestial-orb:focus-visible {
+  border-color: #F4D896;
+  box-shadow:
+    0 8px 28px rgba(4, 6, 14, 0.65),
+    0 0 32px rgba(235, 200, 124, 0.45),
+    inset 0 0 16px rgba(119, 187, 209, 0.26);
+  outline: none;
+}
+
+body[data-theme="v1"][data-color-mode="day"] .v1-celestial-orb:hover,
+body[data-theme="v1"][data-color-mode="day"] .v1-celestial-orb:focus-visible {
+  border-color: #B7281F;
+  box-shadow:
+    0 8px 22px rgba(46, 36, 20, 0.16),
+    0 0 26px rgba(182, 136, 59, 0.38),
+    inset 0 0 12px rgba(183, 40, 31, 0.1);
+}
+
+.v1-orb-aura {
+  position: absolute;
+  inset: -12px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(217, 179, 108, 0.24) 0%, rgba(119, 187, 209, 0.10) 48%, transparent 74%);
+  pointer-events: none;
+  animation: v1CelestialBreath 4.2s ease-in-out infinite;
+}
+
+body[data-theme="v1"][data-color-mode="day"] .v1-orb-aura {
+  background: radial-gradient(circle, rgba(182, 136, 59, 0.24) 0%, rgba(183, 40, 31, 0.08) 48%, transparent 74%);
+}
+
+@keyframes v1CelestialBreath {
+  0%, 100% { transform: scale(0.94); opacity: 0.68; }
+  50% { transform: scale(1.12); opacity: 1; }
+}
+
+.v1-orb-halo {
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 0.8px solid rgba(217, 179, 108, 0.34);
+  pointer-events: none;
+}
+
+body[data-theme="v1"][data-color-mode="day"] .v1-orb-halo {
+  border-color: rgba(182, 136, 59, 0.34);
+}
+
+.v1-orb-glyph {
+  width: 44px;
+  height: 44px;
+  display: block;
+  position: relative;
+  z-index: 2;
+  transition: transform 0.55s ease;
+}
+
+.v1-celestial-orb:hover .v1-orb-glyph--sun {
+  transform: rotate(30deg);
+}
+
+.v1-celestial-orb:hover .v1-orb-glyph--moon {
+  transform: rotate(-14deg);
+}
+
+/* 昼览显示太阳，夜观显示月亮 */
+body[data-theme="v1"] .v1-orb-glyph--sun,
+body[data-theme="v1"] .v1-orb-tag--sun {
+  display: none;
+}
+body[data-theme="v1"] .v1-orb-glyph--moon,
+body[data-theme="v1"] .v1-orb-tag--moon {
+  display: block;
+}
+
+body[data-theme="v1"][data-color-mode="day"] .v1-orb-glyph--sun,
+body[data-theme="v1"][data-color-mode="day"] .v1-orb-tag--sun {
+  display: block;
+}
+body[data-theme="v1"][data-color-mode="day"] .v1-orb-glyph--moon,
+body[data-theme="v1"][data-color-mode="day"] .v1-orb-tag--moon {
+  display: none;
+}
+
+.v1-orb-tag {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: "KaiTi", "STKaiti", "Songti SC", serif;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: #EAD29B;
+  background: rgba(10, 13, 22, 0.72);
+  border: 0.7px solid rgba(217, 179, 108, 0.34);
+  opacity: 0.84;
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+body[data-theme="v1"][data-color-mode="day"] .v1-orb-tag {
+  color: #6B5125;
+  background: rgba(251, 249, 243, 0.86);
+  border-color: rgba(182, 136, 59, 0.38);
+}
+
+.v1-celestial-orb:hover .v1-orb-tag {
+  opacity: 1;
+  transform: translateX(-50%) translateY(1px);
+}
+
+.ws-seal-orb--tarot {
+  background: linear-gradient(135deg, rgba(214, 178, 110, 0.22), rgba(76, 58, 134, 0.28));
+  color: #D9B36C;
+  border: 1px solid rgba(217, 179, 108, 0.55);
+}
+
+body[data-theme="v1"][data-color-mode="day"] .ws-seal-orb--tarot {
+  color: #8E6320;
+  background: linear-gradient(135deg, rgba(182, 136, 59, 0.16), rgba(30, 67, 90, 0.10));
+  border-color: rgba(182, 136, 59, 0.52);
+}
+
+body[data-theme="v1"][data-viewport="mobile"] .v1-celestial-orb,
+body[data-theme="v1"][data-device="mobile"] .v1-celestial-orb {
+  width: 50px;
+  height: 50px;
+  margin-left: -25px;
+  margin-top: -25px;
+}
+
+body[data-theme="v1"][data-viewport="mobile"] .v1-orb-glyph,
+body[data-theme="v1"][data-device="mobile"] .v1-orb-glyph {
+  width: 36px;
+  height: 36px;
+}

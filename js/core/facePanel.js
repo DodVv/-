@@ -213,10 +213,13 @@
     var suggestions = Array.isArray(r.suggestions) ? r.suggestions : [];
 
     return (
-      '<div style="display:flex;flex-direction:column;gap:10px;">' +
+      '<div id="faceResultBox" title="双击放大至全屏阅读" style="display:flex;flex-direction:column;gap:10px;cursor:zoom-in;">' +
       '  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
-      '    <strong style="font-size:14px;">' + (r.isValidFace ? '面相观察结果' : '图像清晰度/正面度不足') + '</strong>' +
-      '    <span class="ws-badge">' + escHtml(data.model) + (data.fallback ? ' · 占位兜底' : '') + '</span>' +
+      '    <strong style="font-size:14px;">' + (r.isValidFace ? '面相观察结果' : '图像清晰度/正面度不足') + ' <small style="font-size:11px;font-weight:400;color:var(--ws-ink-muted);">（双击放大）</small></strong>' +
+      '    <span style="display:inline-flex;align-items:center;gap:6px;">' +
+      '      <span class="ws-badge">' + escHtml(data.model) + (data.fallback ? ' · 占位兜底' : '') + '</span>' +
+      '      <button type="button" class="zw-fs-btn" id="btnFaceFullscreen">⛶ 全屏</button>' +
+      '    </span>' +
       '  </div>' +
       (!r.isValidFace
         ? '<div class="ws-error-bar"><div><strong>重拍建议：</strong>' + escHtml(r.qualityNote) + '</div></div>'
@@ -435,6 +438,25 @@
 
     var btnAnalyze = document.getElementById('btnFaceAnalyze');
     if (btnAnalyze) btnAnalyze.addEventListener('click', runAnalyze);
+
+    var faceBoxEl = document.getElementById('faceResultBox');
+    var btnFaceFs = document.getElementById('btnFaceFullscreen');
+    var openFaceFs = function () {
+      if (!faceBoxEl || !state.resultData || !ZQK.openFullscreenReader) return;
+      ZQK.openFullscreenReader({
+        title: '观面相法 · 面相观察报告',
+        badge: state.resultData.model || '面相分析',
+        html: faceBoxEl.innerHTML,
+        theme: 'paper'
+      });
+    };
+    if (btnFaceFs) {
+      btnFaceFs.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        openFaceFs();
+      });
+    }
+    if (faceBoxEl) faceBoxEl.addEventListener('dblclick', openFaceFs);
 
     var btnGuide = document.getElementById('btnFaceToGuide');
     if (btnGuide && typeof activeOnBridge === 'function' && state.resultData && state.resultData.result) {
