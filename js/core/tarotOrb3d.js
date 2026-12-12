@@ -790,6 +790,7 @@
     }
 
     var frameCounter = 0;
+    var smoothScale = 0;
 
     function renderStep(dt) {
       if (ctrl.destroyed) return;
@@ -812,8 +813,11 @@
       var widthLimitScale = (visW * (isLite ? 0.86 : 0.92)) / 5.2;
       var targetScale = Math.max(0.24, Math.min(1.42, heightScale, widthLimitScale));
 
+      if (!smoothScale) smoothScale = targetScale;
+      else smoothScale += (targetScale - smoothScale) * Math.min(1, dt * 10);
+
       stageGroup.position.set(worldX, worldY, 0);
-      stageGroup.scale.setScalar(targetScale);
+      stageGroup.scale.setScalar(smoothScale);
 
       var targetReveal = (ctrl.holding || ctrl.awake || ctrl.charge > 0.04 || ctrl.burst > 0.05) ? 1 : 0;
       var lerpSpeed = targetReveal > ctrl.reveal ? 4.2 : 1.7;

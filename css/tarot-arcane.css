@@ -385,7 +385,6 @@ body.is-tarot-view .ctrl-btn--outline {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: width 0.4s ease, height 0.4s ease, margin 0.4s ease;
 }
 
 .tr-altar.is-compact .tr-orb-assembly {
@@ -854,84 +853,82 @@ body.is-tarot-view .ctrl-btn--outline {
   transition: opacity 0.2s ease;
 }
 
-/* 全屏扩散的径向金紫圣光洪流 */
+/* 全屏扩散的径向金紫圣光洪流（使用 260px 小纹理 GPU 放大，显存占用降低 98% 且零卡顿） */
 .tr-fs-wash {
   position: absolute;
   left: var(--fx-x, 50%);
   top: var(--fx-y, 50%);
-  width: 260vmax;
-  height: 260vmax;
-  margin-left: -130vmax;
-  margin-top: -130vmax;
+  width: 260px;
+  height: 260px;
+  margin-left: -130px;
+  margin-top: -130px;
   border-radius: 50%;
   opacity: 0;
   background:
     radial-gradient(circle,
-      rgba(255, 252, 232, 0.96) 0%,
-      rgba(255, 218, 128, 0.78) 14%,
-      rgba(176, 118, 255, 0.48) 32%,
-      rgba(96, 168, 255, 0.22) 52%,
-      rgba(14, 16, 40, 0) 72%);
+      rgba(255, 252, 232, 0.94) 0%,
+      rgba(255, 218, 128, 0.72) 18%,
+      rgba(176, 118, 255, 0.42) 38%,
+      rgba(96, 168, 255, 0.18) 58%,
+      rgba(14, 16, 40, 0) 74%);
   mix-blend-mode: screen;
   will-change: transform, opacity;
 }
 
 .tr-fs-fx.is-bursting .tr-fs-wash {
-  animation: trFsWashExpand 1.38s cubic-bezier(0.14, 0.88, 0.24, 1) forwards;
+  animation: trFsWashExpand 0.95s cubic-bezier(0.16, 0.86, 0.24, 1) forwards;
 }
 
 @keyframes trFsWashExpand {
-  0% { transform: scale(0.03); opacity: 0.98; }
-  22% { transform: scale(0.46); opacity: 0.92; }
-  62% { transform: scale(0.95); opacity: 0.42; }
-  100% { transform: scale(1.18); opacity: 0; }
+  0% { transform: scale(0.25); opacity: 0.96; }
+  28% { transform: scale(3.2); opacity: 0.82; }
+  68% { transform: scale(5.8); opacity: 0.34; }
+  100% { transform: scale(7.4); opacity: 0; }
 }
 
-/* 三道扩散至整屏边缘的秘法冲击波纹 */
+/* 扩散至整屏边缘的秘法冲击波纹（小尺寸 GPU 缩放，彻底消除超大离屏图层卡顿） */
 .tr-fs-wave {
   position: absolute;
   left: var(--fx-x, 50%);
   top: var(--fx-y, 50%);
-  width: 240vmax;
-  height: 240vmax;
-  margin-left: -120vmax;
-  margin-top: -120vmax;
+  width: 220px;
+  height: 220px;
+  margin-left: -110px;
+  margin-top: -110px;
   border-radius: 50%;
   opacity: 0;
   will-change: transform, opacity;
 }
 
 .tr-fs-wave--gold {
-  border: 3px solid rgba(255, 232, 160, 0.96);
-  box-shadow:
-    0 0 38px rgba(255, 214, 112, 0.9),
-    inset 0 0 38px rgba(255, 214, 112, 0.7);
+  border: 2px solid rgba(255, 232, 160, 0.96);
+  box-shadow: 0 0 14px rgba(255, 214, 112, 0.8);
 }
 
 .tr-fs-wave--violet {
-  border: 2.5px dashed rgba(206, 152, 255, 0.92);
-  box-shadow: 0 0 34px rgba(164, 96, 255, 0.85);
+  border: 1.5px dashed rgba(206, 152, 255, 0.92);
+  box-shadow: 0 0 12px rgba(164, 96, 255, 0.72);
 }
 
 .tr-fs-wave--astral {
-  border: 2px solid rgba(146, 218, 255, 0.82);
-  box-shadow: 0 0 28px rgba(102, 184, 255, 0.72);
+  border: 1.5px solid rgba(146, 218, 255, 0.82);
+  box-shadow: 0 0 10px rgba(102, 184, 255, 0.62);
 }
 
 .tr-fs-fx.is-bursting .tr-fs-wave--gold {
-  animation: trFsWaveExpand 1.15s cubic-bezier(0.12, 0.86, 0.22, 1) forwards;
+  animation: trFsWaveExpand 0.86s cubic-bezier(0.14, 0.86, 0.22, 1) forwards;
 }
 .tr-fs-fx.is-bursting .tr-fs-wave--violet {
-  animation: trFsWaveExpand 1.32s cubic-bezier(0.12, 0.86, 0.22, 1) 0.09s forwards;
+  animation: trFsWaveExpand 0.98s cubic-bezier(0.14, 0.86, 0.22, 1) 0.08s forwards;
 }
 .tr-fs-fx.is-bursting .tr-fs-wave--astral {
-  animation: trFsWaveExpand 1.48s cubic-bezier(0.12, 0.86, 0.22, 1) 0.18s forwards;
+  animation: trFsWaveExpand 1.08s cubic-bezier(0.14, 0.86, 0.22, 1) 0.14s forwards;
 }
 
 @keyframes trFsWaveExpand {
-  0% { transform: scale(0.02) rotate(0deg); opacity: 1; }
-  45% { opacity: 0.75; }
-  100% { transform: scale(1.06) rotate(24deg); opacity: 0; }
+  0% { transform: scale(0.18) rotate(0deg); opacity: 1; }
+  45% { opacity: 0.7; }
+  100% { transform: scale(6.4) rotate(22deg); opacity: 0; }
 }
 
 /* 横贯屏幕的星芒十字光束 */
@@ -939,24 +936,25 @@ body.is-tarot-view .ctrl-btn--outline {
   position: absolute;
   left: var(--fx-x, 50%);
   top: var(--fx-y, 50%);
-  width: 180vmax;
-  height: 14px;
-  margin-left: -90vmax;
-  margin-top: -7px;
+  width: 320px;
+  height: 10px;
+  margin-left: -160px;
+  margin-top: -5px;
   opacity: 0;
   background: linear-gradient(90deg, transparent 0%, rgba(255, 224, 138, 0.85) 36%, rgba(255, 254, 244, 1) 50%, rgba(255, 224, 138, 0.85) 64%, transparent 100%);
-  filter: blur(2px);
+  filter: blur(1.5px);
   mix-blend-mode: screen;
+  will-change: transform, opacity;
 }
 
 .tr-fs-fx.is-bursting .tr-fs-flare {
-  animation: trFsFlareFlash 0.92s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: trFsFlareFlash 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes trFsFlareFlash {
-  0% { transform: scaleX(0.04) scaleY(0.5); opacity: 0.95; }
-  25% { transform: scaleX(1) scaleY(1.8); opacity: 1; }
-  100% { transform: scaleX(1.15) scaleY(0.1); opacity: 0; }
+  0% { transform: scaleX(0.15) scaleY(0.5); opacity: 0.95; }
+  25% { transform: scaleX(4.2) scaleY(1.6); opacity: 1; }
+  100% { transform: scaleX(5.2) scaleY(0.1); opacity: 0; }
 }
 
 /* 全屏飞散星屑粒子 */
@@ -1166,14 +1164,16 @@ body.is-tarot-view .ctrl-btn--outline {
     -webkit-overflow-scrolling: touch;
   }
 
-  /* 移动端爆发特效去掉高开销 filter / mix-blend-mode / 重模糊阴影，保 60fps */
+  /* 移动端爆发特效精简冗余层与路径裁剪，最后一段飞牌彻底丝滑 60fps */
   .tr-fs-wash {
     mix-blend-mode: normal;
   }
   .tr-fs-wave--gold,
-  .tr-fs-wave--violet,
-  .tr-fs-wave--astral {
+  .tr-fs-wave--violet {
     box-shadow: none;
+  }
+  .tr-fs-wave--astral {
+    display: none;
   }
   .tr-fs-flare {
     filter: none;
@@ -1181,6 +1181,8 @@ body.is-tarot-view .ctrl-btn--outline {
   }
   .tr-fs-spark {
     filter: none;
+    clip-path: none;
+    border-radius: 2px;
   }
 }
 

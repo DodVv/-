@@ -162,7 +162,7 @@
     if (sparksHost) {
       var colors = ['#fff5cc', '#ffe082', '#6ee4ff', '#cf92ff', '#ff8cb8'];
       var maxDist = Math.hypot(window.innerWidth, window.innerHeight) * 0.7;
-      var sparkTotal = isMobileViewport() ? 20 : 48;
+      var sparkTotal = isMobileViewport() ? 14 : 44;
       var html = '';
       for (var i = 0; i < sparkTotal; i++) {
         var ang = (i / sparkTotal) * Math.PI * 2 + (Math.random() - 0.5) * 0.14;
@@ -179,15 +179,16 @@
     }
 
     fx.classList.remove('is-bursting');
-    void fx.offsetWidth;
-    fx.classList.add('is-bursting');
+    requestAnimationFrame(function () {
+      if (fsFxEl) fsFxEl.classList.add('is-bursting');
+    });
 
     if (fsBurstTimer) clearTimeout(fsBurstTimer);
     fsBurstTimer = setTimeout(function () {
       if (fsFxEl) fsFxEl.classList.remove('is-bursting');
       var sh = document.getElementById('trFsSparks');
       if (sh) sh.innerHTML = '';
-    }, 1650);
+    }, 1250);
   }
 
   function escHtml(str) {
@@ -471,26 +472,39 @@
     var slots = activeMountEl ? activeMountEl.querySelectorAll('.tr-card-slot') : [];
     if (!slots.length) return;
 
+    // 第一阶段：批量读取全部布局坐标（零读写交替，彻底避免 Forced Synchronous Layout）
     var orbRect = orbBtn ? orbBtn.getBoundingClientRect() : null;
     var orbCx = orbRect ? orbRect.left + orbRect.width / 2 : window.innerWidth / 2;
     var orbCy = orbRect ? orbRect.top + orbRect.height * 0.48 : 220;
-
+    var measures = [];
     for (var i = 0; i < slots.length; i++) {
-      (function (slot, idx) {
-        var r = slot.getBoundingClientRect();
-        var dx = orbCx - (r.left + r.width / 2);
-        var dy = orbCy - (r.top + r.height / 2);
-        var rot = (idx - (slots.length - 1) / 2) * 14;
-
-        slot.classList.add('is-flying');
-        slot.style.transform = 'translate3d(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px,0) scale(0.16) rotate(' + rot + 'deg)';
-
-        setTimeout(function () {
-          slot.classList.remove('is-flying');
-          slot.classList.add('is-landed');
-        }, 75 + idx * 145);
-      })(slots[i], i);
+      var r = slots[i].getBoundingClientRect();
+      measures.push({
+        slot: slots[i],
+        dx: orbCx - (r.left + r.width / 2),
+        dy: orbCy - (r.top + r.height / 2),
+        rot: (i - (slots.length - 1) / 2) * 14
+      });
     }
+
+    // 第二阶段：批量写入初始飞出位置
+    for (var j = 0; j < measures.length; j++) {
+      var m = measures[j];
+      m.slot.classList.add('is-flying');
+      m.slot.style.transform = 'translate3d(' + m.dx.toFixed(1) + 'px,' + m.dy.toFixed(1) + 'px,0) scale(0.18) rotate(' + m.rot + 'deg)';
+    }
+
+    // 第三阶段：下一帧依次丝滑飞出落位
+    requestAnimationFrame(function () {
+      for (var k = 0; k < measures.length; k++) {
+        (function (slot, idx) {
+          setTimeout(function () {
+            slot.classList.remove('is-flying');
+            slot.classList.add('is-landed');
+          }, 45 + idx * 120);
+        })(measures[k].slot, k);
+      }
+    });
   }
 
   function triggerSummonDraw() {
@@ -518,7 +532,7 @@
       state.loadingDraw = false;
       state.reading = res;
       state.revealed = {};
-      orbAnim.burst = 1;
+      if (orbAnim.burst < 0.35) orbAnim.burst = 0.55;
       if (activeMountEl) {
         renderBoardOnly(true);
       }
@@ -684,11 +698,8 @@
     var hasReading = Boolean(state.reading && Array.isArray(state.reading.cards) && state.reading.cards.length);
     if (altarEl) {
       altarEl.classList.toggle('is-compact', hasReading);
-      if (orbAnim.instance3d) {
-        setTimeout(function () {
-          if (orbAnim.instance3d) orbAnim.instance3d.resize();
-        }, 460);
-      }
+      // 仅刷新锚点坐标，绝不在飞牌期间调用 renderer.setSize() 重建 WebGL 帧缓冲！
+      anchorDirty = true;
     }
     if (boardHost) {
       boardHost.innerHTML = buildBoardSectionHtml();
