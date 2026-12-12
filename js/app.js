@@ -443,12 +443,17 @@
     if (scroll) scroll.scrollTop = 0;
     mount.classList.remove('is-folio-turn');
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // 移动端直接跳过翻页强制重排动画，保证跳转首帧零卡顿
+    if (window.innerWidth <= 820 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) return;
     mount.getBoundingClientRect(); // Restart only on explicit navigation, not result/form rerenders.
     mount.classList.add('is-folio-turn');
   }
 
+  var viewSwitchSeq = 0;
+
   function switchView(nextView, fromHand) {
     var previousView = State.data.view;
+    var seq = ++viewSwitchSeq;
     if (previousView === 'portal' && nextView !== 'portal') {
       portalReturnFocus = viewPortal.contains(document.activeElement) ? document.activeElement : null;
     }
@@ -460,46 +465,24 @@
       if (ZQK.TarotPanel && ZQK.TarotPanel.unmount) ZQK.TarotPanel.unmount();
     }
     State.set({ view: nextView, activeHand: nextView === 'portal' ? null : (fromHand || (nextView === 'qimen' ? 'left' : nextView === 'strategy' ? 'right' : null)) });
-    viewPortal.classList.add('is-active');
-    viewPortal.classList.toggle('has-floating-sheet', nextView !== 'portal');
+
+    // 切离首页时立即停止底层 2K 双掌画布抢占主线程与 GPU
+    if (nextView !== 'portal') {
+      portalAnimUntil = 0;
+    }
 
     if (nextView === 'qimen') {
       setPalmOrigin(viewQimen, fromHand || 'left');
-      renderQimenWorkspace();
-      if (qimenUi.tab === 'ziwei' && !ziweiUi.chartData && !ziweiUi.loadingChart && ApiClient) {
-        runZiweiChart(false);
-        loadZiweiHistory();
-      } else if (qimenUi.tab === 'ziwei' && ApiClient) {
-        loadZiweiHistory();
-      }
     } else if (nextView === 'strategy') {
       setPalmOrigin(viewStrategy, fromHand || 'right');
-      renderStrategyWorkspace();
-      if (strategyUi.tab === 'today') {
-        loadTodayGuides();
-      } else if (strategyUi.tab === 'history') {
-        loadGuideHistory();
-      } else if (ApiClient && ApiClient.getConfig().mode === 'live' && strategyUi.source !== 'live' && !strategyUi.loading) {
-        runStrategyQuery();
-      }
-    } else if (nextView === 'tarot') {
-      if (viewTarot) {
-        viewTarot.style.setProperty('--palm-dx', '0px');
-        viewTarot.style.setProperty('--palm-dy', '-24px');
-      }
-      if (tarotMount && ZQK.TarotPanel && typeof ZQK.TarotPanel.mount === 'function') {
-        ZQK.TarotPanel.mount(tarotMount, {
-          onBridgeToGuide: function (summaryText) {
-            strategyUi.bridge = null;
-            strategyUi.tab = 'ask';
-            strategyUi.customQuery = summaryText;
-            strategyUi.source = 'pending';
-            switchView('strategy', 'right');
-          }
-        });
-      }
+    } else if (nextView === 'tarot' && viewTarot) {
+      viewTarot.style.setProperty('--palm-dx', '0px');
+      viewTarot.style.setProperty('--palm-dy', '-18px');
     }
 
+    // 1. 先立即切换视图类名，让纯 GPU 进场动画在首帧 (<2ms) 丝滑启动
+    viewPortal.classList.add('is-active');
+    viewPortal.classList.toggle('has-floating-sheet', nextView !== 'portal');
     viewQimen.classList.toggle('is-active', nextView === 'qimen');
     viewStrategy.classList.toggle('is-active', nextView === 'strategy');
     viewQimen.inert = nextView !== 'qimen';
@@ -510,17 +493,57 @@
       viewTarot.inert = nextView !== 'tarot';
     }
     document.body.classList.toggle('is-tarot-view', nextView === 'tarot');
-    if (previousView !== nextView) {
-      if (nextView === 'portal') {
+
+    if (nextView === 'portal') {
+      if (previousView !== nextView) {
         if (portalReturnFocus && portalReturnFocus.isConnected) portalReturnFocus.focus({ preventScroll: true });
         portalReturnFocus = null;
-      } else if (nextView === 'qimen' || nextView === 'strategy') {
+      }
+      return;
+    }
+
+    // 2. 将重型工作台渲染 / 3D WebGL 挂载延后到进场动画启动后的下一帧，彻底消除跳转首帧卡死
+    requestAnimationFrame(function () {
+      if (seq !== viewSwitchSeq) return;
+      if (nextView === 'qimen') {
+        renderQimenWorkspace();
+        if (qimenUi.tab === 'ziwei' && !ziweiUi.chartData && !ziweiUi.loadingChart && ApiClient) {
+          runZiweiChart(false);
+          loadZiweiHistory();
+        } else if (qimenUi.tab === 'ziwei' && ApiClient) {
+          loadZiweiHistory();
+        }
+      } else if (nextView === 'strategy') {
+        renderStrategyWorkspace();
+        if (strategyUi.tab === 'today') {
+          loadTodayGuides();
+        } else if (strategyUi.tab === 'history') {
+          loadGuideHistory();
+        } else if (ApiClient && ApiClient.getConfig().mode === 'live' && strategyUi.source !== 'live' && !strategyUi.loading) {
+          runStrategyQuery();
+        }
+      } else if (nextView === 'tarot') {
+        if (tarotMount && ZQK.TarotPanel && typeof ZQK.TarotPanel.mount === 'function') {
+          ZQK.TarotPanel.mount(tarotMount, {
+            defer3dMs: 180,
+            onBridgeToGuide: function (summaryText) {
+              strategyUi.bridge = null;
+              strategyUi.tab = 'ask';
+              strategyUi.customQuery = summaryText;
+              strategyUi.source = 'pending';
+              switchView('strategy', 'right');
+            }
+          });
+        }
+      }
+
+      if (previousView !== nextView && (nextView === 'qimen' || nextView === 'strategy')) {
         var mount = document.getElementById(nextView === 'qimen' ? 'qimenWorkspaceMount' : 'strategyWorkspaceMount');
         var heading = nextView === 'qimen' ? leftWsHeading : rightWsHeading;
         turnWorkspaceFolio(mount);
         if (heading) heading.focus({ preventScroll: true });
       }
-    }
+    });
   }
 
   var portalAnimUntil = 0;
@@ -563,8 +586,8 @@
       }
     }
 
-    // 保持底层手掌继续渲染 560ms，让展掌在浮页弹出背后完整收尾
-    portalAnimUntil = performance.now() + 560;
+    // 跳转子页后立即让出渲染资源给目标页，不再底层并行狂画 2K 双掌导致卡顿
+    portalAnimUntil = 0;
     transitionVeil.classList.remove('is-entering');
 
     var targetView = (route && route.view) || (hand === 'left' ? 'qimen' : 'strategy');
@@ -4009,10 +4032,12 @@
     });
   }
 
+  var lastOrbitW = 0;
+  var lastOrbitH = 0;
   function stepCelestialOrbit(dt) {
     if (!portalCelestialOrbit || !btnPortalCelestial) return;
-    var w = portalCelestialOrbit.clientWidth || window.innerWidth;
-    var h = portalCelestialOrbit.clientHeight || window.innerHeight;
+    var w = window.innerWidth || 390;
+    var h = window.innerHeight || 844;
     if (w < 10 || h < 10) return;
 
     var isCompact = w < 560;
@@ -4021,7 +4046,10 @@
     var rx = isCompact ? Math.min(w * 0.41, 170) : Math.min(w * 0.37, 430);
     var ry = isCompact ? Math.min(h * 0.22, 150) : Math.min(h * 0.31, 240);
 
-    if (portalOrbitRing) {
+    // 仅在窗口尺寸变化时更新轨道环布局尺寸，避免 60fps 每帧触发回流
+    if (portalOrbitRing && (w !== lastOrbitW || h !== lastOrbitH)) {
+      lastOrbitW = w;
+      lastOrbitH = h;
       portalOrbitRing.style.left = cx.toFixed(1) + 'px';
       portalOrbitRing.style.top = cy.toFixed(1) + 'px';
       portalOrbitRing.style.width = (rx * 2).toFixed(1) + 'px';

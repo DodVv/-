@@ -52,6 +52,7 @@
   var fsFxEl = null;
   var fsOrbCanvasEl = null;
   var fsBurstTimer = 0;
+  var deferOrbTimer = 0;
   var resizeHandler = null;
   var scrollSyncHandler = null;
   var anchorDirty = true;
@@ -201,6 +202,10 @@
   }
 
   function destroyOrb3d() {
+    if (deferOrbTimer) {
+      clearTimeout(deferOrbTimer);
+      deferOrbTimer = 0;
+    }
     if (orbAnim.rafId) {
       cancelAnimationFrame(orbAnim.rafId);
       orbAnim.rafId = 0;
@@ -757,8 +762,23 @@
 
     bindTopEvents();
     bindBoardEvents();
-    initOrb3d();
     updateOrbHud();
+
+    // 跳转进场期间延后初始化 3D WebGL（避开页面滑入动画，彻底消除主页跳塔罗首帧卡顿）
+    if (deferOrbTimer) {
+      clearTimeout(deferOrbTimer);
+      deferOrbTimer = 0;
+    }
+    var delayMs = (render._defer3dMs || 0);
+    render._defer3dMs = 0;
+    if (delayMs > 0) {
+      deferOrbTimer = setTimeout(function () {
+        deferOrbTimer = 0;
+        if (activeMountEl) initOrb3d();
+      }, delayMs);
+    } else {
+      initOrb3d();
+    }
   }
 
   function bindTopEvents() {
@@ -954,6 +974,7 @@
   function mount(containerEl, opts) {
     activeMountEl = containerEl;
     activeOnBridge = (opts && typeof opts.onBridgeToGuide === 'function') ? opts.onBridgeToGuide : null;
+    render._defer3dMs = (opts && typeof opts.defer3dMs === 'number') ? opts.defer3dMs : 0;
     ensureFullscreenFx();
     loadSpreadsIfNeeded();
     render();

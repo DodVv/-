@@ -190,21 +190,21 @@ body[data-viewport="mobile"] .mobile-notch {
   opacity: 0;
   pointer-events: none;
   transform: scale(0.985);
-  transition: opacity 0.42s var(--ease-spring), transform 0.42s var(--ease-spring);
+  transition: opacity 0.32s var(--ease-spring), transform 0.32s var(--ease-spring);
 }
 
-/* 工作台子页面：从对应手掌掌心坐标丝滑缩放绽放而出，归掌时顺滑收拢回掌心 */
+/* 工作台子页面：纯 GPU 合成（仅动画 transform + opacity，去除 border-radius 逐帧裁剪重绘） */
 .workspace-layer {
   opacity: 0;
+  visibility: hidden;
   transform-origin: center center;
-  transform: translate3d(var(--palm-dx, 0px), var(--palm-dy, 0px), 0) scale(0.14);
-  border-radius: 36px;
+  transform: translate3d(var(--palm-dx, 0px), var(--palm-dy, 0px), 0) scale(0.88);
   overflow: hidden;
   will-change: transform, opacity;
   transition:
-    transform 0.56s cubic-bezier(0.19, 1, 0.22, 1),
-    opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    border-radius 0.52s cubic-bezier(0.19, 1, 0.22, 1);
+    transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0.36s;
 }
 
 .view-layer.is-active {
@@ -215,16 +215,42 @@ body[data-viewport="mobile"] .mobile-notch {
 
 .workspace-layer.is-active {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
   transform: translate3d(0, 0, 0) scale(1);
-  border-radius: 0;
+  transition:
+    transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0s;
+}
+
+@media (max-width: 760px), (pointer: coarse) and (max-width: 960px) {
+  .workspace-layer {
+    transform: translate3d(0, 22px, 0) scale(0.97);
+    transition:
+      transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.22s ease-out,
+      visibility 0s linear 0.26s;
+  }
+  .workspace-layer.is-active {
+    transform: translate3d(0, 0, 0) scale(1);
+    transition:
+      transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.2s ease-out,
+      visibility 0s linear 0s;
+  }
+  .drawer-backdrop,
+  .segmented-group,
+  .ctrl-btn--outline {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .workspace-layer {
     transform: scale(0.98);
-    border-radius: 0;
-    transition: opacity 0.2s ease, transform 0.2s ease;
+    transition: opacity 0.18s ease, transform 0.18s ease, visibility 0s linear 0.18s;
   }
 }
 
@@ -240,10 +266,11 @@ body[data-viewport="mobile"] .mobile-notch {
 .portal-layer.has-floating-sheet .v1-center-crest,
 .portal-layer.has-floating-sheet .charge-badge,
 .portal-layer.has-floating-sheet .mobile-summon-dock,
-.portal-layer.has-floating-sheet .v1-celestial-arcs {
+.portal-layer.has-floating-sheet .v1-celestial-arcs,
+.portal-layer.has-floating-sheet .portal-celestial-orbit {
   opacity: 0 !important;
   pointer-events: none !important;
-  transition: opacity 0.36s ease;
+  transition: opacity 0.22s ease;
 }
 
 .portal-layer.has-floating-sheet .hand-hotspot {
