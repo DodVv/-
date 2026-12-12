@@ -575,19 +575,35 @@
     });
   }
 
-  // 昼览/夜观主题切换
+  // 昼览/夜观主题切换（支持主站 iframe 嵌入同步与 ?embed=1 隐藏返回链接）
   var themeBtns = document.querySelectorAll('[data-set-theme]');
+  function applyColorMode(mode) {
+    var m = mode === 'night' ? 'night' : 'day';
+    document.body.setAttribute('data-color-mode', m);
+    for (var k = 0; k < themeBtns.length; k++) {
+      themeBtns[k].classList.toggle('is-active', themeBtns[k].getAttribute('data-set-theme') === m);
+    }
+    if (ctrl) ctrl.setTheme(m);
+  }
   for (var t = 0; t < themeBtns.length; t++) {
     themeBtns[t].addEventListener('click', function () {
-      var mode = this.getAttribute('data-set-theme') === 'night' ? 'night' : 'day';
-      document.body.setAttribute('data-color-mode', mode);
-      for (var k = 0; k < themeBtns.length; k++) {
-        themeBtns[k].classList.toggle('is-active', themeBtns[k].getAttribute('data-set-theme') === mode);
-      }
-      if (ctrl) ctrl.setTheme(mode);
+      applyColorMode(this.getAttribute('data-set-theme'));
       playRatchet(0.8);
     });
   }
+  try {
+    var sp = new URLSearchParams(global.location.search || '');
+    if (sp.get('embed') === '1') {
+      var backLink = document.querySelector('.zw2-back-link');
+      if (backLink) backLink.style.display = 'none';
+    }
+    if (sp.get('theme') === 'night') applyColorMode('night');
+  } catch (_) {}
+  global.addEventListener('message', function (ev) {
+    if (ev && ev.data && ev.data.type === 'zqk-theme') {
+      applyColorMode(ev.data.mode);
+    }
+  });
 
   // 清音开关
   if (audioBtn) {

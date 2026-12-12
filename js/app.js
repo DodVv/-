@@ -2833,7 +2833,18 @@
 
     if (qimenUi.tab === 'ziwei') {
       destroyLiuyaoStage();
-      renderZiweiWorkspace();
+      var colorMode = document.body.getAttribute('data-color-mode') === 'night' ? 'night' : 'day';
+      var existingFrame = qimenMount.querySelector('#zw2EmbedFrame');
+      if (existingFrame) {
+        if (existingFrame.contentWindow) {
+          existingFrame.contentWindow.postMessage({ type: 'zqk-theme', mode: colorMode }, '*');
+        }
+        return;
+      }
+      qimenMount.innerHTML =
+        '<iframe id="zw2EmbedFrame" src="ziwei-v2.html?embed=1&theme=' + colorMode + '" ' +
+        'title="紫微经折 · 宋画对角压韵罗盘" ' +
+        'style="width:100%;height:calc(100dvh - 118px);min-height:620px;border:0;display:block;border-radius:10px;overflow:hidden;background:transparent;"></iframe>';
       return;
     }
 
