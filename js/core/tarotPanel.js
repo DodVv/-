@@ -53,6 +53,41 @@
   var fsOrbCanvasEl = null;
   var fsBurstTimer = 0;
   var resizeHandler = null;
+  var scrollSyncHandler = null;
+  var anchorDirty = true;
+  var cachedAnchor = { x: 0, y: 0, h: 180, inView: true };
+  var hudCache = {
+    isAwake: null,
+    holding: null,
+    isCharging: null,
+    meterVis: null,
+    pct: -1,
+    hint: '',
+    veilOp: ''
+  };
+
+  function resetHudCache() {
+    hudCache.isAwake = null;
+    hudCache.holding = null;
+    hudCache.isCharging = null;
+    hudCache.meterVis = null;
+    hudCache.pct = -1;
+    hudCache.hint = '';
+    hudCache.veilOp = '';
+    anchorDirty = true;
+  }
+
+  function haptic(ms) {
+    try {
+      if (navigator && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(ms || 12);
+      }
+    } catch (_) {}
+  }
+
+  function isMobileViewport() {
+    return (window.innerWidth || 1280) <= 820 || !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  }
 
   function ensureFullscreenOrbCanvas() {
     if (fsOrbCanvasEl && document.body.contains(fsOrbCanvasEl)) return fsOrbCanvasEl;
@@ -67,6 +102,11 @@
     if (resizeHandler) {
       window.removeEventListener('resize', resizeHandler);
       resizeHandler = null;
+    }
+    if (scrollSyncHandler) {
+      var scroller = document.querySelector('#viewTarot .tr-workspace-scroll');
+      if (scroller) scroller.removeEventListener('scroll', scrollSyncHandler);
+      scrollSyncHandler = null;
     }
     if (fsOrbCanvasEl && fsOrbCanvasEl.parentNode) {
       fsOrbCanvasEl.parentNode.removeChild(fsOrbCanvasEl);
@@ -122,15 +162,16 @@
     if (sparksHost) {
       var colors = ['#fff5cc', '#ffe082', '#6ee4ff', '#cf92ff', '#ff8cb8'];
       var maxDist = Math.hypot(window.innerWidth, window.innerHeight) * 0.7;
+      var sparkTotal = isMobileViewport() ? 20 : 48;
       var html = '';
-      for (var i = 0; i < 52; i++) {
-        var ang = (i / 52) * Math.PI * 2 + (Math.random() - 0.5) * 0.14;
+      for (var i = 0; i < sparkTotal; i++) {
+        var ang = (i / sparkTotal) * Math.PI * 2 + (Math.random() - 0.5) * 0.14;
         var dist = maxDist * (0.32 + Math.random() * 0.68);
         var dx = (Math.cos(ang) * dist).toFixed(1) + 'px';
         var dy = (Math.sin(ang) * dist).toFixed(1) + 'px';
-        var size = (7 + Math.random() * 9).toFixed(1) + 'px';
-        var dur = (0.82 + Math.random() * 0.62).toFixed(2) + 's';
-        var delay = (Math.random() * 0.12).toFixed(2) + 's';
+        var size = (7 + Math.random() * 8).toFixed(1) + 'px';
+        var dur = (0.78 + Math.random() * 0.52).toFixed(2) + 's';
+        var delay = (Math.random() * 0.1).toFixed(2) + 's';
         var col = colors[i % colors.length];
         html += '<span class="tr-fs-spark" style="--sp-dx:' + dx + ';--sp-dy:' + dy + ';--sp-size:' + size + ';--sp-dur:' + dur + ';--sp-delay:' + delay + ';--sp-col:' + col + ';"></span>';
       }
@@ -172,87 +213,145 @@
   }
 
   function updateOrbHud() {
-    var stageEl = activeMountEl ? activeMountEl.querySelector('.tr-stage') : null;
-    var assemblyEl = document.getElementById('trOrbAssembly');
-    var meterEl = document.getElementById('trChargeMeter');
-    var fillEl = document.getElementById('trChargeFill');
-    var hintEl = document.getElementById('trOrbHint');
-
     var isCharging = orbAnim.holding || orbAnim.charge > 0.08;
     var isAwake = orbAnim.awake || isCharging || orbAnim.burst > 0.05;
+    var pct = Math.min(100, Math.round(orbAnim.charge * 100));
+    var meterVis = orbAnim.holding || orbAnim.charge > 0.02;
 
-    if (stageEl) {
-      stageEl.classList.toggle('is-orb-awake', isAwake);
-      stageEl.classList.toggle('is-orb-charging', orbAnim.holding);
-    }
-    if (assemblyEl) {
-      assemblyEl.classList.toggle('is-awake', isAwake);
-      assemblyEl.classList.toggle('is-charging', isCharging);
-    }
-    if (meterEl && fillEl) {
-      meterEl.classList.toggle('is-visible', orbAnim.holding || orbAnim.charge > 0.02);
-      fillEl.style.width = Math.min(100, Math.round(orbAnim.charge * 100)) + '%';
-    }
-    var veilEl = document.getElementById('trFsChargeVeil');
-    if (veilEl && fsFxEl) {
-      if (orbAnim.holding || orbAnim.charge > 0.02) {
-        var center = getOrbScreenCenter();
-        fsFxEl.style.setProperty('--fx-x', center.x.toFixed(1) + 'px');
-        fsFxEl.style.setProperty('--fx-y', center.y.toFixed(1) + 'px');
-        veilEl.style.opacity = String(Math.min(0.92, orbAnim.charge * 0.92));
-      } else {
-        veilEl.style.opacity = '0';
+    if (hudCache.isAwake !== isAwake || hudCache.holding !== orbAnim.holding) {
+      var stageEl = activeMountEl ? activeMountEl.querySelector('.tr-stage') : null;
+      if (stageEl) {
+        stageEl.classList.toggle('is-orb-awake', isAwake);
+        stageEl.classList.toggle('is-orb-charging', orbAnim.holding);
       }
+      hudCache.isAwake = isAwake;
+      hudCache.holding = orbAnim.holding;
     }
-    if (hintEl) {
-      if (state.loadingDraw) {
-        hintEl.textContent = '黄道星环共鸣中，正在从球心唤出命定之牌…';
-      } else if (orbAnim.holding) {
-        var pct = Math.min(100, Math.round(orbAnim.charge * 100));
-        hintEl.textContent = pct >= 25
-          ? ('星雾涌动 · 符文共鸣 ' + pct + '%（松手即可飞牌）')
-          : ('黄道十二宫与符文浮现中… ' + pct + '%');
-      } else if (orbAnim.awake) {
-        hintEl.textContent = state.reading
-          ? '星环已唤醒 · 长按或轻触水晶球重新抽牌，或点击下方卡牌翻面'
-          : '黄道与符文已浮现 · 再次点击或长按水晶球即可飞出命定之牌';
-      } else if (state.reading) {
-        hintEl.textContent = '轻触或长按水晶球重新占卜 · 点击下方卡牌翻面';
-      } else {
-        hintEl.textContent = '轻触水晶球唤醒黄道与神秘学符文 · 长按松手飞出卡牌';
+
+    if (hudCache.isCharging !== isCharging) {
+      var assemblyEl = document.getElementById('trOrbAssembly');
+      if (assemblyEl) {
+        assemblyEl.classList.toggle('is-awake', isAwake);
+        assemblyEl.classList.toggle('is-charging', isCharging);
       }
+      hudCache.isCharging = isCharging;
     }
+
+    if (hudCache.meterVis !== meterVis || hudCache.pct !== pct) {
+      var meterEl = document.getElementById('trChargeMeter');
+      var fillEl = document.getElementById('trChargeFill');
+      if (meterEl && fillEl) {
+        if (hudCache.meterVis !== meterVis) {
+          meterEl.classList.toggle('is-visible', meterVis);
+        }
+        fillEl.style.width = pct + '%';
+      }
+      hudCache.meterVis = meterVis;
+      hudCache.pct = pct;
+    }
+
+    var nextVeilOp = meterVis ? String(Math.min(0.9, Math.round(orbAnim.charge * 90) / 100)) : '0';
+    if (hudCache.veilOp !== nextVeilOp) {
+      var veilEl = document.getElementById('trFsChargeVeil');
+      if (veilEl && fsFxEl) {
+        if (meterVis && cachedAnchor.x > 0) {
+          fsFxEl.style.setProperty('--fx-x', cachedAnchor.x.toFixed(1) + 'px');
+          fsFxEl.style.setProperty('--fx-y', cachedAnchor.y.toFixed(1) + 'px');
+        }
+        veilEl.style.opacity = nextVeilOp;
+      }
+      hudCache.veilOp = nextVeilOp;
+    }
+
+    var nextHint = '';
+    if (state.loadingDraw) {
+      nextHint = '黄道星环共鸣中，正在从球心唤出命定之牌…';
+    } else if (orbAnim.holding) {
+      nextHint = pct >= 25
+        ? ('星雾涌动 · 符文共鸣 ' + pct + '%（松手即可飞牌）')
+        : ('黄道十二宫与符文浮现中… ' + pct + '%');
+    } else if (orbAnim.awake) {
+      nextHint = state.reading
+        ? '星环已唤醒 · 长按或轻触水晶球重新抽牌，或点击下方卡牌翻面'
+        : '黄道与符文已浮现 · 再次点击或长按水晶球即可飞出命定之牌';
+    } else if (state.reading) {
+      nextHint = '轻触或长按水晶球重新占卜 · 点击下方卡牌翻面';
+    } else {
+      nextHint = '轻触水晶球唤醒黄道与神秘学符文 · 长按松手飞出卡牌';
+    }
+
+    if (hudCache.hint !== nextHint) {
+      var hintEl = document.getElementById('trOrbHint');
+      if (hintEl) hintEl.textContent = nextHint;
+      hudCache.hint = nextHint;
+    }
+  }
+
+  function refreshOrbAnchor() {
+    var orbBtn = document.getElementById('trOrbBtn');
+    if (!orbBtn) {
+      cachedAnchor.inView = false;
+      return;
+    }
+    var rect = orbBtn.getBoundingClientRect();
+    cachedAnchor.x = rect.left + rect.width / 2;
+    cachedAnchor.y = rect.top + rect.height * 0.5;
+    cachedAnchor.h = rect.height;
+    cachedAnchor.inView = rect.width > 0 && rect.bottom > -80 && rect.top < (window.innerHeight + 80);
+    anchorDirty = false;
   }
 
   function initOrb3d() {
     destroyOrb3d();
+    resetHudCache();
     var canvas = ensureFullscreenOrbCanvas();
     if (!canvas) return;
     if (ZQK.TarotOrb3D && typeof ZQK.TarotOrb3D.create === 'function') {
       orbAnim.instance3d = ZQK.TarotOrb3D.create(canvas);
     }
     resizeHandler = function () {
+      anchorDirty = true;
       if (orbAnim.instance3d) orbAnim.instance3d.resize();
     };
     window.addEventListener('resize', resizeHandler);
+
+    scrollSyncHandler = function () {
+      anchorDirty = true;
+    };
+    var scroller = document.querySelector('#viewTarot .tr-workspace-scroll');
+    if (scroller) scroller.addEventListener('scroll', scrollSyncHandler, { passive: true });
+
     orbAnim.lastTs = 0;
+    var tickCount = 0;
 
     function tick(ts) {
       if (!activeMountEl) {
         orbAnim.rafId = 0;
         return;
       }
+      if (document.hidden) {
+        orbAnim.lastTs = 0;
+        orbAnim.rafId = requestAnimationFrame(tick);
+        return;
+      }
+
       var dt = orbAnim.lastTs ? Math.min(0.05, (ts - orbAnim.lastTs) / 1000) : 0.016;
       orbAnim.lastTs = ts;
+      tickCount += 1;
 
       if (orbAnim.holding && !state.loadingDraw) {
+        var prevCharge = orbAnim.charge;
         orbAnim.charge = Math.min(1, orbAnim.charge + (dt * 1000) / CHARGE_DURATION_MS);
+        if (prevCharge < MIN_HOLD_SUMMON && orbAnim.charge >= MIN_HOLD_SUMMON) {
+          haptic(16);
+        }
         if (orbAnim.charge >= 1 && !orbAnim.triggeredInHold) {
           orbAnim.triggeredInHold = true;
           orbAnim.holding = false;
+          haptic(28);
           triggerSummonDraw();
         }
-      } else if (!state.loadingDraw) {
+      } else if (!state.loadingDraw && orbAnim.charge > 0) {
         orbAnim.charge = Math.max(0, orbAnim.charge - dt * 1.65);
       }
 
@@ -260,20 +359,20 @@
         orbAnim.burst = Math.max(0, orbAnim.burst - dt * 1.15);
       }
 
+      // 仅在滚动、窗口变化或每 10 帧采样一次布局位置，彻底消除每帧同步重排
+      if (anchorDirty || (tickCount % 10 === 0)) {
+        refreshOrbAnchor();
+      }
+
       updateOrbHud();
 
       if (orbAnim.instance3d) {
-        var orbBtn = document.getElementById('trOrbBtn');
-        if (orbBtn) {
-          var rect = orbBtn.getBoundingClientRect();
-          var inView = rect.width > 0 && rect.bottom > -80 && rect.top < (window.innerHeight + 80);
-          orbAnim.instance3d.setAnchor(
-            rect.left + rect.width / 2,
-            rect.top + rect.height * 0.5,
-            rect.height,
-            inView
-          );
-        }
+        orbAnim.instance3d.setAnchor(
+          cachedAnchor.x,
+          cachedAnchor.y,
+          cachedAnchor.h,
+          cachedAnchor.inView
+        );
         orbAnim.instance3d.setState({
           holding: orbAnim.holding,
           awake: orbAnim.awake,
@@ -711,10 +810,13 @@
       var beginHold = function (ev) {
         if (ev && ev.button !== undefined && ev.button !== 0) return;
         if (state.loadingDraw) return;
+        if (ev && ev.cancelable) ev.preventDefault();
+        anchorDirty = true;
         orbAnim.wasAwakeBeforeDown = orbAnim.awake;
         orbAnim.awake = true;
         orbAnim.holding = true;
         orbAnim.triggeredInHold = false;
+        haptic(10);
         if (orbBtn.setPointerCapture && ev && ev.pointerId !== undefined) {
           try { orbBtn.setPointerCapture(ev.pointerId); } catch (_) {}
         }
@@ -731,6 +833,7 @@
         // 情况 3：首次轻触 -> 唤醒周身 3D 黄道与神秘学符文星环供欣赏，待再次点击或长按飞牌
         if (orbAnim.charge >= MIN_HOLD_SUMMON || orbAnim.wasAwakeBeforeDown) {
           orbAnim.triggeredInHold = true;
+          haptic(24);
           triggerSummonDraw();
         } else {
           orbAnim.awake = true;
@@ -738,6 +841,7 @@
         }
       };
 
+      orbBtn.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
       orbBtn.addEventListener('pointerdown', beginHold);
       orbBtn.addEventListener('pointerup', endHold);
       orbBtn.addEventListener('pointercancel', endHold);
@@ -754,6 +858,7 @@
         var idx = Number(this.getAttribute('data-tarot-flip'));
         if (state.revealed[idx]) return;
         state.revealed[idx] = true;
+        haptic(10);
         this.classList.add('is-flipped');
         if (allRevealed()) {
           var flipAllBtn = document.getElementById('btnTarotFlipAll');
