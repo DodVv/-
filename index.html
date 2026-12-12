@@ -72,8 +72,8 @@
 
         <div class="v1-only v1-side-plaque v1-side-plaque--left">
           <span class="v1-plaque-tag">LEFT PALM · 术数天机</span>
-          <div class="v1-plaque-title">紫微 · 六爻 · 奇门</div>
-          <div class="v1-plaque-desc">指节六铭直达紫微、玄龟六爻与奇门，<br/>掌心八卦对应八大命理专题。</div>
+          <div class="v1-plaque-title">紫微 · 六爻 · 小六壬</div>
+          <div class="v1-plaque-desc">指节六铭直达紫微、六爻、小六壬与塔罗，<br/>掌心八卦对应八大命理专题。</div>
         </div>
 
         <div class="v1-only v1-side-plaque v1-side-plaque--right">
@@ -166,9 +166,9 @@
           <canvas class="hand-canvas" id="canvasV1"></canvas>
 
           <!-- 左右手交互热区与蓄力提示徽章 -->
-          <button class="hand-hotspot" id="hotspotLeft" aria-label="选择左掌奇门观象，单击或长按攥拳进入">
+          <button class="hand-hotspot" id="hotspotLeft" aria-label="选择左掌术数天机，轻点收掌展卷进入">
             <span class="charge-badge charge-badge--left" id="badgeLeft">
-              <span class="badge-text">握左掌 · 奇门观象</span>
+              <span class="badge-text">握左掌 · 术数天机</span>
             </span>
           </button>
 
@@ -181,14 +181,14 @@
       </section>
 
       <!-- ================= 视图 2：左掌 · 术数天机无框星仪舞台 ================= -->
-      <section class="view-layer workspace-layer" id="viewQimen" aria-label="术数天机无框星仪舞台">
+      <section class="view-layer workspace-layer" id="viewQimen" aria-labelledby="leftWsHeading" inert>
         <div class="ws-backdrop" data-action="release-home" aria-hidden="true"></div>
         <div class="ws-cosmos-stage ws-cosmos-stage--qimen">
           <header class="workspace-header">
             <div class="ws-title-group">
               <span class="ws-seal-orb ws-seal-orb--qimen">天机</span>
               <div class="ws-title-meta">
-                <h2 class="ws-heading" id="leftWsHeading">紫微天盘</h2>
+                <h2 class="ws-heading" id="leftWsHeading" tabindex="-1">紫微天盘</h2>
                 <span class="ws-heading-sub" id="leftWsSub">LEFT PALM · 观象察微</span>
               </div>
             </div>
@@ -200,31 +200,32 @@
             <div class="ws-stage" id="qimenWorkspaceMount"></div>
           </div>
           <nav class="ws-arc-dock ws-arc-dock--qimen" id="leftWsNav" aria-label="左掌四器切换">
-            <button class="ws-arc-tab is-active" data-left-tab="ziwei">
+            <button class="ws-arc-tab is-active" data-left-tab="ziwei" data-folio-index="01" aria-pressed="true">
               <span class="arc-name">紫微经折</span>
             </button>
-            <button class="ws-arc-tab" data-left-tab="liuyao">
+            <button class="ws-arc-tab" data-left-tab="liuyao" data-folio-index="02" aria-pressed="false">
               <span class="arc-name">纸上六爻</span>
             </button>
-            <button class="ws-arc-tab" data-left-tab="qimen">
-              <span class="arc-name">奇门九宫</span>
+            <button class="ws-arc-tab" data-left-tab="xiaoliuren" data-folio-index="03" aria-pressed="false">
+              <span class="arc-name">掌上小六壬</span>
             </button>
-            <button class="ws-arc-tab" data-left-tab="face">
+            <button class="ws-arc-tab" data-left-tab="face" data-folio-index="04" aria-pressed="false">
               <span class="arc-name">观面相法</span>
             </button>
+
           </nav>
         </div>
       </section>
 
       <!-- ================= 视图 3：右掌 · 实事问策古卷案台 ================= -->
-      <section class="view-layer workspace-layer" id="viewStrategy" aria-label="实事问策古卷案台">
+      <section class="view-layer workspace-layer" id="viewStrategy" aria-labelledby="rightWsHeading" inert>
         <div class="ws-backdrop" data-action="release-home" aria-hidden="true"></div>
         <div class="ws-cosmos-stage ws-cosmos-stage--mao">
           <header class="workspace-header">
             <div class="ws-title-group">
               <span class="ws-seal-orb ws-seal-orb--mao">策论</span>
               <div class="ws-title-meta">
-                <h2 class="ws-heading" id="rightWsHeading">实事问策</h2>
+                <h2 class="ws-heading" id="rightWsHeading" tabindex="-1">实事问策</h2>
                 <span class="ws-heading-sub" id="rightWsSub">RIGHT PALM · 辩证破局</span>
               </div>
             </div>
@@ -236,13 +237,13 @@
             <div class="ws-stage" id="strategyWorkspaceMount"></div>
           </div>
           <nav class="ws-arc-dock ws-arc-dock--mao" id="rightWsNav" aria-label="右掌三卷切换">
-            <button class="ws-arc-tab is-active" data-right-tab="ask">
+            <button class="ws-arc-tab is-active" data-right-tab="ask" data-folio-index="01" aria-pressed="true">
               <span class="arc-name">破局定策</span>
             </button>
-            <button class="ws-arc-tab" data-right-tab="today">
+            <button class="ws-arc-tab" data-right-tab="today" data-folio-index="02" aria-pressed="false">
               <span class="arc-name">今日实践</span>
             </button>
-            <button class="ws-arc-tab" data-right-tab="history">
+            <button class="ws-arc-tab" data-right-tab="history" data-folio-index="03" aria-pressed="false">
               <span class="arc-name">问策档案</span>
             </button>
           </nav>
@@ -378,10 +379,10 @@
   <script defer src="js/core/facePanel.js?v=119"></script>
   <script defer src="js/core/tarotOrb3d.js?v=120"></script>
   <script defer src="js/core/tarotPanel.js?v=120"></script>
-  <script defer src="js/core/clenchController.js?v=107"></script>
+  <script defer src="js/core/clenchController.js?v=111"></script>
   <script defer src="js/v1/fontsV1.js?v=107"></script>
   <script defer src="js/v1/handTrack.js?v=107"></script>
-  <script defer src="js/v1/handArtV1.js?v=108"></script>
-  <script defer src="js/app.js?v=119"></script>
+  <script defer src="js/v1/handArtV1.js?v=111"></script>
+  <script defer src="js/app.js?v=121"></script>
 </body>
 </html>

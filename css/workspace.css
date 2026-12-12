@@ -2692,3 +2692,68 @@ body[data-viewport="mobile"] .mao-intel-pair {
   color: #9c2b25;
   text-decoration: none;
 }
+
+/* ==================== 紫微乙版全屏沉浸舞台 ==================== */
+#viewQimen.is-ziwei-v2-full .ws-cosmos-stage--qimen,
+#viewQimen.is-ziwei-fullscreen .ws-cosmos-stage--qimen {
+  max-width: none !important;
+  width: 100% !important;
+  height: 100% !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+}
+
+#viewQimen.is-ziwei-v2-full .ws-cosmos-stage--qimen::after,
+#viewQimen.is-ziwei-fullscreen .ws-cosmos-stage--qimen::after {
+  display: none !important;
+}
+
+#viewQimen.is-ziwei-v2-full .workspace-header,
+#viewQimen.is-ziwei-fullscreen .workspace-header {
+  position: absolute !important;
+  top: max(54px, calc(var(--safe-top) + 48px));
+  left: 0;
+  right: 0;
+  z-index: 24;
+  padding: 0 22px;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+#viewQimen.is-ziwei-v2-full .workspace-header .ws-title-group,
+#viewQimen.is-ziwei-fullscreen .workspace-header .ws-title-group {
+  display: none;
+}
+
+#viewQimen.is-ziwei-v2-full .workspace-header .ws-back-btn,
+#viewQimen.is-ziwei-fullscreen .workspace-header .ws-back-btn {
+  margin-left: auto;
+  pointer-events: auto;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+#viewQimen.is-ziwei-v2-full .workspace-scroll,
+#viewQimen.is-ziwei-fullscreen .workspace-scroll {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+}
+
+#viewQimen.is-ziwei-v2-full #qimenWorkspaceMount,
+#viewQimen.is-ziwei-v2-full #zw2EmbedFrame,
+#viewQimen.is-ziwei-fullscreen #qimenWorkspaceMount,
+#viewQimen.is-ziwei-fullscreen #zw2EmbedFrame {
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 100% !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  display: block !important;
+}

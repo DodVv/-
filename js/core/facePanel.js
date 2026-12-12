@@ -198,7 +198,7 @@
       return (
         '<div style="padding:18px 14px;border:1px dashed var(--ws-border-strong);border-radius:8px;color:var(--ws-ink-muted);font-size:13px;line-height:1.65;">' +
         '  <div><strong>采集与分析说明：</strong></div>' +
-        '  <div style="margin-top:6px;">1. 请在左侧选择「上传正面照片」或「实时取景抓拍」获取正面清晰人像。</div>' +
+        '  <div style="margin-top:6px;">1. 请在采集区选择「上传正面照片」或「实时取景抓拍」获取正面清晰人像。</div>' +
         '  <div>2. 点击「开始面相分析」，后端将输出三停五官与整体神气的结构化结果。</div>' +
         '  <div>3. 原始图片仅用于本次即时推理，不在服务端落盘保存。</div>' +
         '</div>'
@@ -224,14 +224,14 @@
       (!r.isValidFace
         ? '<div class="ws-error-bar"><div><strong>重拍建议：</strong>' + escHtml(r.qualityNote) + '</div></div>'
         : '<div style="font-size:12px;color:var(--ws-ink-muted);">画质评估：' + escHtml(r.qualityNote) + '</div>') +
-      '  <div style="padding:10px 12px;border:1px solid var(--ws-border);border-radius:8px;background:rgba(255,255,255,0.65);font-size:13px;line-height:1.6;">' +
+      '  <div style="padding:10px 12px;border:1px solid var(--ws-border);border-radius:8px;background:var(--ws-paper-card);font-size:13px;line-height:1.6;">' +
       '    <div><strong>整体神气：</strong>' + escHtml(r.overallImpression) + '</div>' +
       '  </div>' +
       '  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;">' +
       stopKeys.map(function (k) {
         var s = stops[k] || {};
         return (
-          '<div style="padding:8px 10px;border:1px solid var(--ws-border);border-radius:8px;background:rgba(255,255,255,0.5);font-size:12px;line-height:1.5;">' +
+          '<div style="padding:8px 10px;border:1px solid var(--ws-border);border-radius:8px;background:var(--ws-paper-card);font-size:12px;line-height:1.5;">' +
           '  <div style="font-weight:600;color:var(--ws-cinnabar);">' + escHtml(s.label || k) + '</div>' +
           '  <div style="color:var(--ws-ink-muted);margin:2px 0;">特征：' + escHtml(s.scoreLabel || '-') + '</div>' +
           '  <div>' + escHtml(s.observation || '') + '</div>' +
@@ -239,7 +239,7 @@
         );
       }).join('') +
       '  </div>' +
-      '  <div style="padding:10px 12px;border:1px solid var(--ws-border);border-radius:8px;background:rgba(255,255,255,0.5);font-size:12px;line-height:1.55;">' +
+      '  <div style="padding:10px 12px;border:1px solid var(--ws-border);border-radius:8px;background:var(--ws-paper-card);font-size:12px;line-height:1.55;">' +
       '    <div style="font-weight:600;margin-bottom:6px;">五官分察</div>' +
       officers.map(function (o) {
         return (
@@ -281,14 +281,14 @@
     var captureBoxHtml = '';
     if (!isCamera) {
       captureBoxHtml =
-        '<div style="padding:12px;border:1px dashed var(--ws-border-strong);border-radius:8px;background:rgba(255,255,255,0.45);">' +
+        '<div style="padding:12px;border:1px dashed var(--ws-border-strong);border-radius:8px;background:var(--ws-paper-card);">' +
         '  <label style="display:block;font-size:12.5px;font-weight:600;margin-bottom:8px;" for="faceFileInput">选择正面人像（JPG / PNG / WEBP）</label>' +
         '  <input class="ws-input" id="faceFileInput" type="file" accept="image/jpeg,image/png,image/webp" style="padding:6px;" />' +
         '  <div style="font-size:11.5px;color:var(--ws-ink-muted);margin-top:6px;">前端将自动等比缩放至长边 ≤896px 并转为轻量 JPEG，避免大图传输卡顿。</div>' +
         '</div>';
     } else {
       captureBoxHtml =
-        '<div style="padding:10px;border:1px solid var(--ws-border);border-radius:8px;background:rgba(255,255,255,0.45);">' +
+        '<div style="padding:10px;border:1px solid var(--ws-border);border-radius:8px;background:var(--ws-paper-card);">' +
         '  <div style="position:relative;width:100%;aspect-ratio:4/3;max-height:260px;background:#1c1a17;border-radius:6px;overflow:hidden;display:flex;align-items:center;justify-content:center;">' +
         (state.cameraActive
           ? '<video id="faceLiveVideo" autoplay playsinline muted style="width:100%;height:100%;object-fit:cover;transform:scaleX(-1);"></video>' +
@@ -308,7 +308,7 @@
     }
 
     var previewHtml = hasImage
-      ? '<div style="display:flex;gap:10px;align-items:center;padding:8px;border:1px solid var(--ws-border);border-radius:8px;background:rgba(255,255,255,0.6);">' +
+      ? '<div style="display:flex;gap:10px;align-items:center;padding:8px;border:1px solid var(--ws-border);border-radius:8px;background:var(--ws-paper-card);">' +
         '  <img src="' + state.imageDataUrl + '" alt="待分析正面人像" style="width:68px;height:68px;object-fit:cover;border-radius:6px;border:1px solid var(--ws-border);" />' +
         '  <div style="flex:1;min-width:0;font-size:12px;line-height:1.5;">' +
         '    <div style="font-weight:600;">已就绪（' + (state.captureMethod === 'camera' ? '实时取景抓拍' : '本地上传照片') + '）</div>' +
@@ -320,8 +320,8 @@
 
     activeMountEl.innerHTML =
       '<div class="zw-folio-stage">' +
-      '  <div class="zw-wide-grid">' +
-      '    <div style="display:flex;flex-direction:column;gap:10px;">' +
+      '  <div class="folio-module-grid">' +
+      '    <div class="folio-stack folio-paper-panel">' +
       '      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
       '        <span style="font-weight:600;font-size:14px;">人像采集（双入口）</span>' +
       '        <span class="ws-badge">' + escHtml(buildStatusBadgeText()) + '</span>' +
@@ -332,7 +332,7 @@
       '      </div>' +
       captureBoxHtml +
       previewHtml +
-      '      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
+      '      <div class="folio-action-row">' +
       '        <select class="ws-input" id="faceGenderHint" style="width:auto;padding:6px 8px;font-size:12px;">' +
       '          <option value="unspecified"' + (state.genderHint === 'unspecified' ? ' selected' : '') + '>称谓不限</option>' +
       '          <option value="male"' + (state.genderHint === 'male' ? ' selected' : '') + '>男</option>' +
@@ -345,7 +345,7 @@
       '</button>' +
       (state.error ? '<div class="ws-error-bar"><div>' + escHtml(state.error) + '</div></div>' : '') +
       '    </div>' +
-      '    <div class="zw-interpret-folio">' +
+      '    <div class="folio-paper-panel">' +
       renderResultHtml() +
       '    </div>' +
       '  </div>' +
