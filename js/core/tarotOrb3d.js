@@ -56,87 +56,81 @@
     return tex;
   }
 
-  function createBandTexture(THREE, glyphs, accentColor, glowColor, lineColor, mode, isLite) {
-    var scale = isLite ? 0.5 : 1;
-    var w = Math.round(1536 * scale);
-    var h = Math.round(200 * scale);
+  function createBandTexture(THREE, glyphs, accentColor, glowColor, lineColor, mode) {
+    var w = 1536;
+    var h = 200;
     var canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
     var ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, w, h);
-    if (isLite) ctx.scale(0.5, 0.5);
 
-    var lw = 1536;
-    var lh = 200;
-
-    // 华丽双金边 + 内刻刻度线
+    // 华丽双金边 + 内刻刻度线（收紧 shadowBlur 让手机高分屏字形与刻度更锐利）
     ctx.shadowColor = glowColor;
-    ctx.shadowBlur = isLite ? 6 : 12;
+    ctx.shadowBlur = 6;
     ctx.strokeStyle = lineColor;
     ctx.lineWidth = 3.2;
     ctx.beginPath();
-    ctx.moveTo(0, 14); ctx.lineTo(lw, 14);
-    ctx.moveTo(0, lh - 14); ctx.lineTo(lw, lh - 14);
+    ctx.moveTo(0, 14); ctx.lineTo(w, 14);
+    ctx.moveTo(0, h - 14); ctx.lineTo(w, h - 14);
     ctx.stroke();
 
-    ctx.lineWidth = 1.4;
-    ctx.globalAlpha = 0.7;
+    ctx.lineWidth = 1.5;
+    ctx.globalAlpha = 0.78;
     ctx.beginPath();
-    ctx.moveTo(0, 26); ctx.lineTo(lw, 26);
-    ctx.moveTo(0, lh - 26); ctx.lineTo(lw, lh - 26);
+    ctx.moveTo(0, 26); ctx.lineTo(w, 26);
+    ctx.moveTo(0, h - 26); ctx.lineTo(w, h - 26);
     ctx.stroke();
 
     // 细密星象刻度齿
-    var tickCount = isLite ? 48 : 96;
-    for (var tk = 0; tk < tickCount; tk++) {
-      var tx = (tk / tickCount) * lw;
-      var len = tk % 4 === 0 ? 11 : 6;
+    for (var tk = 0; tk < 96; tk++) {
+      var tx = (tk / 96) * w;
+      var len = tk % 4 === 0 ? 12 : 6;
       ctx.beginPath();
       ctx.moveTo(tx, 26); ctx.lineTo(tx, 26 + len);
-      ctx.moveTo(tx, lh - 26); ctx.lineTo(tx, lh - 26 - len);
+      ctx.moveTo(tx, h - 26); ctx.lineTo(tx, h - 26 - len);
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
 
     var count = glyphs.length;
-    var step = lw / count;
+    var step = w / count;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.shadowColor = glowColor;
-    ctx.shadowBlur = isLite ? 10 : 20;
+    ctx.shadowBlur = 10;
 
     for (var i = 0; i < count; i++) {
       var x = i * step + step / 2;
       if (mode === 'zodiac') {
         // 每个黄道符号配微型发光魔法圆框
         ctx.strokeStyle = lineColor;
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.arc(x, lh / 2, 46, 0, Math.PI * 2);
+        ctx.arc(x, h / 2, 46, 0, Math.PI * 2);
         ctx.stroke();
       }
       ctx.fillStyle = accentColor;
       ctx.font =
         mode === 'zodiac'
-          ? 'bold 64px Georgia, "Segoe UI Symbol", serif'
+          ? 'bold 66px Georgia, "Segoe UI Symbol", serif'
           : mode === 'latin'
-            ? 'bold 34px Georgia, "Times New Roman", serif'
-            : 'bold 52px Georgia, "Segoe UI Symbol", serif';
-      ctx.fillText(glyphs[i], x, lh / 2 + 2);
+            ? 'bold 36px Georgia, "Times New Roman", serif'
+            : 'bold 54px Georgia, "Segoe UI Symbol", serif';
+      ctx.fillText(glyphs[i], x, h / 2 + 2);
 
       // 分隔八芒星点
       var sepX = i * step;
       ctx.fillStyle = accentColor;
       ctx.beginPath();
-      ctx.moveTo(sepX, lh / 2 - 10);
-      ctx.lineTo(sepX + 4, lh / 2 - 4);
-      ctx.lineTo(sepX + 10, lh / 2);
-      ctx.lineTo(sepX + 4, lh / 2 + 4);
-      ctx.lineTo(sepX, lh / 2 + 10);
-      ctx.lineTo(sepX - 4, lh / 2 + 4);
-      ctx.lineTo(sepX - 10, lh / 2);
-      ctx.lineTo(sepX - 4, lh / 2 - 4);
+      ctx.moveTo(sepX, h / 2 - 10);
+      ctx.lineTo(sepX + 4, h / 2 - 4);
+      ctx.lineTo(sepX + 10, h / 2);
+      ctx.lineTo(sepX + 4, h / 2 + 4);
+      ctx.lineTo(sepX, h / 2 + 10);
+      ctx.lineTo(sepX - 4, h / 2 + 4);
+      ctx.lineTo(sepX - 10, h / 2);
+      ctx.lineTo(sepX - 4, h / 2 - 4);
       ctx.closePath();
       ctx.fill();
     }
@@ -144,23 +138,24 @@
     var tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
     return tex;
   }
 
-  // 华丽西幻大魔法阵纹理（桌面 1024x1024 / 移动端 512x512 降显存带宽 75%）
-  function createGrandMagicCircleTexture(THREE, isLite) {
-    var outSize = isLite ? 512 : 1024;
+  // 1024x1024 高清锐利西幻大魔法阵纹理（移动端与桌面端统一 1024x1024 + 各向异性过滤，绝不发糊）
+  function createGrandMagicCircleTexture(THREE) {
     var size = 1024;
     var canvas = document.createElement('canvas');
-    canvas.width = outSize;
-    canvas.height = outSize;
+    canvas.width = size;
+    canvas.height = size;
     var ctx = canvas.getContext('2d');
     var c = size / 2;
 
-    ctx.clearRect(0, 0, outSize, outSize);
-    if (isLite) ctx.scale(0.5, 0.5);
-    ctx.shadowColor = 'rgba(255, 206, 108, 0.95)';
-    ctx.shadowBlur = isLite ? 10 : 18;
+    ctx.clearRect(0, 0, size, size);
+    ctx.shadowColor = 'rgba(255, 206, 108, 0.9)';
+    ctx.shadowBlur = 9;
 
     // 柔和魔力底晕
     var bgGlow = ctx.createRadialGradient(c, c, 120, c, c, 495);
@@ -358,14 +353,18 @@
       renderer = new THREE.WebGLRenderer({
         canvas: canvasEl,
         alpha: true,
-        antialias: !isLite,
+        antialias: true,
         powerPreference: 'high-performance'
       });
     } catch (_) {
       return null;
     }
 
-    renderer.setPixelRatio(Math.min(root.devicePixelRatio || 1, isLite ? 1.25 : 2));
+    // 移动端也保留高清 DPR（上限 2）+ 抗锯齿，依靠精简材质/休眠跳过/降 overdraw 保流畅而不降画质
+    renderer.setPixelRatio(Math.min(root.devicePixelRatio || 1, 2));
+    var maxAniso = (renderer.capabilities && typeof renderer.capabilities.getMaxAnisotropy === 'function')
+      ? Math.min(4, renderer.capabilities.getMaxAnisotropy())
+      : 1;
 
     var scene = new THREE.Scene();
     var camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
@@ -396,9 +395,9 @@
     orbGroup.position.set(0, 0.1, 0);
     stageGroup.add(orbGroup);
 
-    var sphereSeg = isLite ? 24 : 36;
-    var glassSeg = isLite ? 28 : 48;
-    var cylSeg = isLite ? 40 : 72;
+    var sphereSeg = isLite ? 28 : 36;
+    var glassSeg = isLite ? 36 : 48;
+    var cylSeg = isLite ? 56 : 72;
 
     var innerDark = new THREE.Mesh(
       new THREE.SphereGeometry(1.12, sphereSeg, sphereSeg),
@@ -533,7 +532,8 @@
     stageGroup.add(runeGroup);
 
     // 3a. 外层立体 3D 黄道十二宫炽金环带
-    var zodiacTex = createBandTexture(THREE, ZODIAC_GLYPHS, '#fff0ba', '#ffbf47', 'rgba(255, 212, 118, 0.92)', 'zodiac', isLite);
+    var zodiacTex = createBandTexture(THREE, ZODIAC_GLYPHS, '#fff0ba', '#ffbf47', 'rgba(255, 212, 118, 0.92)', 'zodiac');
+    zodiacTex.anisotropy = maxAniso;
     var zodiacMat = new THREE.MeshBasicMaterial({
       map: zodiacTex,
       transparent: true,
@@ -547,7 +547,8 @@
     runeGroup.add(zodiacBand);
 
     // 3b. 中层立体倾斜 3D 古卢恩神秘学符文紫金环带
-    var occultTex = createBandTexture(THREE, OCCULT_RUNES, '#e6cbff', '#a864ff', 'rgba(196, 146, 255, 0.9)', 'runes', isLite);
+    var occultTex = createBandTexture(THREE, OCCULT_RUNES, '#e6cbff', '#a864ff', 'rgba(196, 146, 255, 0.9)', 'runes');
+    occultTex.anisotropy = maxAniso;
     var occultMat = new THREE.MeshBasicMaterial({
       map: occultTex,
       transparent: true,
@@ -561,7 +562,8 @@
     runeGroup.add(occultBand);
 
     // 3c. 第三层反倾拉丁咒文星界圣蓝环带
-    var latinTex = createBandTexture(THREE, LATIN_INSCRIPTIONS, '#b9e8ff', '#5cb8ff', 'rgba(130, 210, 255, 0.85)', 'latin', isLite);
+    var latinTex = createBandTexture(THREE, LATIN_INSCRIPTIONS, '#b9e8ff', '#5cb8ff', 'rgba(130, 210, 255, 0.85)', 'latin');
+    latinTex.anisotropy = maxAniso;
     var latinMat = new THREE.MeshBasicMaterial({
       map: latinTex,
       transparent: true,
@@ -574,8 +576,11 @@
     latinBand.rotation.set(1.06, -0.35, 0.52);
     runeGroup.add(latinBand);
 
-    // 3d. 底部/赤道华丽大魔法阵（双层逆向叠转）
-    var grandTex = createGrandMagicCircleTexture(THREE, isLite);
+    // 3d. 底部/赤道华丽大魔法阵（双层逆向叠转，开启各向异性过滤保证斜视角极致清晰）
+    var grandTex = createGrandMagicCircleTexture(THREE);
+    grandTex.anisotropy = maxAniso;
+    grandTex.minFilter = THREE.LinearMipmapLinearFilter;
+    grandTex.magFilter = THREE.LinearFilter;
     var grandMat1 = new THREE.MeshBasicMaterial({
       map: grandTex,
       transparent: true,
@@ -833,7 +838,7 @@
       innerMistTex.offset.x -= dt * 0.11 * spinBoost;
       innerMistTex.offset.y += dt * 0.042 * spinBoost;
 
-      outerMistMat.opacity = Math.max(0.2, 0.76 - c * 0.42);
+      outerMistMat.opacity = Math.max(0.14, (isLite ? 0.54 : 0.68) - c * 0.36);
       innerMistMat.opacity = Math.min(1, 0.38 + c * 0.62 + b * 0.4);
       coreGlowMat.opacity = Math.min(1, 0.14 + c * 0.8 + b * 0.95);
       coreGlow.scale.setScalar(0.9 + c * 1.05 + b * 1.6);
