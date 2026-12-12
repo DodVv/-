@@ -2808,6 +2808,7 @@
     syncLeftHeaderNav();
     if (viewQimen) {
       viewQimen.classList.toggle('is-ziwei-fullscreen', qimenUi.tab === 'ziwei');
+      viewQimen.classList.toggle('is-ziwei-v2-full', qimenUi.tab === 'ziwei');
       viewQimen.classList.toggle('is-ziwei-reading', qimenUi.tab === 'ziwei' && !!ziweiUi.readingOpen);
     }
 
@@ -2844,7 +2845,7 @@
       qimenMount.innerHTML =
         '<iframe id="zw2EmbedFrame" src="ziwei-v2.html?embed=1&theme=' + colorMode + '" ' +
         'title="紫微经折 · 宋画对角压韵罗盘" ' +
-        'style="width:100%;height:calc(100dvh - 118px);min-height:620px;border:0;display:block;border-radius:10px;overflow:hidden;background:transparent;"></iframe>';
+        'style="width:100%;height:100%;border:0;display:block;overflow:hidden;background:transparent;"></iframe>';
       return;
     }
 

@@ -594,8 +594,9 @@
   try {
     var sp = new URLSearchParams(global.location.search || '');
     if (sp.get('embed') === '1') {
-      var backLink = document.querySelector('.zw2-back-link');
-      if (backLink) backLink.style.display = 'none';
+      document.body.classList.add('zw2-embed');
+      var topbar = document.querySelector('.zw2-topbar');
+      if (topbar) topbar.style.display = 'none';
     }
     if (sp.get('theme') === 'night') applyColorMode('night');
   } catch (_) {}
