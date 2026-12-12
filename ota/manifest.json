@@ -1,8 +1,8 @@
 {
-  "version": "1.0.8",
-  "tag": "v1.0.8",
-  "url": "https://github.com/DodVv/-/releases/download/v1.0.8/www-bundle.zip",
-  "checksum": "e73e71c7241504eb9828ac8ee8d0bbaa06900e55a3bdda3727107bcc8a7f40ba",
-  "notes": "掌中乾坤 v1.0.8 自动发布（支持手机端一键热更新）",
-  "publishedAt": "2026-12-12T07:24:21.579Z"
+  "version": "1.0.9",
+  "tag": "ota-1.0.9",
+  "url": "https://github.com/DodVv/-/releases/download/ota-1.0.9/www-bundle.zip",
+  "checksum": "b0ccd572f8aa53ea356dd0a98b27bd8149608299a8bf6bb7b3061c9fdf7d2191",
+  "notes": "掌中乾坤 ota-1.0.9 自动发布（支持手机端一键热更新）",
+  "publishedAt": "2026-12-12T08:15:27.629Z"
 }
