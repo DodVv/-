@@ -92,8 +92,10 @@
   // =========================================================================
   // 2K 超清双通道资产加载（单侧左手，右手实时水平镜像，带旧资源安全回退）
   // =========================================================================
-  var HD_VER = 'hd2k3';
+  var HD_VER = 'hd2k4';
   var SEQ_COUNT = 25;
+  var seqPreloadTimer = null;
+  var seqPreloadIdx = 0;
   var HD_ASSETS = {
     openInk: null,
     openMask: null,
@@ -125,7 +127,7 @@
     return !!(img && img.complete && img.naturalWidth > 0);
   }
 
-  // 握拳 25 帧序列按需懒加载（避免 iOS WKWebView 启动瞬间解码 50 张 1.5K 大图引发内存回收丢手）
+  // 握拳 25 帧序列分步预热 + 紧急全载（既避免首屏爆内存，又杜绝首次点击缺帧抽搐）
   function ensureSeqFrame(idx) {
     if (typeof Image === 'undefined' || idx < 0 || idx >= SEQ_COUNT) return;
     if (!HD_ASSETS.seqInk[idx]) {
@@ -135,12 +137,54 @@
     }
   }
 
+  function preloadSequence(urgent) {
+    if (typeof Image === 'undefined') return;
+    if (urgent) {
+      if (seqPreloadTimer) {
+        clearTimeout(seqPreloadTimer);
+        seqPreloadTimer = null;
+      }
+      for (var i = 0; i < SEQ_COUNT; i++) ensureSeqFrame(i);
+      return;
+    }
+    if (seqPreloadTimer || seqPreloadIdx >= SEQ_COUNT) return;
+    var stepLoad = function () {
+      seqPreloadTimer = null;
+      if (seqPreloadIdx >= SEQ_COUNT) return;
+      ensureSeqFrame(seqPreloadIdx++);
+      if (seqPreloadIdx < SEQ_COUNT) {
+        seqPreloadTimer = setTimeout(stepLoad, 45);
+      }
+    };
+    seqPreloadTimer = setTimeout(stepLoad, 550);
+  }
+
+  function findNearestReadySeq(targetIdx) {
+    var best = -1;
+    for (var d = 0; d < SEQ_COUNT; d++) {
+      var a = targetIdx - d;
+      if (a >= 0 && a < SEQ_COUNT && isImgReady(HD_ASSETS.seqInk[a]) && isImgReady(HD_ASSETS.seqMask[a])) {
+        best = a;
+        break;
+      }
+      var b = targetIdx + d;
+      if (d > 0 && b >= 0 && b < SEQ_COUNT && isImgReady(HD_ASSETS.seqInk[b]) && isImgReady(HD_ASSETS.seqMask[b])) {
+        best = b;
+        break;
+      }
+    }
+    return best;
+  }
+
   if (typeof Image !== 'undefined') {
     HD_ASSETS.openInk = loadImg('assets/hd_hands/left-open-ink-2k.webp?v=' + HD_VER);
     HD_ASSETS.openMask = loadImg('assets/hd_hands/left-open-mask-2k.webp?v=' + HD_VER);
     HD_ASSETS.fallbackOpen = loadImg('assets/v1-left-open.png?v=clench5');
     HD_ASSETS.seqInk = new Array(SEQ_COUNT);
     HD_ASSETS.seqMask = new Array(SEQ_COUNT);
+    HD_ASSETS.openInk.addEventListener('load', function () {
+      preloadSequence(false);
+    });
   }
 
   // 光流追踪网格解码（供握拳时掌面文字跟随手指弯曲）
@@ -264,8 +308,8 @@
     { id: 'left:mingge', fingerId: 'index-base', name: '命格', hint: '紫微格局星曜 · 历史档案', finger: 'index', node: 0.06, label: 0.32, route: { view: 'qimen', tab: 'ziwei', topic: 'overview', focus: 'history' } },
     { id: 'left:ziwei', fingerId: 'index-tip', name: '紫微', hint: '紫微斗数 · 十二宫排盘', finger: 'index', node: 0.94, label: 0.66, route: { view: 'qimen', tab: 'ziwei', focus: 'chart' } },
     { id: 'left:liuyao', fingerId: 'middle-tip', name: '六爻', hint: '玄龟摇钱 · 六十四卦占卜', finger: 'middle', node: 0.94, label: 0.66, route: { view: 'qimen', tab: 'liuyao' } },
-    { id: 'left:qimen', fingerId: 'ring-tip', name: '奇门', hint: '时家奇门 · 九宫值符值使', finger: 'ring', node: 0.94, label: 0.66, route: { view: 'qimen', tab: 'qimen', qimenMode: 'time', palaceNum: 7 } },
-    { id: 'left:qiajue', fingerId: 'ring-base', name: '掐诀', hint: '小六壬 · 心念三数掌诀', finger: 'ring', node: 0.06, label: 0.32, route: { view: 'qimen', tab: 'qimen', qimenMode: 'numbers', palaceNum: 4 } },
+    { id: 'left:tarot', fingerId: 'ring-tip', name: '塔罗', hint: '伟特塔罗 · 牌阵翻牌', finger: 'ring', node: 0.94, label: 0.66, route: { view: 'qimen', tab: 'tarot' } },
+    { id: 'left:qiajue', fingerId: 'ring-base', name: '掐诀', hint: '小六壬 · 心念三数掌诀', finger: 'ring', node: 0.06, label: 0.32, route: { view: 'qimen', tab: 'xiaoliuren', xlrMode: 'numbers' } },
     { id: 'left:liunian', fingerId: 'middle-base', name: '流年', hint: 'DeepSeek · 流年运势追问', finger: 'middle', node: 0.06, label: 0.32, route: { view: 'qimen', tab: 'ziwei', topic: 'career', focus: 'interpret' } }
   ];
 
@@ -1475,19 +1519,46 @@
       // 掌心微凹暗部
       var px = (GEOM.left.palm[0] / IMG_W) * W;
       var py = ((GEOM.left.palm[1] + 12) / IMG_H) * H;
-      var aoR = (205 / IMG_W) * W;
-      var palmAo = targetCtx.createRadialGradient(px, py, aoR * 0.08, px, py, aoR);
-      var aoA = (isNight ? 0.24 : 0.075) + clench * (isNight ? 0.22 : 0.14);
-      palmAo.addColorStop(0, isNight ? 'rgba(2, 3, 7, ' + aoA.toFixed(3) + ')' : 'rgba(38, 32, 24, ' + aoA.toFixed(3) + ')');
+      var aoR = (210 / IMG_W) * W;
+      var palmAo = targetCtx.createRadialGradient(px, py, aoR * 0.06, px, py, aoR);
+      var aoA = (isNight ? 0.28 : 0.095) + clench * (isNight ? 0.24 : 0.15);
+      palmAo.addColorStop(0, isNight ? 'rgba(2, 3, 7, ' + aoA.toFixed(3) + ')' : 'rgba(38, 30, 20, ' + aoA.toFixed(3) + ')');
       palmAo.addColorStop(1, 'rgba(0, 0, 0, 0)');
       targetCtx.fillStyle = palmAo;
       targetCtx.fillRect(0, 0, W, H);
 
+      // 指节与大鱼际受光体积高光（塑造工笔玉雕立体感）
+      var specX = (340 / IMG_W) * W;
+      var specY = (375 / IMG_H) * H;
+      var specR = (260 / IMG_W) * W;
+      var ridgeSpec = targetCtx.createRadialGradient(specX, specY, specR * 0.05, specX, specY, specR);
+      if (isNight) {
+        ridgeSpec.addColorStop(0, isLeft ? 'rgba(244, 224, 178, 0.115)' : 'rgba(248, 214, 188, 0.11)');
+        ridgeSpec.addColorStop(0.55, 'rgba(255, 245, 220, 0.03)');
+        ridgeSpec.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      } else {
+        ridgeSpec.addColorStop(0, 'rgba(255, 254, 248, 0.42)');
+        ridgeSpec.addColorStop(0.58, 'rgba(255, 252, 240, 0.12)');
+        ridgeSpec.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      }
+      targetCtx.fillStyle = ridgeSpec;
+      targetCtx.fillRect(0, 0, W, H);
+
+      // 细腻宣纸 / 玄玉微肌理（程序化微粒，零额外大图开销）
+      var grainPat = getHandGrainPattern(targetCtx, isNight);
+      if (grainPat) {
+        targetCtx.save();
+        targetCtx.globalAlpha = isNight ? 0.055 : 0.075;
+        targetCtx.fillStyle = grainPat;
+        targetCtx.fillRect(0, 0, W, H);
+        targetCtx.restore();
+      }
+
       // 袖口下方微妙暗层
       var cuffGrad = targetCtx.createLinearGradient(0, H * 0.65, 0, H * 0.95);
       cuffGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-      cuffGrad.addColorStop(0.55, isNight ? 'rgba(4, 6, 12, 0.32)' : 'rgba(28, 34, 42, 0.08)');
-      cuffGrad.addColorStop(1, isNight ? 'rgba(4, 6, 12, 0.18)' : 'rgba(28, 34, 42, 0.04)');
+      cuffGrad.addColorStop(0.55, isNight ? 'rgba(4, 6, 12, 0.34)' : 'rgba(28, 34, 42, 0.09)');
+      cuffGrad.addColorStop(1, isNight ? 'rgba(4, 6, 12, 0.20)' : 'rgba(28, 34, 42, 0.045)');
       targetCtx.fillStyle = cuffGrad;
       targetCtx.fillRect(0, H * 0.65, W, H * 0.35);
 
@@ -1514,40 +1585,79 @@
         var inkGrad = inkTintCtx.createLinearGradient(0, H * 0.08, 0, H * 0.96);
         if (isNight) {
           if (isLeft) {
-            inkGrad.addColorStop(0, '#FAF0D7');
-            inkGrad.addColorStop(0.42, '#EAD29B');
-            inkGrad.addColorStop(0.75, '#C8A564');
-            inkGrad.addColorStop(1, '#988159');
+            inkGrad.addColorStop(0, '#FDF5DF');
+            inkGrad.addColorStop(0.40, '#EED69E');
+            inkGrad.addColorStop(0.74, '#CFA862');
+            inkGrad.addColorStop(1, '#9E8558');
           } else {
-            inkGrad.addColorStop(0, '#FBF1DB');
-            inkGrad.addColorStop(0.42, '#EBD3A0');
-            inkGrad.addColorStop(0.75, '#CC9C6A');
-            inkGrad.addColorStop(1, '#9B7A5A');
+            inkGrad.addColorStop(0, '#FEF5E2');
+            inkGrad.addColorStop(0.40, '#F0D7A2');
+            inkGrad.addColorStop(0.74, '#D29F68');
+            inkGrad.addColorStop(1, '#A27D5A');
           }
         } else {
           if (isLeft) {
-            inkGrad.addColorStop(0, '#163950');
-            inkGrad.addColorStop(0.55, '#1F4B66');
-            inkGrad.addColorStop(1, '#2D556D');
+            inkGrad.addColorStop(0, '#123146');
+            inkGrad.addColorStop(0.55, '#1B445E');
+            inkGrad.addColorStop(1, '#284E66');
           } else {
-            inkGrad.addColorStop(0, '#1D1A17');
-            inkGrad.addColorStop(0.55, '#2A2420');
-            inkGrad.addColorStop(1, '#3A322C');
+            inkGrad.addColorStop(0, '#171411');
+            inkGrad.addColorStop(0.55, '#241F1B');
+            inkGrad.addColorStop(1, '#342C26');
           }
         }
         inkTintCtx.fillStyle = inkGrad;
         inkTintCtx.fillRect(0, 0, W, H);
         inkTintCtx.globalCompositeOperation = 'source-over';
 
-        // 100% 锐利单次主线叠加（避免双层叠厚导致边缘发硬或锯齿）
+        // 刀刻锐利主线叠加 + 极微描金/墨心加强
         targetCtx.save();
-        targetCtx.globalAlpha = isNight ? 0.98 : 0.96;
+        targetCtx.globalAlpha = isNight ? 1 : 0.98;
+        targetCtx.drawImage(inkTintBuf, 0, 0, W, H);
+        targetCtx.globalAlpha = isNight ? 0.24 : 0.16;
         targetCtx.drawImage(inkTintBuf, 0, 0, W, H);
         targetCtx.restore();
       }
     }
 
     targetCtx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  var grainCache = { day: null, night: null };
+  function getHandGrainPattern(ctx, isNight) {
+    var key = isNight ? 'night' : 'day';
+    if (!grainCache[key]) {
+      var gc = document.createElement('canvas');
+      gc.width = 96;
+      gc.height = 96;
+      var gctx = gc.getContext('2d');
+      if (gctx) {
+        var imgData = gctx.createImageData(96, 96);
+        var d = imgData.data;
+        var seed = isNight ? 1337 : 4219;
+        for (var i = 0; i < d.length; i += 4) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          var v = (seed >>> 24) & 255;
+          var tone = isNight ? (190 + (v % 65)) : (90 + (v % 90));
+          d[i] = tone;
+          d[i + 1] = Math.max(0, tone - 6);
+          d[i + 2] = Math.max(0, tone - 16);
+          d[i + 3] = v > 150 ? 110 : 35;
+        }
+        gctx.putImageData(imgData, 0, 0);
+        // 极细宣纸横纤维
+        gctx.strokeStyle = isNight ? 'rgba(240, 224, 188, 0.24)' : 'rgba(130, 108, 76, 0.26)';
+        gctx.lineWidth = 0.6;
+        for (var y = 6; y < 96; y += 16) {
+          gctx.beginPath();
+          gctx.moveTo(0, y);
+          gctx.lineTo(96, y + 1);
+          gctx.stroke();
+        }
+        grainCache[key] = gc;
+      }
+    }
+    return grainCache[key] ? ctx.createPattern(grainCache[key], 'repeat') : null;
   }
 
   function getStatic2KHand(hand, mode, pal, isMobileHand) {
@@ -1559,15 +1669,15 @@
     var inkImg = HD_ASSETS.openInk;
     var maskImg = HD_ASSETS.openMask;
     var ready2K = isImgReady(inkImg) && isImgReady(maskImg);
-    var tier = isMobileHand ? '1k' : '2k';
+    var tier = isMobileHand ? '1.5k' : '2k';
     var key = mode + ':' + hand + ':' + (ready2K ? tier : 'fb');
 
     if (staticCache[key]) return staticCache[key];
 
     if (ready2K) {
-      // 移动端逻辑尺寸 840x1320（已超屏显 2.3x，省 75% GPU 显存，彻底杜绝 iOS WKWebView 离屏画布被回收变空白）
-      var W = isMobileHand ? IMG_W : inkImg.naturalWidth;
-      var H = isMobileHand ? IMG_H : inkImg.naturalHeight;
+      // 移动端 1.5K (1260x1980) 兼顾视网膜锐度与 WKWebView 显存安全；桌面端完整 2K (1680x2640)
+      var W = isMobileHand ? Math.round(IMG_W * 1.5) : inkImg.naturalWidth;
+      var H = isMobileHand ? Math.round(IMG_H * 1.5) : inkImg.naturalHeight;
       var c = ensureCanvas(W, H, null);
       var cCtx = c.getContext('2d');
       if (cCtx) {
@@ -1606,16 +1716,17 @@
       }
       seqIdx = 0;
     } else {
-      // 握拳动画态：按需加载序列帧（预取邻近帧保证流畅，同时避免启动爆内存）
+      // 握拳动画态：优先当前帧，未解码时取最近已解码帧（严禁跳回张开帧导致抽搐闪烁）
       seqIdx = Math.round(c * (SEQ_COUNT - 1));
       ensureSeqFrame(seqIdx);
       ensureSeqFrame(seqIdx + 1);
       ensureSeqFrame(seqIdx + 2);
-      var sInk = HD_ASSETS.seqInk[seqIdx];
-      var sMask = HD_ASSETS.seqMask[seqIdx];
-      if (isImgReady(sInk) && isImgReady(sMask)) {
-        var sw = isMobileHand ? IMG_W : sInk.naturalWidth;
-        var sh = isMobileHand ? IMG_H : sInk.naturalHeight;
+      var readyIdx = findNearestReadySeq(seqIdx);
+      if (readyIdx >= 0) {
+        var sInk = HD_ASSETS.seqInk[readyIdx];
+        var sMask = HD_ASSETS.seqMask[readyIdx];
+        var sw = isMobileHand ? Math.round(IMG_W * 1.25) : sInk.naturalWidth;
+        var sh = isMobileHand ? Math.round(IMG_H * 1.25) : sInk.naturalHeight;
         seqBuf = ensureCanvas(sw, sh, seqBuf);
         seqCtx = seqBuf.getContext('2d');
         if (seqCtx) {
@@ -1625,7 +1736,6 @@
         }
       }
       if (!canvasToDraw) {
-        // 兜底回退到静态缓存
         var fbEntry = getStatic2KHand(hand, mode, pal, isMobileHand);
         if (fbEntry) {
           canvasToDraw = fbEntry.canvas;
@@ -2529,7 +2639,7 @@
     if (rect.width < 10 || rect.height < 10) return;
 
     var isMobilePre = state.viewport === 'mobile' || rect.width < 680;
-    var dpr = Math.min(window.devicePixelRatio || 1, isMobilePre ? 1.75 : 2);
+    var dpr = Math.min(window.devicePixelRatio || 1, isMobilePre ? 2.25 : 2.5);
     var w = Math.round(rect.width * dpr);
     var h = Math.round(rect.height * dpr);
     if (canvas.width !== w || canvas.height !== h) {
@@ -2560,8 +2670,9 @@
     // Layer 0：墨韵金粉微粒与极细中轴星线
     drawAmbientMotes(ctx, rect.width, rect.height, timeSec, pal, isMobile);
 
-    // 进入工作台时：镜头推入放大中央大星仪作为全屏无框活体底座
-    if (inWorkspace) {
+    // 进入工作台且双手展掌动画收尾后：切换为中央大星仪作为全屏无框活体底座
+    var handsAnimating = !!(state.clench && (state.clench.left > 0.004 || state.clench.right > 0.004));
+    if (inWorkspace && !handsAnimating) {
       drawCenterAstrolabe(ctx, rect.width, rect.height, timeSec, pal, state, pal.isNight ? 0.56 : 0.44, isMobile ? 1.38 : 1.52, false);
       return {
         left: { x: rect.width * 0.25, y: rect.height * 0.5, palmX: rect.width * 0.25, palmY: rect.height * 0.5, r: 0, badgeY: rect.height * 0.7, visible: false },
@@ -2679,6 +2790,7 @@
 
   ZQK.HandArtV1 = {
     render: render,
-    hitTest: hitTest
+    hitTest: hitTest,
+    preloadSequence: preloadSequence
   };
 })(typeof window !== 'undefined' ? window : globalThis);

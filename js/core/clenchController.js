@@ -17,82 +17,122 @@
     }
   }
 
-  var pressMeta = {
-    left: { downTime: 0, active: false, triggered: false },
-    right: { downTime: 0, active: false, triggered: false }
+  function easeInOutCubic(t) {
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+
+  function easeOutQuart(t) {
+    return 1 - Math.pow(1 - t, 4);
+  }
+
+  // 统一单击收放状态机：彻底消除长按/短按临界与移出回弹抽搐
+  var seqState = {
+    activeHand: null,
+    phase: 'idle', // 'idle' | 'clench' | 'hold' | 'open'
+    startTime: 0,
+    zone: null,
+    bloomEmitted: false,
+    clenchMs: 380,
+    holdMs: 75,
+    openMs: 440
   };
 
-  var autoClenchAnim = {
+  var pulseAnim = {
     left: null,
     right: null
   };
 
-  var springVel = {
-    left: 0,
-    right: 0
+  var tapDown = {
+    left: null,
+    right: null
   };
 
-  function onComplete(hand) {
-    if (pressMeta[hand].triggered) return;
-    pressMeta[hand].triggered = true;
-    pressMeta[hand].active = false;
-    ZQK.State.data.isCharging[hand] = false;
-    ZQK.State.data.burstTime[hand] = performance.now();
-    playTone(hand, 'burst');
-    vibrate([18, 28, 35]);
-
-    ZQK.State.emit('clench:complete', { hand: hand, zone: ZQK.State.data.activeZone });
+  function isLocked() {
+    return seqState.phase !== 'idle';
   }
 
+  function resetSequence() {
+    seqState.activeHand = null;
+    seqState.phase = 'idle';
+    seqState.startTime = 0;
+    seqState.zone = null;
+    seqState.bloomEmitted = false;
+    var st = ZQK.State.data;
+    st.isCharging.left = false;
+    st.isCharging.right = false;
+    st.targetClench.left = 0;
+    st.targetClench.right = 0;
+  }
+
+  function triggerPalmEntry(hand, zone, customClenchMs) {
+    var st = ZQK.State.data;
+    if (st.view !== 'portal' || isLocked()) return false;
+
+    pulseAnim.left = null;
+    pulseAnim.right = null;
+    st.isCharging.left = false;
+    st.isCharging.right = false;
+    st.clench.left = 0;
+    st.clench.right = 0;
+    st.targetClench.left = 0;
+    st.targetClench.right = 0;
+    st.activeZone = zone || null;
+
+    // 触发瞬间预热 25 帧解码，避免首击跳帧
+    if (ZQK.HandArtV1 && ZQK.HandArtV1.preloadSequence) {
+      ZQK.HandArtV1.preloadSequence(true);
+    }
+
+    seqState.activeHand = hand;
+    seqState.phase = 'clench';
+    seqState.startTime = performance.now();
+    seqState.zone = zone || null;
+    seqState.bloomEmitted = false;
+    seqState.clenchMs = customClenchMs || 380;
+    seqState.holdMs = 75;
+    seqState.openMs = 440;
+
+    st.isCharging[hand] = true;
+    st.targetClench[hand] = 1;
+    playTone(hand, 'charge');
+    vibrate(10);
+    return true;
+  }
+
+  // 兼容旧调用签名
   function startAutoClench(hand, durationMs) {
     var st = ZQK.State.data;
-    pressMeta[hand].active = false;
-    pressMeta[hand].triggered = false;
-    springVel[hand] = 0;
-    st.isCharging[hand] = false;
-    st.targetClench[hand] = 1;
-    autoClenchAnim[hand] = {
-      mode: 'clench',
-      startVal: st.clench[hand],
-      targetVal: 1,
-      startTime: performance.now(),
-      duration: durationMs || 560,
-      enterOnFinish: true
-    };
+    return triggerPalmEntry(hand, st.activeZone || null, durationMs ? Math.min(440, Math.max(280, durationMs)) : 380);
   }
 
   function releaseToOpen(hand, durationMs, withBloomTone) {
     var st = ZQK.State.data;
-    pressMeta[hand].triggered = false;
-    pressMeta[hand].active = false;
-    springVel[hand] = 0;
     st.isCharging[hand] = false;
     st.targetClench[hand] = 0;
     if (withBloomTone) playTone(hand, 'open');
-    autoClenchAnim[hand] = {
+    if (seqState.activeHand === hand && seqState.phase !== 'idle') {
+      seqState.phase = 'open';
+      seqState.startTime = performance.now();
+      seqState.openMs = durationMs || 440;
+      return;
+    }
+    pulseAnim[hand] = {
       mode: 'open',
       startVal: st.clench[hand],
-      targetVal: 0,
       startTime: performance.now(),
-      duration: durationMs || 520,
-      enterOnFinish: false
+      duration: durationMs || 420
     };
   }
 
   function palmPulse(hand) {
     var st = ZQK.State.data;
-    pressMeta[hand].triggered = false;
-    pressMeta[hand].active = false;
-    springVel[hand] = 0;
-    st.isCharging[hand] = false;
-    st.targetClench[hand] = 0;
-    autoClenchAnim[hand] = {
+    resetSequence();
+    st.clench[hand] = 0;
+    pulseAnim[hand] = {
       mode: 'pulse',
-      startVal: st.clench[hand],
-      targetVal: 0,
+      startVal: 0,
       startTime: performance.now(),
-      duration: 500,
-      enterOnFinish: false
+      duration: 460
     };
   }
 
@@ -100,10 +140,10 @@
     if (!el) return;
 
     el.addEventListener('pointerenter', function () {
+      if (isLocked()) return;
       var st = ZQK.State.data;
       st.hoverHand = hand;
-      // 静止与悬停态 100% 锁死 targetClench = 0，严禁切帧造成手指长度/比例跳动
-      if (!st.isCharging[hand] && !autoClenchAnim[hand] && st.view === 'portal') {
+      if (st.view === 'portal') {
         st.targetClench[hand] = 0;
       }
     });
@@ -111,79 +151,46 @@
     el.addEventListener('pointerleave', function () {
       var st = ZQK.State.data;
       if (st.hoverHand === hand) st.hoverHand = null;
-      if (autoClenchAnim[hand]) return;
-      if (pressMeta[hand].active) {
-        pressMeta[hand].active = false;
-        st.isCharging[hand] = false;
-        st.targetClench[hand] = 0;
-      } else if (st.view === 'portal') {
-        st.targetClench[hand] = 0;
-      }
+      tapDown[hand] = null;
+      // 严禁在动画进行中因移出而打断或回弹
     });
 
     el.addEventListener('pointerdown', function (e) {
       if (e.button && e.button !== 0) return;
       var st = ZQK.State.data;
-      if (st.view !== 'portal') return;
+      if (st.view !== 'portal' || isLocked()) return;
+      tapDown[hand] = { x: e.clientX, y: e.clientY, time: performance.now() };
+    });
 
-      e.preventDefault();
-      autoClenchAnim[hand] = null;
+    el.addEventListener('pointerup', function (e) {
+      if (e.button && e.button !== 0) return;
+      var st = ZQK.State.data;
+      var start = tapDown[hand];
+      tapDown[hand] = null;
+      if (!start || st.view !== 'portal' || isLocked()) return;
+
+      var moveDist = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+      if (moveDist > 22) return; // 滑动不误触
+
       var hitNow = null;
       if (ZQK.HandArtV1 && ZQK.HandArtV1.hitTest) {
         var cvs = document.getElementById('canvasV1');
         var hHit = ZQK.HandArtV1.hitTest(cvs, e.clientX, e.clientY);
         if (hHit && hHit.hand === hand) hitNow = hHit;
       }
-      st.activeZone = hitNow || (st.hoverZone && st.hoverZone.hand === hand ? st.hoverZone : null);
-      pressMeta[hand].downTime = performance.now();
-      pressMeta[hand].active = true;
-      pressMeta[hand].triggered = false;
-      st.isCharging[hand] = true;
-      playTone(hand, 'charge');
-      vibrate(10);
+      var zone = hitNow || (st.hoverZone && st.hoverZone.hand === hand ? st.hoverZone : null);
+      triggerPalmEntry(hand, zone);
     });
 
-    function handleRelease() {
-      var st = ZQK.State.data;
-      if (!pressMeta[hand].active) return;
-      pressMeta[hand].active = false;
-      st.isCharging[hand] = false;
+    el.addEventListener('pointercancel', function () {
+      tapDown[hand] = null;
+    });
 
-      if (pressMeta[hand].triggered) return;
-
-      var elapsed = performance.now() - pressMeta[hand].downTime;
-      if (elapsed < 340) {
-        // 单击/短按：匀速顺滑收指落拳后展掌浮页
-        startAutoClench(hand, 560);
-      } else if (st.clench[hand] >= 0.72) {
-        // 长按接近满格直接补满入局
-        startAutoClench(hand, 200);
-      } else {
-        // 长按中途松手：阻尼弹簧松掌回弹至完全静止基准态 0
-        st.targetClench[hand] = 0;
-      }
-    }
-
-    function handleCancel() {
-      var st = ZQK.State.data;
-      pressMeta[hand].active = false;
-      pressMeta[hand].triggered = false;
-      st.isCharging[hand] = false;
-      if (st.view === 'portal') {
-        st.targetClench[hand] = 0;
-      }
-    }
-
-    el.addEventListener('pointerup', handleRelease);
-    el.addEventListener('pointercancel', handleCancel);
-
-    // 键盘回车/空格无障碍触发
     el.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        if (ZQK.State.data.view === 'portal') {
-          pressMeta[hand].triggered = false;
-          startAutoClench(hand, 560);
+        if (ZQK.State.data.view === 'portal' && !isLocked()) {
+          triggerPalmEntry(hand, null);
         }
       }
     });
@@ -191,53 +198,73 @@
 
   function step(now, dtSec) {
     var st = ZQK.State.data;
-    var hands = ['left', 'right'];
 
-    for (var i = 0; i < hands.length; i++) {
-      var h = hands[i];
-      if (st.isCharging[h]) {
-        // 长按实时蓄力：约 1.2s 从 0 逐指攥紧到 1.0
-        st.clench[h] = Math.min(1, st.clench[h] + dtSec * 0.85);
-        st.targetClench[h] = st.clench[h];
-        if (st.clench[h] >= 1) {
-          onComplete(h);
+    if (seqState.phase !== 'idle' && seqState.activeHand) {
+      var ah = seqState.activeHand;
+      var other = ah === 'left' ? 'right' : 'left';
+      st.clench[other] = 0;
+
+      if (seqState.phase === 'clench') {
+        var tc = Math.min(1, (now - seqState.startTime) / seqState.clenchMs);
+        st.clench[ah] = easeInOutCubic(tc);
+        if (tc >= 1) {
+          st.clench[ah] = 1;
+          st.isCharging[ah] = false;
+          st.burstTime[ah] = now;
+          playTone(ah, 'burst');
+          vibrate([14, 24, 28]);
+          ZQK.State.emit('clench:fist', { hand: ah, zone: seqState.zone });
+          seqState.phase = 'hold';
+          seqState.startTime = now;
         }
-      } else if (autoClenchAnim[h]) {
-        var anim = autoClenchAnim[h];
-        var t = Math.min(1, (now - anim.startTime) / anim.duration);
-        if (anim.mode === 'pulse') {
-          // 收页归掌微收再舒展（轻触收势反馈）
-          st.clench[h] = Math.sin(t * Math.PI) * 0.18;
+      } else if (seqState.phase === 'hold') {
+        st.clench[ah] = 1;
+        if (now - seqState.startTime >= seqState.holdMs) {
+          seqState.phase = 'open';
+          seqState.startTime = now;
+          st.bloomTime[ah] = now;
+          playTone(ah, 'open');
+        }
+      } else if (seqState.phase === 'open') {
+        var to = Math.min(1, (now - seqState.startTime) / seqState.openMs);
+        st.clench[ah] = Math.max(0, 1 - easeOutQuart(to));
+
+        // 展掌舒展至约 28% 时从手心精准绽放弹出子页面，手掌继续在背后丝滑完全展开
+        if (!seqState.bloomEmitted && to >= 0.28) {
+          seqState.bloomEmitted = true;
+          ZQK.State.emit('clench:complete', { hand: ah, zone: seqState.zone });
+        }
+
+        if (to >= 1) {
+          st.clench[ah] = 0;
+          resetSequence();
+        }
+      }
+    } else {
+      var hands = ['left', 'right'];
+      for (var i = 0; i < hands.length; i++) {
+        var h = hands[i];
+        var anim = pulseAnim[h];
+        if (anim) {
+          var tp = Math.min(1, (now - anim.startTime) / anim.duration);
+          if (anim.mode === 'pulse') {
+            st.clench[h] = Math.sin(tp * Math.PI) * 0.16;
+          } else {
+            st.clench[h] = anim.startVal * (1 - easeOutQuart(tp));
+          }
+          if (tp >= 1) {
+            st.clench[h] = 0;
+            pulseAnim[h] = null;
+          }
         } else {
-          // 匀速为主、首尾极微柔化（10% 起势 + 80% 恒速 + 10% 收势），配合弧长重映射实现逐帧等距移动
-          var easeEven = t < 0.1
-            ? (t * t) / 0.18
-            : t > 0.9
-              ? 1 - ((1 - t) * (1 - t)) / 0.18
-              : (t - 0.05) / 0.9;
-          st.clench[h] = anim.startVal + (anim.targetVal - anim.startVal) * easeEven;
-        }
-        if (t >= 1) {
-          var shouldEnter = anim.enterOnFinish;
-          autoClenchAnim[h] = null;
-          st.clench[h] = anim.targetVal;
-          if (shouldEnter) onComplete(h);
-        }
-      } else {
-        // 二阶阻尼弹簧插值（悬停微抬、松手回弹更柔和自然）
-        var diff = st.targetClench[h] - st.clench[h];
-        if (Math.abs(diff) > 0.0006 || Math.abs(springVel[h]) > 0.0008) {
-          var accel = diff * 145 - springVel[h] * 20;
-          springVel[h] += accel * dtSec;
-          st.clench[h] = Math.max(0, Math.min(1, st.clench[h] + springVel[h] * dtSec));
-        } else {
-          st.clench[h] = st.targetClench[h];
-          springVel[h] = 0;
+          // 静止态严格归零，零弹簧抖动
+          if (st.clench[h] !== 0) {
+            st.clench[h] = st.clench[h] < 0.004 ? 0 : st.clench[h] * Math.max(0, 1 - dtSec * 14);
+          }
         }
       }
     }
 
-    // 相机平滑插值（V2 3D视角）
     var cam = st.camera;
     cam.yaw += (cam.targetYaw - cam.yaw) * Math.min(1, dtSec * 9);
     cam.pitch += (cam.targetPitch - cam.pitch) * Math.min(1, dtSec * 9);
@@ -246,9 +273,12 @@
 
   ZQK.ClenchController = {
     bindHotspot: bindHotspot,
+    triggerPalmEntry: triggerPalmEntry,
     startAutoClench: startAutoClench,
     releaseToOpen: releaseToOpen,
     palmPulse: palmPulse,
+    resetSequence: resetSequence,
+    isLocked: isLocked,
     step: step
   };
-})(typeof window !== 'undefined' ? window : globalThis);
+})(window);

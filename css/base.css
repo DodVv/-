@@ -190,13 +190,42 @@ body[data-viewport="mobile"] .mobile-notch {
   opacity: 0;
   pointer-events: none;
   transform: scale(0.985);
-  transition: opacity 0.45s var(--ease-spring), transform 0.45s var(--ease-spring);
+  transition: opacity 0.42s var(--ease-spring), transform 0.42s var(--ease-spring);
+}
+
+/* 工作台子页面：从对应手掌掌心坐标丝滑缩放绽放而出，归掌时顺滑收拢回掌心 */
+.workspace-layer {
+  opacity: 0;
+  transform-origin: center center;
+  transform: translate3d(var(--palm-dx, 0px), var(--palm-dy, 0px), 0) scale(0.14);
+  border-radius: 36px;
+  overflow: hidden;
+  will-change: transform, opacity;
+  transition:
+    transform 0.56s cubic-bezier(0.19, 1, 0.22, 1),
+    opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 0.52s cubic-bezier(0.19, 1, 0.22, 1);
 }
 
 .view-layer.is-active {
   opacity: 1;
   pointer-events: auto;
   transform: scale(1);
+}
+
+.workspace-layer.is-active {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0) scale(1);
+  border-radius: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-layer {
+    transform: scale(0.98);
+    border-radius: 0;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+  }
 }
 
 /* 首页双掌画布层（始终常驻底层，浮页展开时柔化装饰、双掌仍于宣纸浮页后呼吸可见） */

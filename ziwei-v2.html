@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>掌中乾坤 · 紫微经折（乙版 · 象限巨弧 × 居中聚焦中枢）</title>
+  <link rel="stylesheet" href="css/ziwei-v2.css?v=7" />
+</head>
+<body data-color-mode="day">
+  <main class="zw2-stage" id="zw2Stage">
+    <!-- 全屏 3D 舞台（大比例偏置右上角裁切：浑天三环 + 拆层六轨） -->
+    <canvas class="zw2-canvas" id="zw2Canvas" aria-label="三维偏隅浑天拆层罗盘"></canvas>
+
+    <!-- SVG 动态牵引焦标虚线：从当前聚焦的左下机关刻度条直连右上 3D 对应轨道 -->
+    <svg class="zw2-tether-svg" id="zw2TetherSvg" aria-hidden="true">
+      <path class="zw2-tether-path" id="zw2TetherPath" d="" />
+      <circle class="zw2-tether-dot" id="zw2TetherDotStart" r="3" cx="-20" cy="-20" />
+      <circle class="zw2-tether-dot zw2-tether-dot--end" id="zw2TetherDotEnd" r="4" cx="-20" cy="-20" />
+    </svg>
+
+    <!-- 顶栏轻悬浮控制：左上版本徽标 + 右上昼夜/拆层/清音/返甲版 -->
+    <header class="zw2-topbar">
+      <div class="zw2-brand">
+        <span class="zw2-eyebrow">乙版方案 · 左下巨弧 × 天心中枢</span>
+        <h1 class="zw2-title">紫微经折</h1>
+        <p class="zw2-subtitle" id="zw2LiveReadout">壬午年 · 六月十五 · 巳时 · 北京 116.4°E</p>
+      </div>
+
+      <div class="zw2-top-controls">
+        <label class="zw2-explode-ctrl" title="调节六轨浑天仪三维交错张角">
+          <span>张角</span>
+          <input type="range" id="zw2ExplodeRange" min="0" max="1.20" step="0.02" value="0.82" />
+        </label>
+
+        <div class="zw2-seg" role="tablist" aria-label="昼览夜观切换">
+          <button type="button" class="zw2-seg-btn is-active" data-set-theme="day">☀ 昼览</button>
+          <button type="button" class="zw2-seg-btn" data-set-theme="night">☽ 夜观</button>
+        </div>
+
+        <button type="button" class="zw2-icon-btn" id="zw2AudioBtn" aria-pressed="true" title="切换器物清音">♪</button>
+        <a class="zw2-back-link" href="./index.html" title="返回原版（甲版）主站">← 甲版原页</a>
+      </div>
+    </header>
+
+    <!-- 画面正中央：无框东方雅集「天心中枢」（去塑料卡片感，与宣纸/墨空浑然一体） -->
+    <section class="zw2-console zw2-hub" id="zw2Console" aria-label="紫微生辰居中聚焦中枢">
+      <!-- 顶部极简朱印名讳行 -->
+      <div class="zw2-nameplate">
+        <span class="zw2-seal-badge" aria-hidden="true">命</span>
+        <label class="zw2-name-field">
+          <input type="text" id="zw2InputName" maxlength="8" value="演示盘" placeholder="题写名讳" autocomplete="off" aria-label="命主名讳" />
+        </label>
+        <span class="zw2-plate-sep" aria-hidden="true">·</span>
+        <div class="zw2-plate-status" id="zw2TrackStatus">择轨定辰</div>
+      </div>
+
+      <!-- 中央大号书卷碑刻当前轨舞台（一次仅展 1 轨，无框无盒） -->
+      <div class="zw2-focus-stage" id="zw2Gauges">
+        <!-- 01 乾坤 -->
+        <div class="zw2-gauge" data-track="gender">
+          <div class="zw2-hero-head">
+            <span class="zw2-hero-eyebrow">壹 · 乾坤阴阳</span>
+            <div class="zw2-hero-readout">
+              <strong class="zw2-hero-val" id="zw2ValGender">乾造 · 男</strong>
+              <span class="zw2-hero-sub" id="zw2SubGender">阳仪 ☰</span>
+            </div>
+          </div>
+          <div class="zw2-gauge-track zw2-gauge-track--binary">
+            <button type="button" class="zw2-bin-btn is-active" data-gender="male">乾造 · 男</button>
+            <button type="button" class="zw2-bin-btn" data-gender="female">坤造 · 女</button>
+          </div>
+        </div>
+
+        <!-- 02 生年 -->
+        <div class="zw2-gauge is-active" data-track="year">
+          <div class="zw2-hero-head">
+            <span class="zw2-hero-eyebrow">贰 · 生年甲子</span>
+            <div class="zw2-hero-readout">
+              <strong class="zw2-hero-val" id="zw2HeroYear">2002</strong>
+              <span class="zw2-hero-sub" id="zw2SubYear">壬午年</span>
+            </div>
+          </div>
+          <div class="zw2-dial-row">
+            <button type="button" class="zw2-step-btn" data-step-track="year" data-step="-1" aria-label="减一年">‹</button>
+            <div class="zw2-gauge-track">
+              <div class="zw2-ruler" aria-hidden="true"></div>
+              <input type="range" class="zw2-range" id="zw2RangeYear" min="1900" max="2100" step="1" value="2002" aria-label="出生年份滑轨" />
+            </div>
+            <button type="button" class="zw2-step-btn" data-step-track="year" data-step="1" aria-label="加一年">›</button>
+            <input type="number" class="zw2-num-input" id="zw2InputYear" min="1900" max="2100" value="2002" aria-label="出生年份" />
+          </div>
+        </div>
+
+        <!-- 03 生月 -->
+        <div class="zw2-gauge" data-track="month">
+          <div class="zw2-hero-head">
+            <span class="zw2-hero-eyebrow">叁 · 生月建辰</span>
+            <div class="zw2-hero-readout">
+              <strong class="zw2-hero-val" id="zw2HeroMonth">六月</strong>
+              <span class="zw2-hero-sub" id="zw2SubMonth">06月 · 建未</span>
+            </div>
+          </div>
+          <div class="zw2-dial-row">
+            <button type="button" class="zw2-step-btn" data-step-track="month" data-step="-1" aria-label="减一月">‹</button>
+            <div class="zw2-gauge-track">
+              <div class="zw2-ruler zw2-ruler--12" aria-hidden="true"></div>
+              <input type="range" class="zw2-range" id="zw2RangeMonth" min="1" max="12" step="1" value="6" aria-label="出生月份滑轨" />
+            </div>
+            <button type="button" class="zw2-step-btn" data-step-track="month" data-step="1" aria-label="加一月">›</button>
+            <input type="number" class="zw2-num-input" id="zw2InputMonth" min="1" max="12" value="6" aria-label="出生月份" />
+          </div>
+        </div>
+
+        <!-- 04 生日 -->
+        <div class="zw2-gauge" data-track="day">
+          <div class="zw2-hero-head">
+            <span class="zw2-hero-eyebrow">肆 · 生日朔望</span>
+            <div class="zw2-hero-readout">
+              <strong class="zw2-hero-val" id="zw2HeroDay">十五</strong>
+              <span class="zw2-hero-sub" id="zw2SubDay">15日</span>
+            </div>
+          </div>
+          <div class="zw2-dial-row">
+            <button type="button" class="zw2-step-btn" data-step-track="day" data-step="-1" aria-label="减一日">‹</button>
+            <div class="zw2-gauge-track">
+              <div class="zw2-ruler zw2-ruler--31" aria-hidden="true"></div>
+              <input type="range" class="zw2-range" id="zw2RangeDay" min="1" max="31" step="1" value="15" aria-label="出生日期滑轨" />
+            </div>
+            <button type="button" class="zw2-step-btn" data-step-track="day" data-step="1" aria-label="加一日">›</button>
+            <input type="number" class="zw2-num-input" id="zw2InputDay" min="1" max="31" value="15" aria-label="出生日期" />
+          </div>
+        </div>
+
+        <!-- 05 生时 -->
+        <div class="zw2-gauge" data-track="time">
+          <div class="zw2-hero-head">
+            <span class="zw2-hero-eyebrow">伍 · 生时十二辰</span>
+            <div class="zw2-hero-readout">
+              <strong class="zw2-hero-val" id="zw2HeroTime">巳时</strong>
+              <span class="zw2-hero-sub" id="zw2SubTime">10:30 · 09-11时</span>
+            </div>
+          </div>
+          <div class="zw2-dial-row">
+            <button type="button" class="zw2-step-btn" data-step-track="time" data-step="-1" aria-label="减半时">‹</button>
+            <div class="zw2-gauge-track">
+              <div class="zw2-ruler zw2-ruler--24" aria-hidden="true"></div>
+              <input type="range" class="zw2-range" id="zw2RangeTime" min="0" max="1435" step="5" value="630" aria-label="出生时辰滑轨" />
+            </div>
+            <button type="button" class="zw2-step-btn" data-step-track="time" data-step="1" aria-label="加半时">›</button>
+            <input type="time" class="zw2-time-input" id="zw2InputTime" value="10:30" aria-label="出生时间" />
+          </div>
+          <div class="zw2-sub-bar">
+            <button type="button" class="zw2-mini-toggle" id="zw2BtnUnknownTime" aria-pressed="false">○ 出生时间不确定</button>
+            <span class="zw2-sub-note" id="zw2TimeNote">按真太阳时推算十二时辰</span>
+          </div>
+        </div>
+
+        <!-- 06 舆地 -->
+        <div class="zw2-gauge" data-track="city">
+          <div class="zw2-hero-head">
+            <span class="zw2-hero-eyebrow">陆 · 舆地经度</span>
+            <div class="zw2-hero-readout">
+              <strong class="zw2-hero-val" id="zw2HeroCity">北京</strong>
+              <span class="zw2-hero-sub" id="zw2SubCity">116.4°E</span>
+            </div>
+          </div>
+          <div class="zw2-dial-row">
+            <button type="button" class="zw2-step-btn" data-step-track="city" data-step="-1" aria-label="上一城">‹</button>
+            <div class="zw2-gauge-track">
+              <div class="zw2-ruler zw2-ruler--12" aria-hidden="true"></div>
+              <input type="range" class="zw2-range" id="zw2RangeCity" min="0" max="11" step="1" value="0" aria-label="出生地滑轨" />
+            </div>
+            <button type="button" class="zw2-step-btn" data-step-track="city" data-step="1" aria-label="下一城">›</button>
+            <select class="zw2-city-select" id="zw2SelectCity" aria-label="出生地"></select>
+          </div>
+          <div class="zw2-coord-bar">
+            <label class="zw2-coord-field">
+              <span>东经 °E</span>
+              <input type="number" id="zw2InputLon" step="0.01" min="-180" max="180" value="116.40" aria-label="出生地东经" />
+            </label>
+            <span class="zw2-plate-sep" aria-hidden="true">·</span>
+            <label class="zw2-coord-field">
+              <span>北纬 °N</span>
+              <input type="number" id="zw2InputLat" step="0.01" min="-90" max="90" value="39.90" aria-label="出生地北纬" />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- 6 枚书卷题签索引（置于大字刻度之下，低调优雅、一瞥全览） -->
+      <nav class="zw2-tabs" id="zw2Tabs" role="tablist" aria-label="六轨切换">
+        <button type="button" class="zw2-tab" data-track="gender" role="tab">
+          <span class="zw2-tab-code">乾坤</span>
+          <span class="zw2-tab-val" id="zw2TabValGender">乾造</span>
+        </button>
+        <button type="button" class="zw2-tab is-active" data-track="year" role="tab">
+          <span class="zw2-tab-code">生年</span>
+          <span class="zw2-tab-val" id="zw2TabValYear">2002</span>
+        </button>
+        <button type="button" class="zw2-tab" data-track="month" role="tab">
+          <span class="zw2-tab-code">生月</span>
+          <span class="zw2-tab-val" id="zw2TabValMonth">六月</span>
+        </button>
+        <button type="button" class="zw2-tab" data-track="day" role="tab">
+          <span class="zw2-tab-code">生日</span>
+          <span class="zw2-tab-val" id="zw2TabValDay">十五</span>
+        </button>
+        <button type="button" class="zw2-tab" data-track="time" role="tab">
+          <span class="zw2-tab-code">生时</span>
+          <span class="zw2-tab-val" id="zw2TabValTime">巳时</span>
+        </button>
+        <button type="button" class="zw2-tab" data-track="city" role="tab">
+          <span class="zw2-tab-code">舆地</span>
+          <span class="zw2-tab-val" id="zw2TabValCity">北京</span>
+        </button>
+      </nav>
+
+      <!-- 快捷精确参数条：随时可见精确经纬度与时辰确切状态，一键直达微调 -->
+      <div class="zw2-quick-meta">
+        <button type="button" class="zw2-quick-pill" id="zw2QuickCoord" title="点击编辑精确东经/北纬坐标">经纬 116.40°E · 39.90°N</button>
+        <span class="zw2-plate-sep" aria-hidden="true">·</span>
+        <button type="button" class="zw2-quick-pill" id="zw2QuickUnknown" aria-pressed="false" title="切换出生时间是否确定">时辰确切</button>
+      </div>
+
+      <!-- 底部克制双印 -->
+      <div class="zw2-actions">
+        <button type="button" class="zw2-btn zw2-btn--primary" id="zw2BtnRun">
+          <span class="zw2-btn-seal">定</span> 定盘起局
+        </button>
+        <button type="button" class="zw2-btn zw2-btn--ghost" id="zw2BtnOpenSheet">
+          <span class="zw2-btn-seal">卷</span> 展卷观命
+        </button>
+        <span class="zw2-api-badge" id="zw2ApiBadge">待定盘</span>
+      </div>
+    </section>
+
+    <!-- 左下角宋画对角压韵：竖排生辰题跋 + 朱砂压角印（非表单盒，随六轨实时流转） -->
+    <aside class="zw2-colophon" id="zw2Colophon" aria-label="生辰题跋与压角印">
+      <div class="zw2-colophon-seal" aria-hidden="true">
+        <span>掌中</span>
+        <span>乾坤</span>
+      </div>
+      <div class="zw2-colophon-cols">
+        <p class="zw2-colophon-line zw2-colophon-line--main" id="zw2ColophonDate">壬午岁 · 建未月 · 十五 · 巳时</p>
+        <p class="zw2-colophon-line zw2-colophon-line--sub" id="zw2ColophonPlace">北京 · 东经一一六度 · 乾造</p>
+        <p class="zw2-colophon-line zw2-colophon-line--poem" id="zw2ColophonPoem">演示盘 · 一盘天地</p>
+      </div>
+    </aside>
+
+    <!-- 左下角升起「一卷慢读」完整命盘输出卷轴（不遮右上巨弧，完整呈现四柱/四化/格局/十二宫/朱笔论命） -->
+    <aside class="zw2-sheet" id="zw2Sheet" aria-label="紫微完整命盘输出卷轴">
+      <div class="zw2-sheet-head">
+        <div class="zw2-sheet-head-left">
+          <span class="zw2-sheet-eyebrow">一卷慢读 · 紫微全盘详输出</span>
+          <h2 class="zw2-sheet-title" id="zw2SheetTitle">演示盘 · 命盘总览</h2>
+        </div>
+        <div class="zw2-sheet-head-actions">
+          <button type="button" class="zw2-sheet-close" id="zw2BtnCloseSheet">调盘 / 收卷 ✕</button>
+        </div>
+      </div>
+      <nav class="zw2-sheet-tabs" id="zw2SheetTabs" role="tablist" aria-label="命盘输出分页">
+        <button type="button" class="zw2-sheet-tab is-active" data-sheet-tab="overview" role="tab" aria-selected="true">命局总览</button>
+        <button type="button" class="zw2-sheet-tab" data-sheet-tab="palaces" role="tab" aria-selected="false">十二宫详盘</button>
+        <button type="button" class="zw2-sheet-tab" data-sheet-tab="interpret" role="tab" aria-selected="false">朱笔论命</button>
+      </nav>
+      <div class="zw2-sheet-body" id="zw2SheetBody"></div>
+    </aside>
+
+    <!-- 全屏慢读卷轴弹窗（双击论命正文或点全屏按钮触发） -->
+    <div class="zw2-reader-overlay" id="zw2ReaderOverlay" role="dialog" aria-modal="true" hidden>
+      <div class="zw2-reader-card">
+        <div class="zw2-reader-head">
+          <div>
+            <span class="zw2-sheet-eyebrow">朱笔批注 · 全屏慢读</span>
+            <h3 class="zw2-reader-title" id="zw2ReaderTitle">紫微深度论命</h3>
+          </div>
+          <button type="button" class="zw2-sheet-close" id="zw2BtnCloseReader">收起全屏 ✕</button>
+        </div>
+        <div class="zw2-reader-body" id="zw2ReaderBody"></div>
+        <div class="zw2-reader-foot">双击正文、点击空白处或按 Esc 收起全屏</div>
+      </div>
+    </div>
+  </main>
+
+  <script defer src="js/vendor/three-cannon.js?v=107"></script>
+  <script defer src="js/core/soundEngine.js?v=107"></script>
+  <script defer src="js/core/ziweiV2Astrolabe.js?v=14"></script>
+  <script defer src="js/ziwei-v2.js?v=7"></script>
+</body>
+</html>

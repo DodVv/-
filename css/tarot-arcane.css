@@ -756,3 +756,51 @@
     opacity: 0;
   }
 }
+
+/* ==================== 塔罗舞台双端质感对齐（桌面星穹 + 手机防溢出） ==================== */
+.tr-stage {
+  margin-inline: var(--folio-gutter, 16px);
+  overflow: hidden;
+}
+
+@media (min-width: 980px) {
+  body:not([data-viewport="mobile"]) .tr-stage {
+    padding: 24px 28px 30px;
+    border-radius: 18px;
+  }
+}
+
+@media (max-width: 760px), (pointer: coarse) and (max-width: 960px) {
+  .tr-stage {
+    margin-inline: 10px;
+    padding: 14px 12px 20px;
+    border-radius: 14px;
+  }
+  .tr-bg-astro {
+    width: min(340px, 86vw);
+    height: min(340px, 86vw);
+  }
+  .tr-controls,
+  .tr-spread-row,
+  .tr-action-row {
+    flex-wrap: wrap !important;
+  }
+  .tr-stage button,
+  .tr-stage input {
+    min-height: 44px;
+  }
+  .tr-stage input {
+    font-size: 16px !important;
+  }
+}
+
+body[data-viewport="mobile"] .tr-stage {
+  margin-inline: 10px;
+  padding: 14px 12px 20px;
+  border-radius: 14px;
+}
+
+body[data-viewport="mobile"] .tr-bg-astro {
+  width: min(340px, 86vw);
+  height: min(340px, 86vw);
+}
