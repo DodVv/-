@@ -538,3 +538,70 @@ body[data-device="mobile"] .mobile-notch {
     transition-duration: 0.08s !important;
   }
 }
+
+body.is-mobile-landscape[data-viewport="mobile"] .app-stage {
+  width: min(844px, calc(100vw - 36px));
+  height: min(390px, calc(100vh - var(--topbar-h) - 28px));
+  border-radius: 30px;
+}
+
+body.is-mobile-landscape[data-viewport="mobile"] .mobile-notch {
+  display: none !important;
+}
+
+/* 手机真机或窄屏窗口进入沉浸横屏且设备仍竖握：90° 顺时针旋转全屏展陈 */
+body.is-mobile-landscape.is-landscape-rotated .global-topbar {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+body.is-mobile-landscape.is-landscape-rotated .app-outer {
+  padding: 0 !important;
+}
+body.is-mobile-landscape.is-landscape-rotated .app-stage {
+  position: fixed !important;
+  left: 50% !important;
+  top: 50% !important;
+  width: 100dvh !important;
+  height: 100dvw !important;
+  max-width: none !important;
+  max-height: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  transform: translate(-50%, -50%) rotate(90deg);
+  transform-origin: center center;
+  z-index: 80;
+}
+
+/* 手机物理横握且开启沉浸横屏：直接全屏铺满，隐去顶栏 */
+body.is-mobile-landscape[data-device="mobile"]:not(.is-landscape-rotated) .global-topbar {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.08s !important;
+  }
+}
+
+/* 六卷 · 沉浸与归还。退出独立于门户，子页和横屏仍然可用。 */
+body.is-immersive .global-topbar { visibility:hidden; pointer-events:none; }
+.immersive-return {
+  display:none; position:absolute; z-index:65;
+  top:max(3px,var(--safe-top)); right:max(14px,var(--safe-right));
+  align-items:center; min-width:40px; min-height:40px; padding:0 8px;
+  appearance:none; border:0; background:none; cursor:pointer;
+  font:12px var(--font-serif); color:var(--v1-ink); letter-spacing:.12em;
+}
+body.is-immersive .immersive-return {display:inline-flex}
+.immersive-return::before {content:'⤡'; margin-right:6px; color:var(--v1-mao)}
+#btnExitLandscape {display:none!important}
+body[data-viewport="mobile"] .app-stage:has(#viewPortal.is-active) {transition:none}
+body.is-mobile-landscape[data-device="mobile"]:not(.is-landscape-rotated) .app-stage {
+  width:100dvw!important; height:100dvh!important; border-radius:0; max-width:none; max-height:none;
+}
+body.is-landscape-rotated .app-stage {
+  --safe-left:env(safe-area-inset-top,0px); --safe-right:env(safe-area-inset-bottom,0px);
+  --safe-top:env(safe-area-inset-right,0px); --safe-bottom:env(safe-area-inset-left,0px);
+}

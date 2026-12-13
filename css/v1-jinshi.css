@@ -1143,3 +1143,317 @@ body[data-theme="v1"][data-device="mobile"] .v1-orb-glyph {
   width: 36px;
   height: 36px;
 }
+
+.mobile-compass-hub,
+.mobile-immersive-dock,
+.landscape-exit-btn {
+  display: none;
+}
+
+/* 手机竖屏隐藏旧版召手玄印台 */
+body[data-theme="v1"][data-viewport="mobile"] .mobile-summon-dock,
+body[data-theme="v1"][data-device="mobile"] .mobile-summon-dock {
+  display: none !important;
+}
+
+/* 盘心太极双仪入口：完全透明无色块，极素雅单色墨字落于太极左右双仪 */
+body[data-theme="v1"][data-viewport="mobile"]:not(.is-mobile-landscape) .mobile-compass-hub,
+body[data-theme="v1"][data-device="mobile"]:not(.is-mobile-landscape) .mobile-compass-hub {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  position: absolute;
+  left: 50%;
+  top: 49%;
+  width: 136px;
+  height: 136px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  overflow: hidden;
+  z-index: 22;
+  pointer-events: auto;
+}
+
+.compass-portal {
+  flex: 1;
+  appearance: none;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0;
+  transition: opacity 0.22s ease, transform 0.22s var(--ease-spring), text-shadow 0.28s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.compass-portal--left {
+  padding-left: 4px;
+  padding-right: 2px;
+}
+.compass-portal--right {
+  padding-left: 2px;
+  padding-right: 4px;
+}
+
+.compass-portal-title {
+  font-family: "ZQK XiaoWei", "Noto Serif SC", "Songti SC", var(--font-serif);
+  font-size: 17.5px;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-indent: 0.22em;
+  line-height: 1.15;
+}
+.compass-portal-sub {
+  position: relative;
+  font-style: normal;
+  font-family: "ZQK XiaoWei", "Noto Serif SC", var(--font-serif);
+  font-size: 8.2px;
+  letter-spacing: 0.08em;
+  text-indent: 0.08em;
+  opacity: 0.72;
+  white-space: nowrap;
+  padding-top: 4px;
+  margin-top: 2px;
+}
+.compass-portal-sub::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 14px;
+  height: 0.75px;
+  background: currentColor;
+  opacity: 0.36;
+}
+
+/* 夜观盘心太极单色象牙银（带柔和微辉） */
+.compass-portal--left,
+.compass-portal--right {
+  color: rgba(244, 234, 212, 0.94);
+  text-shadow: 0 0 12px rgba(236, 212, 154, 0.48), 0 1px 8px rgba(8, 10, 15, 0.85);
+}
+.compass-portal--left:hover,
+.compass-portal--left:active,
+.compass-portal--right:hover,
+.compass-portal--right:active {
+  color: #FFFDF5;
+  text-shadow: 0 0 18px rgba(244, 224, 174, 0.82);
+  transform: scale(1.05);
+}
+
+/* 昼览盘心太极温润古铜墨色（带宣纸暖金微辉） */
+body[data-theme="v1"][data-color-mode="day"] .compass-portal--left,
+body[data-theme="v1"][data-color-mode="day"] .compass-portal--right {
+  color: rgba(52, 42, 28, 0.94);
+  text-shadow: 0 0 10px rgba(246, 240, 224, 0.96), 0 0 6px rgba(196, 154, 78, 0.26);
+}
+body[data-theme="v1"][data-color-mode="day"] .compass-portal--left:hover,
+body[data-theme="v1"][data-color-mode="day"] .compass-portal--left:active,
+body[data-theme="v1"][data-color-mode="day"] .compass-portal--right:hover,
+body[data-theme="v1"][data-color-mode="day"] .compass-portal--right:active {
+  color: #2A2012;
+  text-shadow: 0 0 14px rgba(196, 154, 78, 0.45);
+}
+
+/* 底部沉浸横屏切换栏（仅手机竖屏首页显示） */
+body[data-theme="v1"][data-viewport="mobile"]:not(.is-mobile-landscape) .mobile-immersive-dock,
+body[data-theme="v1"][data-device="mobile"]:not(.is-mobile-landscape) .mobile-immersive-dock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: max(26px, calc(env(safe-area-inset-bottom) + 18px));
+  z-index: 26;
+  pointer-events: none;
+}
+
+.immersive-landscape-btn {
+  pointer-events: auto;
+  appearance: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 11px 22px;
+  border-radius: 999px;
+  font-family: var(--font-serif);
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  color: #F2D99B;
+  background: linear-gradient(180deg, rgba(22, 26, 38, 0.86), rgba(11, 14, 22, 0.92));
+  border: 1px solid rgba(217, 179, 108, 0.44);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 244, 214, 0.12);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: transform 0.22s var(--ease-spring), border-color 0.22s ease, box-shadow 0.22s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.immersive-landscape-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(235, 200, 128, 0.72);
+}
+.immersive-landscape-btn:active {
+  transform: scale(0.97);
+}
+.immersive-btn-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+
+body[data-theme="v1"][data-color-mode="day"] .immersive-landscape-btn {
+  color: #2B2620;
+  background: linear-gradient(180deg, rgba(252, 249, 242, 0.92), rgba(242, 236, 224, 0.94));
+  border: 1px solid rgba(182, 136, 59, 0.44);
+  box-shadow: 0 8px 22px rgba(48, 38, 22, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.immersive-subhint {
+  font-family: var(--font-kai);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: rgba(217, 179, 108, 0.66);
+}
+body[data-theme="v1"][data-color-mode="day"] .immersive-subhint {
+  color: rgba(92, 80, 62, 0.72);
+}
+
+/* 手机沉浸横屏模式：右上角返回竖屏胶囊按钮 + 紧凑适配电脑版双掌布局 */
+body.is-mobile-landscape .landscape-exit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  z-index: 42;
+  appearance: none;
+  cursor: pointer;
+  padding: 6px 13px;
+  border-radius: 999px;
+  font-family: var(--font-serif);
+  font-size: 11.5px;
+  letter-spacing: 0.1em;
+  color: #EED59C;
+  background: rgba(14, 17, 26, 0.74);
+  border: 1px solid rgba(217, 179, 108, 0.42);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+body.is-mobile-landscape[data-color-mode="day"] .landscape-exit-btn {
+  color: #2B2620;
+  background: rgba(249, 246, 238, 0.88);
+  border-color: rgba(182, 136, 59, 0.42);
+  box-shadow: 0 4px 14px rgba(48, 38, 22, 0.10);
+}
+body.is-mobile-landscape .landscape-exit-btn:active {
+  transform: scale(0.95);
+}
+
+/* 横屏沉浸下恢复桌面版题签与底注，并按 390px 高度做优雅紧凑比例缩放 */
+body[data-theme="v1"].is-mobile-landscape .v1-side-plaque {
+  display: flex !important;
+  top: 20px;
+}
+body[data-theme="v1"].is-mobile-landscape .v1-side-plaque--left {
+  left: 22px;
+}
+body[data-theme="v1"].is-mobile-landscape .v1-side-plaque--right {
+  right: 118px;
+}
+body[data-theme="v1"].is-mobile-landscape .v1-plaque-tag {
+  font-size: 9px;
+}
+body[data-theme="v1"].is-mobile-landscape .v1-plaque-title {
+  font-size: 14px;
+}
+body[data-theme="v1"].is-mobile-landscape .v1-plaque-sub {
+  display: none;
+}
+body[data-theme="v1"].is-mobile-landscape .v1-center-crest {
+  top: 12px;
+}
+body[data-theme="v1"].is-mobile-landscape .v1-main-title {
+  font-size: 22px;
+  letter-spacing: 0.24em;
+}
+body[data-theme="v1"].is-mobile-landscape .v1-sub-ganzhi {
+  font-size: 10px;
+  margin-top: 2px;
+}
+body[data-theme="v1"].is-mobile-landscape .v1-bottom-tip {
+  display: none !important;
+}
+body[data-theme="v1"].is-mobile-landscape .charge-badge {
+  font-size: 11px;
+  padding: 4px 12px;
+}
+
+/* 六卷 · 古籍眉栏与双掌题签。印记落定只响应连续相位抵达端点。 */
+#btnPortalCelestial {touch-action:none;user-select:none;cursor:grab}
+#btnPortalCelestial:active {cursor:grabbing}
+body[data-theme="v1"] .v1-side-plaque {border:0; padding:0; gap:4px}
+.v1-side-plaque--left {--ink-sign:var(--v1-qimen)}
+.v1-side-plaque--right {--ink-sign:var(--v1-mao)}
+.plaque-actions {display:flex; align-items:center; gap:16px; pointer-events:auto}
+.v1-side-plaque--right .plaque-actions {flex-direction:row-reverse}
+.plaque-actions button,.mobile-enter {
+  appearance:none; padding:0; background:none; border:none; color:var(--ink-sign);
+  min-width:40px; min-height:40px; cursor:pointer; font-family:"ZQK XiaoWei",var(--font-serif);
+}
+.plaque-actions .domain-label {
+  display:inline-flex; align-items:center; gap:9px; font-size:23px; letter-spacing:.24em;
+  border-bottom:3px double currentColor; opacity:.69; transition:opacity .3s;
+}
+.plaque-actions .domain-label--right {flex-direction:row-reverse; border-bottom:1px solid currentColor}
+.plaque-actions .domain-label--right, .compass-portal--right .compass-portal-title {font-weight:600; letter-spacing:.16em}
+.plaque-actions .domain-label:is([aria-pressed="true"],:hover) {opacity:1}
+.plaque-actions .domain-enter {font-size:13px; letter-spacing:.11em; color:var(--v1-ink-muted)}
+.plaque-actions .domain-enter:hover {color:var(--ink-sign)}
+.v1-side-plaque .v1-plaque-title {font-size:17px; font-family:"ZQK XiaoWei",var(--font-serif)}
+.v1-side-plaque .v1-plaque-desc {letter-spacing:.06em; font-size:11px; line-height:1.7}
+.domain-label i,.compass-portal-title i {
+  display:inline-grid; place-items:center; width:19px; height:19px; line-height:1;
+  font:normal 13px "ZQK XiaoWei",var(--font-serif); border:1px solid currentColor;
+  text-indent:0; letter-spacing:0; border-radius:2px; transform:rotate(-3deg);
+}
+.domain-label--right i,.compass-portal--right i {
+  border-color:transparent; background:#ae3828; color:#fff6df; border-radius:48%; height:23px;
+}
+@keyframes seal-settle {
+  from {transform:scale(1.16) rotate(-8deg);opacity:.6}
+  60% {transform:scale(.91) rotate(-2deg)}
+  to {transform:scale(1) rotate(-3deg)}
+}
+@media (prefers-reduced-motion:no-preference) {
+  [data-settled="shushu"] :is(#previewLeft,#btnCompassLeft) i,
+  [data-settled="wence"] :is(#previewRight,#btnCompassRight) i {animation:seal-settle .38s ease-out}
+}
+body[data-theme="v1"] #viewPortal .charge-badge {
+  background:none; box-shadow:none; backdrop-filter:none; border:0; border-radius:0;
+  padding:6px 10px; border-bottom:1px solid color-mix(in srgb,currentColor 42%,transparent);
+}
+.compass-portal-title {display:flex; flex-direction:column; align-items:center; gap:3px; letter-spacing:.24em}
+.compass-portal-title i {width:14px; height:15px; font-size:10px}
+.compass-portal[aria-pressed="false"] .compass-portal-title i {opacity:.45}
+#mobileImmersiveDock {flex-flow:row wrap; justify-content:center; gap:2px 20px}
+#mobileImmersiveDock .immersive-subhint {flex-basis:100%; text-align:center}
+#mobileImmersiveDock button {
+  pointer-events:auto; padding:0 4px; min-height:40px; min-width:40px; border-radius:0;
+  font:12px var(--font-serif); background:none; box-shadow:none; border:0;
+  color:var(--v1-ink-muted); backdrop-filter:none; letter-spacing:.12em; gap:5px;
+}
+#mobileImmersiveDock .mobile-enter {font-size:15px; color:var(--v1-ink); border-bottom:1px solid var(--v1-gold)}
+body[data-theme="v1"].is-mobile-landscape[data-viewport="mobile"] .v1-side-plaque {display:flex!important; top:43px}
+body.is-mobile-landscape .plaque-actions {gap:10px}
+body.is-mobile-landscape .domain-label {font-size:17px}
+body.is-mobile-landscape .v1-side-plaque .v1-plaque-desc {display:none}
+@media (max-height:650px) { .v1-side-plaque .v1-plaque-desc {display:none} }

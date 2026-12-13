@@ -1484,3 +1484,5 @@ body.zw2-has-output .zw2-tether-svg {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+@media (prefers-reduced-motion: reduce) { .zw2-topbar,.zw2-console.zw2-hub,.zw2-colophon {animation:none} }

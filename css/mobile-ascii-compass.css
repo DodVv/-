@@ -1,0 +1,42 @@
+/* Character plate contrast. All other views and orientation modes are unchanged. */
+body[data-compass-style="ascii"][data-viewport="mobile"][data-color-mode]:not(.is-mobile-landscape) #viewPortal.is-active #mobileCompassHub { scale:1; }
+body[data-compass-style="ascii"][data-viewport="mobile"][data-color-mode]:not(.is-mobile-landscape) #viewPortal.is-active #mobileCompassHub .compass-portal[aria-pressed="false"] {opacity:.78}
+body[data-compass-style="ascii"][data-viewport="mobile"][data-color-mode]:not(.is-mobile-landscape) #viewPortal.is-active #mobileCompassHub .compass-portal-title {
+ font-size:17px;font-weight:600;letter-spacing:.14em;
+}
+body[data-compass-style="ascii"][data-viewport="mobile"][data-color-mode]:not(.is-mobile-landscape) #viewPortal.is-active #mobileCompassHub .compass-portal-sub {
+ opacity:.9;padding-top:2px;font-size:7.4px;letter-spacing:.01em;margin-top:0;
+}
+body[data-compass-style="ascii"][data-viewport="mobile"][data-color-mode]:not(.is-mobile-landscape) #viewPortal.is-active #mobileCompassHub .compass-portal-sub::before {background:none}
+body[data-compass-style="ascii"][data-viewport="mobile"][data-color-mode]:not(.is-mobile-landscape) #viewPortal.is-active #btnPortalCelestial .v1-orb-tag {
+ font-size:9px;letter-spacing:0;padding:2px 4px;top:calc(100% + 2px);opacity:1;background:#f3ede1;
+}
+body[data-compass-style="ascii"][data-viewport="mobile"][data-color-mode="day"]:not(.is-mobile-landscape) #viewPortal.is-active #mobileCompassHub .compass-portal-title {
+ color:#281814;text-shadow:none;
+}
+body[data-compass-style="ascii"][data-viewport="mobile"][data-color-mode="day"]:not(.is-mobile-landscape) #viewPortal.is-active #mobileCompassHub .compass-portal-sub {color:#71382a}
+body[data-compass-style="ascii"][data-viewport="mobile"][data-color-mode="night"]:not(.is-mobile-landscape) #viewPortal.is-active #mobileCompassHub .compass-portal-title {
+ color:#fff4e4;text-shadow:0 1px 3px #080408;
+}
+body[data-compass-style="ascii"][data-viewport="mobile"][data-color-mode="night"]:not(.is-mobile-landscape) #viewPortal.is-active #mobileCompassHub .compass-portal-sub {color:#fcdfce}
+body[data-compass-style="ascii"][data-viewport="mobile"][data-color-mode="night"]:not(.is-mobile-landscape) #viewPortal.is-active #btnPortalCelestial .v1-orb-tag {background:#150e15}
+@media(max-width:359px) {
+ body[data-compass-style="ascii"][data-viewport="mobile"][data-color-mode]:not(.is-mobile-landscape) #viewPortal.is-active #mobileCompassHub {transform:translate(-50%,-50%) scale(.84)}
+}
+
+/* Compact portrait controls. Keep the entry action available to keyboards. */
+body[data-viewport="mobile"]:not(.is-mobile-landscape) #viewPortal #mobileImmersiveDock {
+  flex-flow: row nowrap;
+  align-items: center;
+  gap: 16px;
+}
+#viewPortal #mobileImmersiveDock #btnEnterPreview:not(:focus-visible) {
+  position: absolute;
+  clip-path: inset(50%);
+  pointer-events: none;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}

@@ -404,6 +404,13 @@
   var hoverAnim = {};
   var lastRenderTime = 0;
 
+  var tapSpinImpulse = 0;
+  var tapGlowImpulse = 0;
+
+  // 双风格罗盘平滑过渡状态（昼夜主题切换、左右盘纹切换、竖屏/横屏形态切换均零硬切）
+  var themeFade = { cur: null, prev: null, progress: 1 };
+  var layoutFade = { lastPortrait: null, progress: 1 };
+
   var ringState = {
     left: { hover: 0, speedMul: 1, collapse: 0, aOuter: 0.12, aOuter2: -0.24, aMid: -0.4, aInner: 0.65, aArm: 0.35 },
     right: { hover: 0, speedMul: 1, collapse: 0, aOuter: -0.18, aOuter2: 0.28, aMid: 0.35, aInner: -0.5, aArm: -0.42 }
@@ -473,6 +480,33 @@
       rs.aMid += dt * 0.112 * rs.speedMul * dir;
       rs.aInner -= dt * 0.175 * rs.speedMul * dir;
       rs.aArm += dt * 0.24 * (1 + rs.hover * 2.1 + cl * 3.8) * dir;
+    }
+
+    // 推进背景金粉微粒
+    tapSpinImpulse *= Math.exp(-dt * 3.4);
+    if (Math.abs(tapSpinImpulse) < 0.002) tapSpinImpulse = 0;
+    tapGlowImpulse *= Math.exp(-dt * 2.6);
+    if (tapGlowImpulse < 0.002) tapGlowImpulse = 0;
+
+    // 推进昼夜主题过渡、左右盘纹过渡与横竖屏过渡（告别生硬一帧硬切）
+    var curMode = state.colorMode === 'day' ? 'day' : 'night';
+    if (themeFade.cur === null) {
+      themeFade.cur = curMode;
+      themeFade.progress = 1;
+    } else if (themeFade.cur !== curMode) {
+      themeFade.prev = themeFade.cur;
+      themeFade.cur = curMode;
+      themeFade.progress = 0;
+      tapSpinImpulse = clamp(tapSpinImpulse + (curMode === 'night' ? 0.85 : -0.85), -2, 2);
+      tapGlowImpulse = 0.85;
+    }
+    if (themeFade.progress < 1) {
+      themeFade.progress = Math.min(1, themeFade.progress + dt / 0.58);
+      if (themeFade.progress >= 1) themeFade.prev = null;
+    }
+
+    if (layoutFade.progress < 1) {
+      layoutFade.progress = Math.min(1, layoutFade.progress + dt / 0.46);
     }
 
     // 推进背景金粉微粒
@@ -1158,6 +1192,705 @@
   }
 
   // 绘制单条 3D 进动浑天椭圆黄道轨道 + 滑行鎏金/朱砂星珠
+  function buildPortalCompassSprites(hand, mode, pal, R, isMobile, dpr) {
+    var portal = true;
+    var isLeft = hand === 'left';
+    var isNight = pal.isNight;
+    // 温润古金单色微发光体系：既克制不花哨，又不干涩发灰
+    var mainRgb = isNight ? '228, 212, 178' : '116, 92, 54';
+    var accentRgb = isNight ? '194, 180, 152' : '148, 122, 78';
+    var cinnRgb = isNight ? '244, 228, 190' : '84, 64, 38';
+    var ivoryRgb = isNight ? '240, 232, 214' : '58, 49, 36';
+    var glowCol = isNight ? 'rgba(236, 212, 154, 0.56)' : 'rgba(196, 154, 78, 0.44)';
+    var glowBlur = 0; // 薄线盘片只烘焙一次，不为每一道刻度作模糊卷积。
+    if (portal) {
+      mainRgb = isNight ? '241, 219, 174' : '96, 71, 40';
+      accentRgb = isNight ? '202, 182, 146' : '131, 103, 64';
+    }
+    var size = Math.ceil(R * 2.54);
+
+    // ---- Layer 1: 最外周盘片（零涂色纯线刻 + 柔和微发光 + 外周游标括号 + 360°分度 + 二十八星宿 / 十六经纬） ----
+    var L1 = makeCompassLayerCanvas(size, dpr);
+    var g = L1.ctx;
+    g.shadowColor = glowCol;
+    g.shadowBlur = glowBlur;
+
+    // 16 道极淡通径经纬细丝（零填色，用发丝线把多层环圈编织为精密天文仪整体）
+    g.beginPath();
+    for (var rw = 0; rw < 16; rw++) {
+      var rwa = (rw / 16) * Math.PI * 2;
+      var rwIn = rw % 4 === 0 ? R * 0.405 : R * 0.562;
+      g.moveTo(Math.cos(rwa) * rwIn, Math.sin(rwa) * rwIn);
+      g.lineTo(Math.cos(rwa) * R * 1.045, Math.sin(rwa) * R * 1.045);
+    }
+    g.strokeStyle = 'rgba(' + accentRgb + ', ' + (isNight ? 0.14 : 0.12) + ')';
+    g.lineWidth = 0.45;
+    g.stroke();
+
+    // 最外层极细点虚装饰星轨 (1.132 R) 与 8 向延长准星发丝（纯线描空心菱标）
+    g.beginPath();
+    g.arc(0, 0, R * 1.132, 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(' + accentRgb + ', ' + (isNight ? 0.24 : 0.20) + ')';
+    g.lineWidth = 0.5;
+    g.setLineDash([1.2, 6.2]);
+    g.stroke();
+    g.setLineDash([]);
+
+    for (var r8 = 0; r8 < 8; r8++) {
+      var ra8 = -Math.PI * 0.5 + (r8 / 8) * Math.PI * 2;
+      var isCardRay = r8 % 2 === 0;
+      var rayStart = R * 1.088;
+      var rayEnd = R * (isCardRay ? 1.215 : 1.168);
+      g.save();
+      g.rotate(ra8);
+      g.beginPath();
+      g.moveTo(0, -rayStart);
+      g.lineTo(0, -rayEnd);
+      g.strokeStyle = 'rgba(' + mainRgb + ', ' + (isCardRay ? (isNight ? 0.46 : 0.40) : (isNight ? 0.28 : 0.24)) + ')';
+      g.lineWidth = isCardRay ? 0.65 : 0.45;
+      g.stroke();
+
+      // 末端极细空心菱形星标（纯线描不涂色）
+      var dm = isCardRay ? 3.2 : 2.1;
+      g.beginPath();
+      g.moveTo(0, -rayEnd - dm);
+      g.lineTo(dm * 0.72, -rayEnd);
+      g.lineTo(0, -rayEnd + dm);
+      g.lineTo(-dm * 0.72, -rayEnd);
+      g.closePath();
+      g.strokeStyle = 'rgba(' + mainRgb + ', ' + (isNight ? 0.62 : 0.54) + ')';
+      g.lineWidth = 0.6;
+      g.stroke();
+
+      // 四正外弧游标括号装饰细线（±11°）
+      if (isCardRay) {
+        var brR = R * 1.104;
+        var span = 0.19;
+        g.beginPath();
+        g.arc(0, 0, brR, -Math.PI * 0.5 - span, -Math.PI * 0.5 + span);
+        g.strokeStyle = 'rgba(' + mainRgb + ', ' + (isNight ? 0.36 : 0.32) + ')';
+        g.lineWidth = 0.55;
+        g.stroke();
+        // 括号两端微短径向勾
+        for (var bk = -1; bk <= 1; bk += 2) {
+          var bka = -Math.PI * 0.5 + bk * span;
+          g.beginPath();
+          g.moveTo(Math.cos(bka) * (brR - 2.6), Math.sin(bka) * (brR - 2.6));
+          g.lineTo(Math.cos(bka) * (brR + 2.6), Math.sin(bka) * (brR + 2.6));
+          g.stroke();
+        }
+      }
+      g.restore();
+    }
+
+    // 外虚界线与双勾主框（纯精细线刻，零填色）
+    g.beginPath();
+    g.arc(0, 0, R * 1.078, 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(' + mainRgb + ', ' + (isNight ? 0.34 : 0.30) + ')';
+    g.lineWidth = 0.6;
+    g.setLineDash([1.6, 5.2]);
+    g.stroke();
+    g.setLineDash([]);
+
+    g.beginPath();
+    g.arc(0, 0, R * 1.045, 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(' + mainRgb + ', ' + (isNight ? 0.74 : 0.66) + ')';
+    g.lineWidth = 1.0;
+    g.stroke();
+
+    // 双勾平行发丝伴线（模拟精工铜版双线刻槽）
+    g.beginPath();
+    g.arc(0, 0, R * 1.033, 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(' + accentRgb + ', ' + (isNight ? 0.30 : 0.26) + ')';
+    g.lineWidth = 0.45;
+    g.stroke();
+
+    g.beginPath();
+    g.arc(0, 0, R * 0.996, 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(' + mainRgb + ', ' + (isNight ? 0.46 : 0.42) + ')';
+    g.lineWidth = 0.65;
+    g.stroke();
+
+    g.beginPath();
+    g.arc(0, 0, R * 0.922, 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(' + mainRgb + ', ' + (isNight ? 0.60 : 0.52) + ')';
+    g.lineWidth = 0.85;
+    g.stroke();
+
+    g.beginPath();
+    g.arc(0, 0, R * 0.914, 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(' + accentRgb + ', ' + (isNight ? 0.24 : 0.22) + ')';
+    g.lineWidth = 0.45;
+    g.stroke();
+
+    // 360° 精密周天四级分度（手机端 180 格高清细腻）
+    var degN = isMobile ? 180 : 360;
+    var stepMajor = isMobile ? 15 : 30;
+    var stepMid = isMobile ? 5 : 15;
+    var stepSub = isMobile ? 3 : 5;
+    g.beginPath();
+    for (var d = 0; d < degN; d++) {
+      var da = (d / degN) * Math.PI * 2;
+      var ca = Math.cos(da), sa = Math.sin(da);
+      var rOut = R * 1.044;
+      var rIn = d % stepMajor === 0 ? R * 0.996 : (d % stepMid === 0 ? R * 1.006 : (d % stepSub === 0 ? R * 1.018 : R * 1.029));
+      g.moveTo(ca * rIn, sa * rIn);
+      g.lineTo(ca * rOut, sa * rOut);
+    }
+    g.strokeStyle = 'rgba(' + mainRgb + ', ' + (isNight ? 0.46 : 0.42) + ')';
+    g.lineWidth = 0.55;
+    g.stroke();
+
+    // 周天小刻度保留发丝感，十五度线独立加重；仅在构建缓存时绘制。
+    if (portal) {
+      g.beginPath();
+      for (var mid = 1; mid < 24; mid += 2) {
+        var midA = mid * Math.PI / 12;
+        g.moveTo(Math.cos(midA) * R * 1.006, Math.sin(midA) * R * 1.006);
+        g.lineTo(Math.cos(midA) * R * 1.044, Math.sin(midA) * R * 1.044);
+      }
+      g.strokeStyle = 'rgba(' + mainRgb + ', 0.70)';
+      g.lineWidth = 0.88;
+      g.stroke();
+    }
+
+    // 每 30° 粗金主刻度 + 微菱星点
+    g.beginPath();
+    for (var m30 = 0; m30 < 12; m30++) {
+      var a30 = (m30 / 12) * Math.PI * 2;
+      var c30 = Math.cos(a30), s30 = Math.sin(a30);
+      g.moveTo(c30 * R * 0.992, s30 * R * 0.992);
+      g.lineTo(c30 * R * 1.052, s30 * R * 1.052);
+    }
+    g.strokeStyle = 'rgba(' + mainRgb + ', ' + (isNight ? 0.86 : 0.78) + ')';
+    g.lineWidth = 1.05;
+    g.stroke();
+
+    // 8 枚外突青铜浑天仪准星耳饰（四正尖碑 + 四维双翼）
+    for (var e8 = 0; e8 < 8; e8++) {
+      var ae = -Math.PI * 0.5 + (e8 / 8) * Math.PI * 2;
+      var isCard = e8 % 2 === 0;
+      g.save();
+      g.rotate(ae);
+      var tipY = -R * (isCard ? 1.115 : 1.092);
+      var baseY = -R * 1.045;
+      var wing = isCard ? 5.2 : 3.6;
+      g.beginPath();
+      g.moveTo(0, tipY);
+      g.lineTo(wing, baseY);
+      g.lineTo(0, baseY + (isCard ? 4.5 : 3.0));
+      g.lineTo(-wing, baseY);
+      g.closePath();
+      g.strokeStyle = isCard
+        ? 'rgba(' + mainRgb + ', ' + (isNight ? 0.88 : 0.78) + ')'
+        : 'rgba(' + accentRgb + ', ' + (isNight ? 0.70 : 0.62) + ')';
+      g.lineWidth = isCard ? 0.95 : 0.75;
+      g.stroke();
+      // 四正嵌一点微朱砂珠
+      if (isCard) {
+        g.beginPath();
+        g.arc(0, (tipY + baseY) * (portal ? 0.5 : 0.52), 1.45, 0, Math.PI * 2);
+        g.fillStyle = 'rgba(' + (portal ? pal.ringCinnabar : cinnRgb) + ', ' + (isNight ? 0.88 : 0.82) + ')';
+        g.fill();
+      }
+      g.restore();
+    }
+
+    // 二十八星宿（左手） / 十六经纬战略方位（右手）
+    if (isLeft) {
+      var mCount = RING_MANSIONS_28.length;
+      var mFont = Math.max(7.2, Math.round(R * 0.044));
+      g.font = mFont + 'px ' + FONT_XIAOWEI;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      for (var mi = 0; mi < mCount; mi++) {
+        var ma = -Math.PI * 0.5 + (mi / mCount) * Math.PI * 2;
+        var sepA = ma - (Math.PI / mCount);
+        // 径向分格细丝
+        g.beginPath();
+        g.moveTo(Math.cos(sepA) * R * 0.922, Math.sin(sepA) * R * 0.922);
+        g.lineTo(Math.cos(sepA) * R * 0.996, Math.sin(sepA) * R * 0.996);
+        g.strokeStyle = (mi % 7 === 0)
+          ? 'rgba(' + cinnRgb + ', ' + (isNight ? 0.65 : 0.55) + ')'
+          : 'rgba(' + mainRgb + ', ' + (isNight ? 0.28 : 0.24) + ')';
+        g.lineWidth = mi % 7 === 0 ? 0.85 : 0.5;
+        g.stroke();
+
+        if (!isMobile || mi % 2 === 0) {
+          g.save();
+          g.rotate(ma);
+          g.fillStyle = (mi % 7 === 0)
+            ? 'rgba(' + mainRgb + ', ' + (isNight ? 0.95 : 0.88) + ')'
+            : 'rgba(' + ivoryRgb + ', ' + (isNight ? 0.72 : 0.68) + ')';
+          g.fillText(RING_MANSIONS_28[mi], 0, -R * 0.958);
+          g.restore();
+        }
+      }
+    } else {
+      var s16N = RING_STRAT_16.length;
+      var s16Font = Math.max(7.2, Math.round(R * 0.042));
+      g.font = s16Font + 'px ' + FONT_XIAOWEI;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      for (var si16 = 0; si16 < s16N; si16++) {
+        var sa16 = -Math.PI * 0.5 + (si16 / s16N) * Math.PI * 2;
+        var sep16 = sa16 - (Math.PI / s16N);
+        g.beginPath();
+        g.moveTo(Math.cos(sep16) * R * 0.922, Math.sin(sep16) * R * 0.922);
+        g.lineTo(Math.cos(sep16) * R * 0.996, Math.sin(sep16) * R * 0.996);
+        g.strokeStyle = (si16 % 4 === 0)
+          ? 'rgba(' + cinnRgb + ', ' + (isNight ? 0.68 : 0.58) + ')'
+          : 'rgba(' + mainRgb + ', ' + (isNight ? 0.30 : 0.26) + ')';
+        g.lineWidth = si16 % 4 === 0 ? 0.9 : 0.55;
+        g.stroke();
+
+        if (!isMobile || si16 % 2 === 0) {
+          g.save();
+          g.rotate(sa16);
+          g.fillStyle = (si16 % 2 === 0)
+            ? 'rgba(' + mainRgb + ', ' + (isNight ? 0.88 : 0.82) + ')'
+            : 'rgba(' + ivoryRgb + ', ' + (isNight ? 0.66 : 0.62) + ')';
+          g.fillText(RING_STRAT_16[si16], 0, -R * 0.958);
+          g.restore();
+        }
+      }
+    }
+
+    // ---- Layer 2: 次外环盘片（二十四山向 / 二十四筹策 + 72 穿山龙微点阵） ----
+    var L2 = makeCompassLayerCanvas(size, dpr);
+    g = L2.ctx;
+    g.shadowColor = glowCol;
+    g.shadowBlur = glowBlur * 0.72;
+
+    g.beginPath();
+    g.arc(0, 0, R * 0.910, 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(' + mainRgb + ', ' + (isNight ? 0.56 : 0.50) + ')';
+    g.lineWidth = 0.75;
+    g.stroke();
+
+    g.beginPath();
+    g.arc(0, 0, R * 0.798, 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(' + mainRgb + ', ' + (isNight ? 0.64 : 0.56) + ')';
+    g.lineWidth = 0.85;
+    g.stroke();
+
+    g.beginPath();
+    g.arc(0, 0, R * 0.778, 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(' + accentRgb + ', ' + (isNight ? 0.36 : 0.32) + ')';
+    g.lineWidth = 0.55;
+    g.stroke();
+
+    var arr24 = isLeft ? RING_MOUNTAINS_24 : RING_STRAT_24;
+    var f24 = Math.max(7.6, Math.round(R * (portal ? 0.056 : 0.048)));
+    g.font = f24 + 'px ' + FONT_XIAOWEI;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    for (var k24 = 0; k24 < 24; k24++) {
+      var a24 = -Math.PI * 0.5 + (k24 / 24) * Math.PI * 2;
+      var s24 = a24 - Math.PI / 24;
+      var isQuad = k24 % 6 === 0; // 四正（午酉子卯）
+      var isOct = k24 % 3 === 0;  // 八卦主山
+
+      g.beginPath();
+      g.moveTo(Math.cos(s24) * R * 0.798, Math.sin(s24) * R * 0.798);
+      g.lineTo(Math.cos(s24) * R * 0.910, Math.sin(s24) * R * 0.910);
+      g.strokeStyle = isOct
+        ? 'rgba(' + mainRgb + ', ' + (isNight ? 0.50 : 0.44) + ')'
+        : 'rgba(' + mainRgb + ', ' + (isNight ? 0.24 : 0.22) + ')';
+      g.lineWidth = isOct ? 0.75 : 0.5;
+      g.stroke();
+
+      if (!isMobile || k24 % 2 === 0) {
+        g.save();
+        g.rotate(a24);
+        if (isQuad && portal) {
+          // 四正如小篆钤印，刻边中段留白，随二十四山整层转动。
+          var halfSeal = R * 0.044;
+          g.save();
+          g.translate(0, -R * 0.854);
+          g.beginPath();
+          for (var corner = 0; corner < 4; corner++) {
+            g.moveTo(halfSeal * 0.36, -halfSeal);
+            g.lineTo(halfSeal, -halfSeal);
+            g.lineTo(halfSeal, -halfSeal * 0.36);
+            g.rotate(Math.PI / 2);
+          }
+          g.strokeStyle = 'rgba(' + pal.ringCinnabar + ', 0.86)';
+          g.lineWidth = Math.min(1.1, Math.max(0.78, R * 0.0045));
+          g.stroke();
+          g.restore();
+        } else if (isQuad) {
+          // 四正字微金框 / 朱砂点
+          g.fillStyle = 'rgba(' + cinnRgb + ', ' + (isNight ? 0.94 : 0.88) + ')';
+          g.beginPath();
+          g.arc(0, -R * 0.896, 1.25, 0, Math.PI * 2);
+          g.fill();
+        }
+        g.fillStyle = isQuad
+          ? 'rgba(' + cinnRgb + ', ' + (isNight ? 0.96 : 0.90) + ')'
+          : (isOct
+            ? 'rgba(' + mainRgb + ', ' + (isNight ? 0.92 : 0.86) + ')'
+            : 'rgba(' + ivoryRgb + ', ' + (isNight ? 0.76 : 0.72) + ')');
+        g.fillText(arr24[k24], 0, -R * 0.854);
+        g.restore();
+      }
+    }
+
+    // 72 穿山龙微点阵（内槽极细星珠）
+    var dot72 = isMobile ? 36 : 72;
+    for (var d72 = 0; d72 < dot72; d72++) {
+      var a72 = (d72 / dot72) * Math.PI * 2;
+      var big72 = d72 % (dot72 / 12) === 0;
+      g.beginPath();
+      g.arc(Math.cos(a72) * R * 0.788, Math.sin(a72) * R * 0.788, big72 ? 1.25 : 0.65, 0, Math.PI * 2);
+      g.fillStyle = big72
+        ? 'rgba(' + mainRgb + ', ' + (isNight ? 0.78 : 0.68) + ')'
+        : 'rgba(' + accentRgb + ', ' + (isNight ? 0.45 : 0.38) + ')';
+      g.fill();
+    }
+
+    // ---- Layer 3: 核心主盘片（后天八卦三爻 + 十二地支 + 洛书星芒阵 / 五论十纲 + 双十芒几何阵） ----
+    var L3 = makeCompassLayerCanvas(size, dpr);
+    g = L3.ctx;
+    g.shadowColor = glowCol;
+    g.shadowBlur = glowBlur * 0.85;
+
+    g.beginPath();
+    g.arc(0, 0, R * 0.764, 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(' + mainRgb + ', ' + (isNight ? 0.78 : 0.70) + ')';
+    g.lineWidth = 1.05;
+    g.stroke();
+
+    g.beginPath();
+    g.arc(0, 0, R * 0.757, 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(' + ivoryRgb + ', ' + (isNight ? 0.24 : 0.36) + ')';
+    g.lineWidth = 0.45;
+    g.stroke();
+
+    g.beginPath();
+    g.arc(0, 0, R * 0.640, 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(' + accentRgb + ', ' + (isNight ? 0.68 : 0.58) + ')';
+    g.lineWidth = 0.88;
+    g.stroke();
+
+    g.beginPath();
+    g.arc(0, 0, R * 0.562, 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(' + mainRgb + ', ' + (isNight ? 0.62 : 0.52) + ')';
+    g.lineWidth = 0.8;
+    g.stroke();
+
+    if (isLeft) {
+      // 八角交错双星芒弦切阵（洛书九宫几何网）
+      g.beginPath();
+      for (var s8 = 0; s8 < 8; s8++) {
+        var p0 = -Math.PI * 0.5 + (s8 / 8) * Math.PI * 2;
+        var p1 = -Math.PI * 0.5 + (((s8 + 3) % 8) / 8) * Math.PI * 2;
+        var p2 = -Math.PI * 0.5 + (((s8 + 2) % 8) / 8) * Math.PI * 2;
+        g.moveTo(Math.cos(p0) * R * 0.764, Math.sin(p0) * R * 0.764);
+        g.lineTo(Math.cos(p1) * R * 0.764, Math.sin(p1) * R * 0.764);
+        g.moveTo(Math.cos(p0) * R * 0.640, Math.sin(p0) * R * 0.640);
+        g.lineTo(Math.cos(p2) * R * 0.640, Math.sin(p2) * R * 0.640);
+      }
+      g.strokeStyle = 'rgba(' + mainRgb + ', ' + (isNight ? 0.24 : 0.20) + ')';
+      g.lineWidth = 0.6;
+      g.stroke();
+
+      // 后天八卦八方：三爻 + 卦名 + 分宫双金线
+      var triSize = Math.max(8.5, R * 0.068);
+      var baguaFont = Math.max(9.5, Math.round(R * 0.064));
+      for (var bi = 0; bi < RING_BAGUA.length; bi++) {
+        var bg = RING_BAGUA[bi];
+        var ang = -Math.PI * 0.5 + (bi / 8) * Math.PI * 2;
+        var sepB = ang - Math.PI / 8;
+        g.beginPath();
+        g.moveTo(Math.cos(sepB) * R * 0.640, Math.sin(sepB) * R * 0.640);
+        g.lineTo(Math.cos(sepB) * R * 0.764, Math.sin(sepB) * R * 0.764);
+        g.strokeStyle = 'rgba(' + mainRgb + ', ' + (isNight ? 0.45 : 0.38) + ')';
+        g.lineWidth = 0.7;
+        g.stroke();
+
+        g.save();
+        g.rotate(ang);
+        g.fillStyle = 'rgba(' + mainRgb + ', ' + (isNight ? 0.92 : 0.86) + ')';
+        if (portal) {
+          // 三爻压低、不缩窄，卦名上下各留出余白。
+          g.save();
+          g.translate(0, -R * 0.731);
+          g.scale(1.15, 0.73);
+          drawTrigramCentered(g, bg.lines, 0, 0, triSize);
+          g.restore();
+        } else {
+          drawTrigramCentered(g, bg.lines, 0, -R * 0.728, triSize);
+        }
+
+        g.font = baguaFont + 'px ' + FONT_XIAOWEI;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillStyle = 'rgba(' + ivoryRgb + ', ' + (isNight ? 0.90 : 0.85) + ')';
+        g.fillText(bg.name, 0, -R * (portal ? 0.674 : 0.672));
+        g.restore();
+      }
+
+      // 十二地支星宫圈（0.562R ~ 0.640R）
+      var dzFont = Math.max(8, Math.round(R * 0.048));
+      g.font = dzFont + 'px ' + FONT_XIAOWEI;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      for (var di = 0; di < 12; di++) {
+        var dzA = -Math.PI * 0.5 + (di / 12) * Math.PI * 2;
+        var sepD = dzA - Math.PI / 12;
+        g.beginPath();
+        g.moveTo(Math.cos(sepD) * R * 0.562, Math.sin(sepD) * R * 0.562);
+        g.lineTo(Math.cos(sepD) * R * 0.640, Math.sin(sepD) * R * 0.640);
+        g.strokeStyle = 'rgba(' + accentRgb + ', ' + (isNight ? 0.34 : 0.30) + ')';
+        g.lineWidth = 0.55;
+        g.stroke();
+
+        g.save();
+        g.rotate(dzA);
+        g.fillStyle = 'rgba(' + accentRgb + ', ' + (isNight ? 0.86 : 0.82) + ')';
+        g.fillText(RING_BRANCHES[di], 0, -R * 0.601);
+        g.restore();
+      }
+    } else {
+      // 右手：双重交错十芒/五芒黄金比例几何星轨阵
+      g.beginPath();
+      for (var s10 = 0; s10 < 10; s10++) {
+        var q0 = -Math.PI * 0.5 + (s10 / 10) * Math.PI * 2;
+        var q1 = -Math.PI * 0.5 + (((s10 + 3) % 10) / 10) * Math.PI * 2;
+        var q2 = -Math.PI * 0.5 + (((s10 + 4) % 10) / 10) * Math.PI * 2;
+        g.moveTo(Math.cos(q0) * R * 0.764, Math.sin(q0) * R * 0.764);
+        g.lineTo(Math.cos(q1) * R * 0.764, Math.sin(q1) * R * 0.764);
+        if (s10 % 2 === 0) {
+          g.moveTo(Math.cos(q0) * R * 0.640, Math.sin(q0) * R * 0.640);
+          g.lineTo(Math.cos(q2) * R * 0.640, Math.sin(q2) * R * 0.640);
+        }
+      }
+      g.strokeStyle = 'rgba(' + mainRgb + ', ' + (isNight ? 0.25 : 0.22) + ')';
+      g.lineWidth = 0.62;
+      g.stroke();
+
+      // 十纲五论经纬圈
+      var stFont = Math.max(8.5, Math.round(R * 0.056));
+      g.font = stFont + 'px ' + FONT_XIAOWEI;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      for (var sti = 0; sti < RING_STRAT_10.length; sti++) {
+        var stItem = RING_STRAT_10[sti];
+        var stA = -Math.PI * 0.5 + (sti / 10) * Math.PI * 2;
+        var sepS = stA - Math.PI / 10;
+        g.beginPath();
+        g.moveTo(Math.cos(sepS) * R * 0.640, Math.sin(sepS) * R * 0.640);
+        g.lineTo(Math.cos(sepS) * R * 0.764, Math.sin(sepS) * R * 0.764);
+        g.strokeStyle = 'rgba(' + mainRgb + ', ' + (isNight ? 0.42 : 0.36) + ')';
+        g.lineWidth = 0.65;
+        g.stroke();
+
+        g.save();
+        g.rotate(stA);
+        // 顶部经纬短标
+        g.strokeStyle = stItem.major
+          ? 'rgba(' + cinnRgb + ', ' + (isNight ? 0.86 : 0.80) + ')'
+          : 'rgba(' + mainRgb + ', ' + (isNight ? 0.60 : 0.54) + ')';
+        g.lineWidth = stItem.major ? 1.15 : 0.75;
+        g.beginPath();
+        g.moveTo(-7, -R * 0.738);
+        g.lineTo(7, -R * 0.738);
+        g.stroke();
+
+        g.fillStyle = stItem.major
+          ? 'rgba(' + ivoryRgb + ', ' + (isNight ? 0.94 : 0.88) + ')'
+          : 'rgba(' + mainRgb + ', ' + (isNight ? 0.78 : 0.72) + ')';
+        g.fillText(stItem.short, 0, -R * 0.692);
+
+        if (stItem.major) {
+          g.beginPath();
+          g.arc(0, -R * 0.654, 1.5, 0, Math.PI * 2);
+          g.fillStyle = 'rgba(' + cinnRgb + ', ' + (isNight ? 0.90 : 0.84) + ')';
+          g.fill();
+        }
+        g.restore();
+      }
+
+      // 0.562R ~ 0.640R：20 精密经纬象限刻格
+      for (var q20 = 0; q20 < 20; q20++) {
+        var a20 = (q20 / 20) * Math.PI * 2;
+        g.beginPath();
+        g.moveTo(Math.cos(a20) * R * 0.562, Math.sin(a20) * R * 0.562);
+        g.lineTo(Math.cos(a20) * R * 0.640, Math.sin(a20) * R * 0.640);
+        g.strokeStyle = 'rgba(' + accentRgb + ', ' + (q20 % 4 === 0 ? 0.55 : 0.24) + ')';
+        g.lineWidth = q20 % 4 === 0 ? 0.85 : 0.5;
+        g.stroke();
+      }
+    }
+
+    // ---- Layer 4: 内玄核盘片（左手 64 卦微缩六爻阵 + 河图点阵；右手 60 擒纵齿轮微刻度 + 经纬星阵） ----
+    var L4 = makeCompassLayerCanvas(size, dpr);
+    g = L4.ctx;
+    g.shadowColor = glowCol;
+    g.shadowBlur = glowBlur * 0.65;
+
+    g.beginPath();
+    g.arc(0, 0, R * 0.546, 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(' + mainRgb + ', ' + (isNight ? 0.50 : 0.44) + ')';
+    g.lineWidth = 0.7;
+    g.stroke();
+
+    g.beginPath();
+    g.arc(0, 0, R * 0.445, 0, Math.PI * 2);
+    g.setLineDash([2.5, 5]);
+    g.strokeStyle = 'rgba(' + accentRgb + ', ' + (isNight ? 0.54 : 0.46) + ')';
+    g.lineWidth = 0.7;
+    g.stroke();
+    g.setLineDash([]);
+
+    g.beginPath();
+    g.arc(0, 0, R * 0.34, 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(' + mainRgb + ', ' + (isNight ? 0.42 : 0.36) + ')';
+    g.lineWidth = 0.65;
+    g.stroke();
+
+    if (isLeft) {
+      // 完整 64 卦微缩六爻阵（手机端 32 卦保持极细通透）
+      var hexN = isMobile ? 32 : 64;
+      var hw = Math.max(4.6, R * 0.032);
+      var hh = Math.max(7.2, R * 0.056);
+      g.fillStyle = 'rgba(' + mainRgb + ', ' + (isNight ? 0.64 : 0.58) + ')';
+      for (var hx = 0; hx < hexN; hx++) {
+        var ha = -Math.PI * 0.5 + (hx / hexN) * Math.PI * 2;
+        g.save();
+        g.rotate(ha);
+        drawHexagramMini(g, (hx * (isMobile ? 2 : 1)) & 63, 0, -R * 0.495, hw, hh);
+        g.restore();
+      }
+      // 内圈 8 枚河图星芒节点
+      for (var ht = 0; ht < 8; ht++) {
+        var hta = (ht / 8) * Math.PI * 2;
+        g.beginPath();
+        g.arc(Math.cos(hta) * R * 0.39, Math.sin(hta) * R * 0.39, ht % 2 === 0 ? 1.8 : 1.1, 0, Math.PI * 2);
+        g.fillStyle = ht % 2 === 0
+          ? 'rgba(' + mainRgb + ', ' + (isNight ? 0.85 : 0.78) + ')'
+          : 'rgba(' + accentRgb + ', ' + (isNight ? 0.72 : 0.65) + ')';
+        g.fill();
+      }
+    } else {
+      // 60 格天文钟游丝擒纵微刻度齿环
+      var gearN = isMobile ? 36 : 60;
+      g.beginPath();
+      for (var gr = 0; gr < gearN; gr++) {
+        var ga = (gr / gearN) * Math.PI * 2;
+        var gBig = gr % 5 === 0;
+        var r0g = R * (gBig ? 0.455 : 0.478);
+        var r1g = R * (gBig ? 0.542 : 0.522);
+        g.moveTo(Math.cos(ga) * r0g, Math.sin(ga) * r0g);
+        g.lineTo(Math.cos(ga) * r1g, Math.sin(ga) * r1g);
+      }
+      g.strokeStyle = 'rgba(' + mainRgb + ', ' + (isNight ? 0.58 : 0.52) + ')';
+      g.lineWidth = 0.68;
+      g.stroke();
+
+      // 内环双交错正方形经纬阵
+      g.beginPath();
+      for (var sq = 0; sq < 8; sq++) {
+        var qa0 = (sq / 8) * Math.PI * 2;
+        var qa1 = (((sq + 2) % 8) / 8) * Math.PI * 2;
+        g.moveTo(Math.cos(qa0) * R * 0.445, Math.sin(qa0) * R * 0.445);
+        g.lineTo(Math.cos(qa1) * R * 0.445, Math.sin(qa1) * R * 0.445);
+      }
+      g.strokeStyle = 'rgba(' + cinnRgb + ', ' + (isNight ? 0.36 : 0.30) + ')';
+      g.lineWidth = 0.6;
+      g.stroke();
+    }
+
+    return {
+      size: size,
+      outer: L1.canvas,
+      subOuter: L2.canvas,
+      mid: L3.canvas,
+      inner: L4.canvas
+    };
+  }
+
+  function getPortalCompassSprites(hand, mode, pal, baseR, isMobile) {
+    var dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2);
+    var qR = Math.max(112, Math.round(baseR / 14) * 14);
+    // 首页刻盘与工作台底纹分别缓存，避免把首页朱印带入子页。
+    var key = 'home:' + mode + ':' + hand + ':' + qR + ':' + (isMobile ? 'm' : 'd') + ':' + dpr.toFixed(1);
+    if (compassSpriteCache[key]) return { sprites: compassSpriteCache[key], qR: qR };
+    var sprites = buildPortalCompassSprites(hand, mode, pal, qR, isMobile, dpr);
+    compassSpriteCache[key] = sprites;
+    compassSpriteOrder.push(key);
+    if (compassSpriteOrder.length > 10) {
+      var oldest = compassSpriteOrder.shift();
+      delete compassSpriteCache[oldest];
+    }
+    return { sprites: sprites, qR: qR };
+  }
+
+
+  var warmRadii = new Set();
+  function idleSlice(fn) {
+    if (window.requestIdleCallback) window.requestIdleCallback(fn, {timeout: 220});
+    else window.setTimeout(fn, 28);
+  }
+
+  function prewarmCompass(baseR, isMobile) {
+    var key = Math.round(baseR / 14) + ':' + isMobile + ':' + window.devicePixelRatio;
+    if (warmRadii.has(key)) return;
+    if (warmRadii.size > 2) warmRadii.clear();
+    warmRadii.add(key);
+    if (!isMobile && !trackCache) idleSlice(getTrack);
+    var jobs = [['left','day'],['right','day'],['left','night'],['right','night']];
+    function next() {
+      if (!warmRadii.has(key)) return;
+      if (document.hidden || ZQK.State.data.view !== 'portal') { warmRadii.delete(key); return; }
+      var item = jobs.shift();
+      getPortalCompassSprites(item[0], item[1], PALETTES[item[1]], baseR, isMobile);
+      if (jobs.length) idleSlice(next);
+    }
+    idleSlice(next);
+  }
+
+  // 精准答刻：游标沿二十四等分前行，切换反向时直接沿原轨折返。
+  function answerTicks(ctx, R, progress, pal, strength, phase) {
+    var wave = Math.sin(progress * Math.PI);
+    if (wave < 0.01) return;
+    ctx.save();
+    ctx.rotate(-Math.PI / 2 + (phase ? phase.rim : 0));
+    ctx.strokeStyle = pal.isNight ? '#f1d8a3' : '#98512f';
+    ctx.lineWidth = 1.2;
+    for (var i=0; i<24; i++) {
+      var ahead = Math.abs((phase ? 4 : progress * 23) - i);
+      if (ahead < 4) {
+        ctx.globalAlpha = strength * wave * (1 - ahead / 4);
+        ctx.beginPath(); ctx.moveTo(R * 0.954, 0); ctx.lineTo(R * 1.01, 0); ctx.stroke();
+      }
+      ctx.rotate(Math.PI / 12);
+    }
+    ctx.restore();
+  }
+
+  function drawRimTransit(ctx, R, angle, pal, alpha) {
+    ctx.save();
+    ctx.globalAlpha = clamp(alpha, 0, 1);
+    ctx.rotate(angle);
+    var track = R * 1.078;
+    ctx.strokeStyle = 'rgba(' + pal.ringGold + ', 0.80)';
+    ctx.lineWidth = 0.95;
+    ctx.fillStyle = 'rgba(' + pal.ringCinnabar + ', 0.92)';
+    for (var n = 0; n < 2; n++) {
+      ctx.beginPath();
+      ctx.arc(0, 0, track, -0.44, -0.023);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(track, 0, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.rotate(Math.PI);
+    }
+    ctx.restore();
+  }
+
+  // 绘制单条 3D 进动浑天椭圆黄道轨道 + 滑行鎏金/朱砂星珠
   function drawArmillaryOrbit(ctx, rx, ry, tiltRad, orbAng, mainRgb, dotRgb, alpha, isNight) {
     ctx.save();
     ctx.rotate(tiltRad);
@@ -1228,6 +1961,15 @@
     var accentRgb = isLeft ? pal.ringCyan : pal.ringCinnabar;
     var cinnRgb = pal.ringCinnabar;
 
+    if (state.view === 'portal' && state.viewport === 'wide' && ZQK.MobileAsciiCompass) {
+      var focusWeight = isLeft ? 1 - state.domainMorph : state.domainMorph;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ZQK.MobileAsciiCompass.palm(ctx, mode, dialData, hand, R, rs, 0.58 + focusWeight * 0.32 + hov * 0.18);
+      drawRimTransit(ctx, R, rs.aArm * 1.1, pal, 0.86);
+      ctx.restore();
+      return;
+    }
     var cached = getCompassSprites(hand, mode, pal, baseR, isMobile);
     var sprites = cached.sprites;
     var drawScale = R / cached.qR;
@@ -2320,6 +3062,377 @@
   }
 
   // 手机端中央浑天大星仪（待机主角 & 内页推进活体底座）
+  var reduceDial = matchMedia('(prefers-reduced-motion: reduce)');
+  var dial = { visit: 0, elapsed: 0, speed: 1, clock: 0, theme: null };
+  var dialData = [RING_MANSIONS_28, RING_MOUNTAINS_24, RING_BAGUA, RING_BRANCHES,
+    RING_STRAT_16, RING_STRAT_24, RING_STRAT_10];
+
+  function stepDial(state, portrait, dt) {
+    var visit = state.portalVisit || 0;
+    if (dial.visit !== visit) {
+      dial.visit = visit;
+      dial.elapsed = 0;
+    }
+    if (!portrait || state.view !== 'portal' || reduceDial.matches) return;
+    // Integrate one unwrapped clock. Pointer and tilt modulate speed only.
+    var lift = Math.sin(Math.PI * (state.domainMorph || 0));
+    var tilt = Math.abs(state.mobileSummon?.smoothTilt || 0);
+    var target = 1 + lift * 2.1 + (state.mobileCompassHover ? 0.32 : 0) + Math.min(tilt, 0.5);
+    dial.speed += (target - dial.speed) * (1 - Math.exp(-dt * 7));
+    dial.clock += dt * dial.speed;
+    if (dial.elapsed < 2.45) dial.elapsed += dt;
+  }
+
+  function dialAngles(t) {
+    return {
+      field: t * 0.052, rim: t * 0.099,
+      outer: 0.12 - t * 0.045, middle: 0.28 + t * 0.072,
+      trig: -0.4 - t * 0.112, inner: -0.5 + t * 0.175
+    };
+  }
+
+  // Boundaries fall between the cached type baselines (180-unit dial).
+  // Partition each row into disjoint runs so the inverse clip never reopens.
+  var growthRuns = (function () {
+    var edges = [0, 9, 16, 23, 30, 37, 44, 51, 58, 65, 70, 76, 82, 89,
+      98, 105, 113, 122, 125, 133, 144, 150, 157, 166, 173, 180, 188, 202, 224, 270];
+    var runs = [], seed = 731;
+    function random() {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    }
+    for (var row = 1; row < edges.length; row++) {
+      var radius = edges[row];
+      var key = radius <= 76 ? null : radius <= 98 ? 'inner' : radius <= 125 ? 'trig' :
+        radius <= 144 ? 'middle' : radius <= 166 ? 'outer' : radius <= 188 ? 'rim' : 'field';
+      var count = 2 + Math.floor(random() * 3 + radius / 75);
+      var origin = random() * Math.PI * 2;
+      var width = Math.PI * 2 / count;
+      var start = origin;
+      for (var n = 1; n <= count; n++) {
+        var end = origin + width * (n === count ? n : n + (random() - 0.5) * 0.55);
+        var birth = random() * 0.53;
+        runs.push({ lo: edges[row - 1], hi: radius, key: key, start: start, end: end,
+          bud: lerp(start, end, random()), birth: birth,
+          finish: lerp(birth + 0.34, 1, random()), bias: random() * 0.65 - 0.325 });
+        start = end;
+      }
+    }
+    return runs;
+  })();
+
+  function revealPath(x, y, r, progress, phase) {
+    var path = new Path2D();
+    var unit = r / 180;
+    for (var i = 0; i < growthRuns.length; i++) {
+      var run = growthRuns[i];
+      if (progress <= run.birth) continue;
+      var p = Math.min(1, (progress - run.birth) / (run.finish - run.birth));
+      var drift = run.key ? phase[run.key] : 0;
+      var bias = p * (1 - p) * run.bias;
+      var a = drift + lerp(run.bud, run.start, p + bias);
+      var b = drift + lerp(run.bud, run.end, p - bias);
+      var outer = unit * run.hi;
+      path.moveTo(x + outer * Math.cos(a), y + outer * Math.sin(a));
+      path.arc(x, y, outer, a, b);
+      if (run.lo) path.arc(x, y, unit * run.lo, b, a, true);
+      else path.lineTo(x, y);
+      path.closePath();
+    }
+    return path;
+  }
+
+  function drawHomeAstrolabe(ctx, w, h, timeSec, pal, state, alpha, scaleMul, isMobile, handBlend) {
+    if (alpha <= 0.01) return null;
+    var ms = state.mobileSummon || {};
+    var px = (ms.parallaxX || 0) * (isMobile ? 9 : 14);
+    var py = (ms.parallaxY || 0) * (isMobile ? 7 : 10);
+    var tilt = ms.smoothTilt || 0;
+    var hoverSide = state.mobileCompassHover || null;
+    var rightWeight = clamp(state.domainMorph || 0, 0, 1);
+    var cx = w * 0.5 + px;
+    var cy = h * (isMobile ? 0.49 : 0.53) + py;
+    var baseR = Math.min(w * (isMobile ? 0.445 : 0.32), h * (isMobile ? 0.295 : 0.38)) * (scaleMul || 1);
+    if (baseR < 40) return null;
+
+    var mode = pal.isNight ? 'night' : 'day';
+    var monoMain = pal.isNight ? '228, 212, 178' : '116, 92, 54';
+    var monoSub = pal.isNight ? '194, 180, 152' : '148, 122, 78';
+    var monoDeep = pal.isNight ? '244, 232, 200' : '74, 58, 36';
+    var glowCol = pal.isNight ? 'rgba(238, 214, 156, 0.68)' : 'rgba(196, 154, 78, 0.50)';
+    var breathe = 0.5 + 0.5 * Math.sin(timeSec * 1.4);
+    var liveGlow = (pal.isNight ? 5.2 : 3.6) + breathe * 2.4 + tapGlowImpulse * 5.2;
+    var homeDial = isMobile && state.view === 'portal';
+    var phase = homeDial ? dialAngles(dial.clock) : null;
+    var mask = null;
+    var ascii = ZQK.MobileAsciiCompass;
+    var fusion = homeDial && state.viewport === 'mobile' && !!ascii;
+    if (fusion) {
+      var reveal = !reduceDial.matches ? clamp((dial.elapsed - 0.55) / 1.9, 0, 1) : 1;
+      if (reduceDial.matches) dial.elapsed = 2.45;
+      if (ascii.prepare(mode, dialData, reduceDial.matches)) dial.theme = mode;
+      else if (!dial.theme) dial.elapsed = Math.min(dial.elapsed, 0.55);
+      if (dial.theme && reveal > 0) {
+        if (reveal < 1) {
+          mask = revealPath(cx, cy, baseR, reveal, phase);
+          ctx.save();
+          ctx.clip(mask);
+        }
+        var glyphDial = ascii.render(ctx, cx, cy, baseR, timeSec, PALETTES[dial.theme],
+          state, alpha, phase);
+        if (!mask) return glyphDial;
+        ctx.restore();
+        mask.rect(0, 0, w, h);
+        ctx.save();
+        ctx.clip(mask, 'evenodd');
+      }
+    }
+
+    if (isMobile && layoutFade.progress >= 1) prewarmCompass(baseR, false);
+    var cachedL = getPortalCompassSprites('left', mode, pal, baseR, false);
+    var cachedR = rightWeight > (homeDial ? 0 : 0.04) ? getPortalCompassSprites('right', mode, pal, baseR, false) : null;
+    var tiltBoost = tilt * 0.85 + (hoverSide === 'left' ? 0.14 : (hoverSide === 'right' ? -0.14 : 0));
+    var hoverGlow = hoverSide ? 0.85 : 0;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.globalAlpha = clamp(alpha, 0, 1);
+    ctx.imageSmoothingEnabled = true;
+    if (ctx.imageSmoothingQuality) ctx.imageSmoothingQuality = 'high';
+
+    // 融合原版通透暖金灵气柔晕（非实色涂块，极柔径向光雾从盘心向宣纸/玄墨自然呼吸晕散）
+    if (!fusion) {
+      var haloR = baseR * (1.36 + breathe * 0.04 + tapGlowImpulse * 0.08);
+      var haloGrad = ctx.createRadialGradient(0, 0, baseR * 0.08, 0, 0, haloR);
+      var haloCoreA = (pal.isNight ? 0.22 : 0.13) + breathe * 0.03 + tapGlowImpulse * 0.09;
+      var haloMidA = (pal.isNight ? 0.095 : 0.062) + tapGlowImpulse * 0.045;
+      haloGrad.addColorStop(0, 'rgba(' + pal.ringGold + ', ' + haloCoreA.toFixed(3) + ')');
+      haloGrad.addColorStop(0.48, 'rgba(' + pal.ringGold + ', ' + haloMidA.toFixed(3) + ')');
+      haloGrad.addColorStop(0.82, 'rgba(' + pal.ringGold + ', ' + (haloMidA * 0.28).toFixed(3) + ')');
+      haloGrad.addColorStop(1, 'rgba(' + pal.ringGold + ', 0)');
+      ctx.fillStyle = haloGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, haloR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 纯线刻天心十字准星基准丝（微发光渐隐，零底色涂抹）
+    ctx.save();
+    ctx.shadowColor = glowCol;
+    ctx.shadowBlur = 0;
+    var axisOut = baseR * 1.28;
+    var axisGradH = ctx.createLinearGradient(-axisOut, 0, axisOut, 0);
+    axisGradH.addColorStop(0, 'rgba(' + monoSub + ', 0)');
+    axisGradH.addColorStop(0.14, 'rgba(' + monoSub + ', 0.28)');
+    axisGradH.addColorStop(0.5, 'rgba(' + monoSub + ', 0.06)');
+    axisGradH.addColorStop(0.86, 'rgba(' + monoSub + ', 0.28)');
+    axisGradH.addColorStop(1, 'rgba(' + monoSub + ', 0)');
+    ctx.beginPath();
+    ctx.moveTo(-axisOut, 0);
+    ctx.lineTo(axisOut, 0);
+    ctx.strokeStyle = axisGradH;
+    ctx.lineWidth = 0.65;
+    ctx.stroke();
+
+    var axisGradV = ctx.createLinearGradient(0, -axisOut, 0, axisOut);
+    axisGradV.addColorStop(0, 'rgba(' + monoSub + ', 0)');
+    axisGradV.addColorStop(0.14, 'rgba(' + monoSub + ', 0.28)');
+    axisGradV.addColorStop(0.5, 'rgba(' + monoSub + ', 0.06)');
+    axisGradV.addColorStop(0.86, 'rgba(' + monoSub + ', 0.28)');
+    axisGradV.addColorStop(1, 'rgba(' + monoSub + ', 0)');
+    ctx.beginPath();
+    ctx.moveTo(0, -axisOut);
+    ctx.lineTo(0, axisOut);
+    ctx.strokeStyle = axisGradV;
+    ctx.lineWidth = 0.65;
+    ctx.stroke();
+    ctx.restore();
+
+    // 单一中央主星仪（昼夜切换与左右盘纹切换均平滑交叉叠化 + 扫光波环，告别生硬一帧硬切）
+    var rsL = ringState.left;
+    var rsR = ringState.right;
+    var rightPanAlpha = homeDial ? rightWeight : smoothstep(0.08, 0.92, rightWeight);
+    var leftPanAlpha = 1 - rightPanAlpha;
+    var tfEaseC = themeFade.progress < 1 ? smoothstep(0, 1, themeFade.progress) : 1;
+
+    function paintPlate(cached, weight, right) {
+      if (!cached || weight <= 0) return;
+      var a = right ? rsR : rsL;
+      var b = right ? rsL : rsR;
+      var sp = cached.sprites;
+      var size = sp.size * (baseR / cached.qR);
+      function layer(img, angle, opacity) {
+        ctx.save();
+        ctx.globalAlpha = clamp(alpha * weight * opacity, 0, 1);
+        ctx.rotate(angle);
+        ctx.drawImage(img, -size / 2, -size / 2, size, size);
+        ctx.restore();
+      }
+      layer(sp.outer, phase ? phase.outer : a.aOuter + tiltBoost * 0.45, 0.96);
+      layer(sp.subOuter, phase ? phase.middle : b.aOuter2 - tiltBoost * 0.72, 0.90);
+      layer(sp.mid, phase ? phase.trig : a.aMid + tiltBoost * 1.05, 0.96);
+      layer(sp.inner, phase ? phase.inner : b.aInner - tiltBoost * 1.4, 0.86);
+    }
+
+    if (themeFade.prev && tfEaseC < 0.995) {
+      var prevPal = PALETTES[themeFade.prev];
+      var prevLeft = getPortalCompassSprites('left', themeFade.prev, prevPal, baseR, false);
+      paintPlate(prevLeft, (1 - tfEaseC) * (homeDial ? leftPanAlpha : 1), false);
+      if (homeDial && rightPanAlpha > 0) {
+        var prevRight = getPortalCompassSprites('right', themeFade.prev, prevPal, baseR, false);
+        paintPlate(prevRight, (1 - tfEaseC) * rightPanAlpha, true);
+      }
+      var waveR = lerp(baseR * 0.36, baseR * 1.18, tfEaseC);
+      var waveA = Math.sin(tfEaseC * Math.PI) * 0.52;
+      ctx.save();
+      ctx.shadowColor = glowCol;
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.arc(0, 0, waveR, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(' + monoDeep + ', ' + waveA.toFixed(3) + ')';
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (homeDial || leftPanAlpha > 0.02) paintPlate(cachedL, tfEaseC * leftPanAlpha, false);
+    if (homeDial || rightPanAlpha > 0.02) paintPlate(cachedR, tfEaseC * rightPanAlpha, true);
+
+    answerTicks(ctx, baseR, rightWeight, pal, 0.96, phase);
+    // 盘心精工纯线描「横向双鱼太极」天池（左鱼圆心 = (-halfTj, 0) 精确承托「术数」，右鱼圆心 = (+halfTj, 0) 精确承托「问策」，绝不切字！）
+    var tianchiR = baseR * 0.415;
+    var taijiR = tianchiR * 0.90;
+    var halfTj = taijiR * 0.5;
+
+    ctx.save();
+    ctx.shadowColor = glowCol;
+    ctx.shadowBlur = 0;
+
+    // 外天池双细环 + 36 精密向心微刻度线
+    ctx.beginPath();
+    ctx.arc(0, 0, tianchiR, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(' + monoMain + ', ' + (pal.isNight ? 0.78 : 0.72) + ')';
+    ctx.lineWidth = 1.0;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, tianchiR * 0.945, 0, Math.PI * 2);
+    ctx.setLineDash([1.4, 4.0]);
+    ctx.strokeStyle = 'rgba(' + monoSub + ', ' + (pal.isNight ? 0.48 : 0.42) + ')';
+    ctx.lineWidth = 0.52;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.beginPath();
+    for (var tt = 0; tt < 36; tt++) {
+      var tta = (tt / 36) * Math.PI * 2;
+      var tLong = tt % 9 === 0;
+      var tr0 = tLong ? tianchiR * 0.895 : tianchiR * 0.925;
+      var tr1 = tianchiR;
+      ctx.moveTo(Math.cos(tta) * tr0, Math.sin(tta) * tr0);
+      ctx.lineTo(Math.cos(tta) * tr1, Math.sin(tta) * tr1);
+    }
+    ctx.strokeStyle = 'rgba(' + monoSub + ', ' + (pal.isNight ? 0.48 : 0.42) + ')';
+    ctx.lineWidth = 0.52;
+    ctx.stroke();
+
+    // 线描横向太极本体（手机竖屏稳态守正，让 S 曲线优雅绕行「术数」下缘与「问策」上缘，零穿字）
+    ctx.save();
+    if (!(isMobile && state.view === 'portal')) {
+      ctx.rotate(timeSec * 0.14);
+    } else if (hoverSide) {
+      ctx.scale(1.022, 1.022);
+    }
+
+    // 太极外细圈
+    ctx.beginPath();
+    ctx.arc(0, 0, taijiR, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(' + monoDeep + ', ' + (pal.isNight ? 0.74 : 0.66) + ')';
+    ctx.lineWidth = 0.95;
+    ctx.stroke();
+
+    // 横向太极主 S 线：左弧下绕兜住左圆心 (-halfTj, 0)，右弧上绕兜住右圆心 (+halfTj, 0)
+    ctx.beginPath();
+    ctx.arc(-halfTj, 0, halfTj, Math.PI, 0, true);
+    ctx.arc(halfTj, 0, halfTj, Math.PI, 0, false);
+    ctx.strokeStyle = 'rgba(' + monoDeep + ', ' + (pal.isNight ? 0.76 : 0.68) + ')';
+    ctx.lineWidth = 1.05;
+    ctx.stroke();
+
+    // 双勾极细虚伴丝（紧贴 S 曲线内侧勾勒版画微光精工感）
+    ctx.beginPath();
+    ctx.arc(-halfTj, 0, halfTj - 2.6, Math.PI * 0.92, Math.PI * 0.08, true);
+    ctx.strokeStyle = 'rgba(' + monoSub + ', ' + (pal.isNight ? 0.38 : 0.34) + ')';
+    ctx.lineWidth = 0.48;
+    ctx.setLineDash([1.6, 3.2]);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(halfTj, 0, halfTj - 2.6, Math.PI * 1.08, Math.PI * 1.92, false);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 太极双鱼眼：非竖屏态显化双鱼眼，竖屏态则以左右微小阴阳星点落于上下鱼尾（不与「术数 / 问策」冲突）
+    if (isMobile && state.view === 'portal') {
+      var tailMarks = [
+        { x: -halfTj * 0.52, y: -taijiR * 0.68, solid: true },
+        { x: halfTj * 0.52, y: taijiR * 0.68, solid: false }
+      ];
+      for (var tmi = 0; tmi < tailMarks.length; tmi++) {
+        var tm = tailMarks[tmi];
+        ctx.beginPath();
+        ctx.arc(tm.x, tm.y, 2.5, 0, Math.PI * 2);
+        if (tm.solid) {
+          ctx.fillStyle = 'rgba(' + monoDeep + ', ' + (pal.isNight ? 0.76 : 0.66) + ')';
+          ctx.fill();
+        } else {
+          ctx.strokeStyle = 'rgba(' + monoDeep + ', ' + (pal.isNight ? 0.76 : 0.66) + ')';
+          ctx.lineWidth = 0.85;
+          ctx.stroke();
+        }
+      }
+    } else {
+      var eyeR = Math.max(3.6, taijiR * 0.11);
+      var eyeXs = [-halfTj, halfTj];
+      for (var ei = 0; ei < 2; ei++) {
+        var ex = eyeXs[ei];
+        ctx.beginPath();
+        ctx.arc(ex, 0, eyeR, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(' + monoMain + ', ' + (pal.isNight ? 0.72 : 0.64) + ')';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(ex, 0, eyeR * 0.42, 0, Math.PI * 2);
+        if (ei === 0) {
+          ctx.fillStyle = 'rgba(' + monoDeep + ', ' + (pal.isNight ? 0.78 : 0.68) + ')';
+          ctx.fill();
+        } else {
+          ctx.strokeStyle = 'rgba(' + monoDeep + ', ' + (pal.isNight ? 0.78 : 0.68) + ')';
+          ctx.lineWidth = 0.7;
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+
+    // 立体进动黄道浑天环（微发光单色细线）
+    var orbAlpha = clamp(alpha * (0.64 + hoverGlow * 0.16 + tapGlowImpulse * 0.18), 0, 1);
+    if (isMobile && state.view === 'portal') {
+      drawRimTransit(ctx, baseR, phase.rim, pal, alpha);
+    } else if (orbAlpha > 0.03) {
+      drawArmillaryOrbit(ctx, baseR * 1.09, baseR * (0.31 + Math.abs(ms.parallaxY || 0) * 0.05), 0.34 + tilt * 0.22, timeSec * 0.62, monoMain, monoDeep, orbAlpha, pal.isNight);
+      drawArmillaryOrbit(ctx, baseR * 0.96, baseR * 0.25, -0.52 + tilt * 0.16, -timeSec * 0.78 + 1.4, monoSub, monoMain, orbAlpha * 0.86, pal.isNight);
+    }
+    ctx.restore();
+
+    ctx.restore();
+    if (mask) ctx.restore();
+    return { x: cx, y: cy, r: baseR, tianchiR: tianchiR, taijiR: taijiR };
+  }
+
+  // =========================================================================
+  // 单臂完整渲染（背后星环 → 超清2K双通道手 → 掌面书法与交互光效）
+  // =========================================================================
   function drawCenterAstrolabe(ctx, w, h, timeSec, pal, state, alpha, scaleMul, isMobile, handBlend) {
     if (alpha <= 0.01) return;
     var ms = state.mobileSummon || {};
@@ -2636,12 +3749,23 @@
   function render(canvas, state, now) {
     if (!canvas) return;
     var rect = canvas.getBoundingClientRect();
-    if (rect.width < 10 || rect.height < 10) return;
+    var cw = canvas.clientWidth || rect.width;
+    var ch = canvas.clientHeight || rect.height;
+    if (cw < 10 || ch < 10) return;
 
-    var isMobilePre = state.viewport === 'mobile' || rect.width < 680;
-    var dpr = Math.min(window.devicePixelRatio || 1, isMobilePre ? 2.25 : 2.5);
-    var w = Math.round(rect.width * dpr);
-    var h = Math.round(rect.height * dpr);
+    var isMobileMode = state.viewport === 'mobile' || cw < 680;
+    var isMobilePortrait = isMobileMode && !state.mobileLandscape;
+    if (layoutFade.lastPortrait === null) {
+      layoutFade.lastPortrait = isMobilePortrait;
+    } else if (layoutFade.lastPortrait !== isMobilePortrait) {
+      layoutFade.lastPortrait = isMobilePortrait;
+      layoutFade.progress = 0;
+      tapGlowImpulse = 0.75;
+    }
+    var layoutEase = layoutFade.progress < 1 ? (1 - Math.pow(1 - layoutFade.progress, 3)) : 1;
+    var dpr = Math.min(window.devicePixelRatio || 1, isMobilePortrait ? 2.5 : 2.5);
+    var w = Math.round(cw * dpr);
+    var h = Math.round(ch * dpr);
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
@@ -2649,7 +3773,7 @@
 
     var ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, rect.width, rect.height);
+    ctx.clearRect(0, 0, cw, ch);
 
     var dt = lastRenderTime ? Math.min(0.05, (now - lastRenderTime) * 0.001) : 0.016;
     lastRenderTime = now;
@@ -2658,96 +3782,57 @@
     var pal = PALETTES[mode];
     var hoveredId = state.hoverZone ? state.hoverZone.id : null;
     stepDynamics(state, hoveredId, dt);
+    stepDial(state, isMobilePortrait, dt);
     hitZones = [];
 
-    var isMobile = state.viewport === 'mobile' || rect.width < 680;
     var timeSec = now * 0.001;
     var inWorkspace = state.view !== 'portal';
     var ms = state.mobileSummon || {};
-    var paraX = (ms.parallaxX || 0) * (isMobile ? 9 : 14);
-    var paraY = (ms.parallaxY || 0) * (isMobile ? 6 : 9);
+    var paraX = (ms.parallaxX || 0) * (isMobilePortrait ? 9 : 14);
+    var paraY = (ms.parallaxY || 0) * (isMobilePortrait ? 6 : 9);
 
     // Layer 0：墨韵金粉微粒与极细中轴星线
-    drawAmbientMotes(ctx, rect.width, rect.height, timeSec, pal, isMobile);
+    drawAmbientMotes(ctx, cw, ch, timeSec, pal, isMobilePortrait);
 
     // 进入工作台且双手展掌动画收尾后：切换为中央大星仪作为全屏无框活体底座
     var handsAnimating = !!(state.clench && (state.clench.left > 0.004 || state.clench.right > 0.004));
     if (inWorkspace && !handsAnimating) {
-      drawCenterAstrolabe(ctx, rect.width, rect.height, timeSec, pal, state, pal.isNight ? 0.56 : 0.44, isMobile ? 1.38 : 1.52, false);
+      drawCenterAstrolabe(ctx, cw, ch, timeSec, pal, state, pal.isNight ? 0.56 : 0.44, isMobilePortrait ? 1.38 : 1.52, false);
       return {
-        left: { x: rect.width * 0.25, y: rect.height * 0.5, palmX: rect.width * 0.25, palmY: rect.height * 0.5, r: 0, badgeY: rect.height * 0.7, visible: false },
-        right: { x: rect.width * 0.75, y: rect.height * 0.5, palmX: rect.width * 0.75, palmY: rect.height * 0.5, r: 0, badgeY: rect.height * 0.7, visible: false }
+        left: { x: cw * 0.25, y: ch * 0.5, palmX: cw * 0.25, palmY: ch * 0.5, r: 0, badgeY: ch * 0.7, visible: false },
+        right: { x: cw * 0.75, y: ch * 0.5, palmX: cw * 0.75, palmY: ch * 0.5, r: 0, badgeY: ch * 0.7, visible: false },
+        compassCenter: null
       };
     }
 
     var lp = GEOM.left.palm;
     var rp = GEOM.right.palm;
     var leftBox, rightBox;
+    var compassCenter = null;
 
-    if (isMobile) {
-      // 手机端：中央唯一主星仪平滑交叉渐变 + 单掌丝滑淡入舒展（零双轮盘重影）
-      var leftRev = clamp(ms.leftReveal || 0, 0, 1);
-      var rightRev = clamp(ms.rightReveal || 0, 0, 1);
-      var maxRev = Math.max(leftRev, rightRev);
-      var idleWeight = 1 - smoothstep(0, 0.9, maxRev);
-
-      // 唯一中央主星仪（待机居中，召掌时平滑渐变为对应掌仪并略微收柔衬托手掌）
-      drawCenterAstrolabe(
-        ctx, rect.width, rect.height, timeSec, pal, state,
-        0.58 + idleWeight * 0.42,
-        lerp(1.06, 0.96, idleWeight),
+    if (isMobilePortrait) {
+      // 手机端竖屏：暂取消双手，居中展现微发光单色线刻大罗盘，支持丝滑形态过渡
+      compassCenter = drawHomeAstrolabe(
+        ctx, cw, ch, timeSec, pal, state,
+        layoutEase,
+        lerp(0.92, 1.0, layoutEase),
         true,
-        { left: leftRev, right: rightRev }
+        null
       );
-
-      // 超大单掌几何参数（丝滑缓出 + 透明度柔和淡入，手下不重复绘制第二枚轮盘）
-      var drawW = Math.min(rect.width * 0.88, rect.height * 0.62);
-      var targetPalmY = rect.height * 0.484 + paraY * 0.45;
-      var targetCenterX = rect.width * 0.5 + paraX * 0.55;
-
-      var eL = 1 - Math.pow(1 - smoothstep(0, 1, leftRev), 2.2);
-      var leftPalmX = lerp(-rect.width * 0.34, targetCenterX - rect.width * 0.015, eL);
-      var leftPalmY = lerp(rect.height * 0.82, targetPalmY, eL);
-      var leftRot = lerp(-0.32, 0.025, eL);
-      var leftDrawW = drawW * lerp(0.88, 1.0, eL);
-      var kL = leftDrawW / IMG_W;
-
-      leftBox = drawArm(
-        ctx, 'left',
-        leftPalmX - (lp[0] - CUFF_X) * kL,
-        leftPalmY + (CUFF_Y - lp[1]) * kL,
-        leftDrawW, leftRot,
-        state.clench.left, timeSec,
-        state.burstTime.left,
-        state.bloomTime ? state.bloomTime.left : 0,
-        now, true, hoveredId, mode, pal, state, rect.width,
-        { alpha: smoothstep(0.05, 0.56, leftRev), registerZones: leftRev >= 0.62 && !ms.clutchActive, skipAxisClamp: true, skipRing: true }
-      );
-
-      var eR = 1 - Math.pow(1 - smoothstep(0, 1, rightRev), 2.2);
-      var rightPalmX = lerp(rect.width * 1.34, targetCenterX + rect.width * 0.015, eR);
-      var rightPalmY = lerp(rect.height * 0.82, targetPalmY, eR);
-      var rightRot = lerp(0.32, -0.025, eR);
-      var rightDrawW = drawW * lerp(0.88, 1.0, eR);
-      var kR = rightDrawW / IMG_W;
-
-      rightBox = drawArm(
-        ctx, 'right',
-        rightPalmX - (rp[0] - CUFF_X) * kR,
-        rightPalmY + (CUFF_Y - rp[1]) * kR,
-        rightDrawW, rightRot,
-        state.clench.right, timeSec,
-        state.burstTime.right,
-        state.bloomTime ? state.bloomTime.right : 0,
-        now, true, hoveredId, mode, pal, state, rect.width,
-        { alpha: smoothstep(0.05, 0.56, rightRev), registerZones: rightRev >= 0.62 && !ms.clutchActive, skipAxisClamp: true, skipRing: true }
-      );
+      var ccx = compassCenter ? compassCenter.x : cw * 0.5;
+      var ccy = compassCenter ? compassCenter.y : ch * 0.49;
+      leftBox = { x: ccx - 42, y: ccy, palmX: ccx - 42, palmY: ccy, r: 0, badgeY: ccy, visible: false };
+      rightBox = { x: ccx + 42, y: ccy, palmX: ccx + 42, palmY: ccy, r: 0, badgeY: ccy, visible: false };
     } else {
-      // 桌面宽屏宣传展示模式：大气对称双掌 + 轻度 3D 视差层次
-      var drawWDesktop = Math.min(rect.width * 0.385, rect.height * 0.80);
-      var palmYDesktop = rect.height * 0.615 + paraY * 0.65;
-      var leftXDesktop = rect.width * 0.272 + paraX * 0.7;
-      var rightXDesktop = rect.width * 0.728 + paraX * 0.7;
+      // 桌面宽屏 & 手机沉浸横屏模式：大气对称双掌 + 双背后微发光罗盘（带切入过渡动画）
+      var isCompactLandscape = ch < 500;
+      var drawWDesktop = (isCompactLandscape
+        ? Math.min(cw * 0.33, ch * 0.88)
+        : Math.min(cw * 0.385, ch * 0.80)) * lerp(0.94, 1.0, layoutEase);
+      var shiftIn = (1 - layoutEase) * cw * 0.045;
+      var palmYDesktop = ch * (isCompactLandscape ? 0.655 : 0.615) + paraY * 0.65;
+      var leftXDesktop = cw * (isCompactLandscape ? 0.265 : 0.272) + paraX * 0.7 - shiftIn;
+      var rightXDesktop = cw * (isCompactLandscape ? 0.735 : 0.728) + paraX * 0.7 + shiftIn;
       var rotDesktop = 0.055;
       var kD = drawWDesktop / IMG_W;
 
@@ -2759,8 +3844,8 @@
         state.clench.left, timeSec,
         state.burstTime.left,
         state.bloomTime ? state.bloomTime.left : 0,
-        now, false, hoveredId, mode, pal, state, rect.width,
-        { alpha: 1, registerZones: true }
+        now, false, hoveredId, mode, pal, state, cw,
+        { alpha: layoutEase, registerZones: true }
       );
 
       rightBox = drawArm(
@@ -2771,10 +3856,13 @@
         state.clench.right, timeSec,
         state.burstTime.right,
         state.bloomTime ? state.bloomTime.right : 0,
-        now, false, hoveredId, mode, pal, state, rect.width,
-        { alpha: 1, registerZones: true }
+        now, false, hoveredId, mode, pal, state, cw,
+        { alpha: layoutEase, registerZones: true }
       );
     }
+
+    // 空白处手指点击东方星纹微光涟漪（最上层丝滑绘制）
+
 
     // 悬停微签浮标（最上层）
     if (state.hoverZone) {
@@ -2782,10 +3870,10 @@
       for (var zi = 0; zi < hitZones.length; zi++) {
         if (hitZones[zi].id === state.hoverZone.id) { activeZ = hitZones[zi]; break; }
       }
-      if (activeZ) drawHoverCallout(ctx, activeZ, rect.width, rect.height, pal);
+      if (activeZ) drawHoverCallout(ctx, activeZ, cw, ch, pal);
     }
 
-    return { left: leftBox, right: rightBox };
+    return { left: leftBox, right: rightBox, compassCenter: compassCenter };
   }
 
   ZQK.HandArtV1 = {

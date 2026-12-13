@@ -3,13 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>掌中乾坤 · 双掌玄仪</title>
-  <link rel="stylesheet" href="css/base.css?v=123" />
-  <link rel="stylesheet" href="css/v1-jinshi.css?v=111" />
-  <link rel="stylesheet" href="css/workspace.css?v=120" />
+  <title>算了 · 双掌玄仪</title>
+  <link rel="stylesheet" href="css/base.css?v=20261213release" />
+  <link rel="stylesheet" href="css/v1-jinshi.css?v=20261213release" />
+  <link rel="stylesheet" href="css/workspace.css?v=20261213release" />
   <link rel="stylesheet" href="css/tarot-arcane.css?v=122" />
+  <link rel="stylesheet" href="css/mobile-ascii-compass.css?v=20261213release" />
+  <link rel="stylesheet" href="css/folio-edition.css?v=20261212b" />
 </head>
-<body data-theme="v1" data-color-mode="day" data-viewport="wide">
+<body data-theme="v1" data-color-mode="day" data-viewport="wide" data-compass-style="ascii">
 
   <!-- 全局悬浮顶栏：昼览/夜观、宽屏/竖屏、音效与热更新/后端设置 -->
   <header class="global-topbar">
@@ -52,6 +54,7 @@
       <div class="mobile-notch" aria-hidden="true"></div>
 
       <!-- ================= 视图 1：双掌门户首页 ================= -->
+      <button type="button" class="immersive-return" id="btnLeaveImmersive">退出沉浸</button>
       <section class="view-layer portal-layer is-active" id="viewPortal" aria-label="双掌门户">
 
         <!-- V1 无界星仪天圆弧线装饰（彻底去四方线框） -->
@@ -66,30 +69,30 @@
 
         <div class="v1-only v1-center-crest">
           <div class="v1-seal-stamp">手握乾坤 · 一掌定策</div>
-          <h1 class="v1-main-title">掌中乾坤</h1>
+          <h1 class="v1-main-title">算了</h1>
           <div class="v1-sub-ganzhi" id="v1GanzhiClock">推演时辰中…</div>
         </div>
 
         <div class="v1-only v1-side-plaque v1-side-plaque--left">
-          <span class="v1-plaque-tag">LEFT PALM · 术数天机</span>
-          <div class="v1-plaque-title">紫微 · 六爻 · 小六壬</div>
-          <div class="v1-plaque-desc">指节六铭直达紫微、六爻、小六壬与塔罗，<br/>掌心八卦对应八大命理专题。</div>
+          <div class="plaque-actions"><button class="domain-label domain-label--left" id="previewLeft" type="button" aria-label="预览术数罗盘"><i aria-hidden="true">象</i>术数</button><button type="button" class="domain-enter" data-enter="left" aria-label="术数入局">入局 ↗</button></div>
+          <div class="v1-plaque-title">紫微 · 六爻 · 观面</div>
+          <div class="v1-plaque-desc">指节寻术，掌心问象。</div>
         </div>
 
         <div class="v1-only v1-side-plaque v1-side-plaque--right">
-          <span class="v1-plaque-tag">RIGHT PALM · 辩证破局</span>
+          <div class="plaque-actions"><button class="domain-label domain-label--right" id="previewRight" type="button" aria-label="预览问策罗盘"><i aria-hidden="true">策</i>问策</button><button type="button" class="domain-enter" data-enter="right" aria-label="问策入局">入局 ↗</button></div>
           <div class="v1-plaque-title">实事问策</div>
-          <div class="v1-plaque-desc">五指五论直达复盘、摸底与矛盾破局，<br/>掌根实事求是承接左掌定策。</div>
+          <div class="v1-plaque-desc">由事入理，循策而行。</div>
         </div>
 
         <div class="v1-only v1-bottom-tip">
-          轻点掌上任意字铭直达对应功能 · 点击绕掌日月进入塔罗星盘 · 攥拳展掌推入无框星仪空间
+          点掌上字铭入卷　·　点日月问塔罗
         </div>
 
         <!-- 绕双掌运转的日月星仪入口（昼览显泥金白描太阳，夜观显鎏金银辉弦月，点击进入独立塔罗星盘） -->
         <div class="v1-only v1-celestial-orbit" id="portalCelestialOrbit" aria-label="日月塔罗星仪轨道">
           <div class="v1-orbit-ring" id="portalOrbitRing" aria-hidden="true"></div>
-          <button type="button" class="v1-celestial-orb" id="btnPortalCelestial" title="点击进入塔罗星盘（昼日 / 夜月）" aria-label="点击绕掌日月进入塔罗占卜">
+          <button type="button" class="v1-celestial-orb" id="btnPortalCelestial" title="点击进入塔罗星盘（昼日 / 夜月）" aria-label="点击日月进入塔罗占卜">
             <span class="v1-orb-aura" aria-hidden="true"></span>
             <span class="v1-orb-halo" aria-hidden="true"></span>
             <!-- 白昼：素宣白描泥金太阳 -->
@@ -126,7 +129,33 @@
           </button>
         </div>
 
-        <!-- 手机端专属：水平仪物理离合召手玄印台（按住轻摆召出左右单掌，支持左右拖曳） -->
+        <!-- 手机端竖屏专属：盘心太极双仪功能入口（零色块素墨浮字，契合太极阴阳直接入局） -->
+        <div class="mobile-compass-hub" id="mobileCompassHub" aria-label="罗盘太极双仪入口">
+          <button type="button" class="compass-portal compass-portal--left" id="btnCompassLeft" data-domain="left" aria-label="预览术数天机（紫微、六爻、观面相）">
+            <strong class="compass-portal-title"><i aria-hidden="true">象</i>术数</strong>
+            <em class="compass-portal-sub">紫微·六爻</em>
+          </button>
+          <button type="button" class="compass-portal compass-portal--right" id="btnCompassRight" data-domain="right" aria-label="预览实事问策（辩证破局）">
+            <strong class="compass-portal-title"><i aria-hidden="true">策</i>问策</strong>
+            <em class="compass-portal-sub">实事·破局</em>
+          </button>
+        </div>
+
+        <!-- 手机端竖屏底部：沉浸式横屏双掌模式切换按钮 -->
+        <div class="mobile-immersive-dock" id="mobileImmersiveDock" aria-label="沉浸横屏模式切换">
+          <button type="button" class="mobile-enter" id="btnEnterPreview">术数入局 ↗</button>
+          <button type="button" class="immersive-landscape-btn" id="btnMobileLandscape" title="进入横屏沉浸双掌模式（与电脑版一致）">
+            <span class="immersive-btn-icon" aria-hidden="true">⤢</span>
+            <span class="immersive-btn-text">横屏双掌</span>
+          </button>
+        </div>
+
+        <!-- 手机沉浸横屏模式右上角退出按钮 -->
+        <button type="button" class="landscape-exit-btn" id="btnExitLandscape" title="退出横屏返回竖屏星盘" aria-label="退出横屏返回竖屏">
+          <span aria-hidden="true">↻</span> 返回竖屏
+        </button>
+
+        <!-- 手机端专属：水平仪物理离合召手玄印台（竖屏单盘态自动隐匿） -->
         <div class="mobile-summon-dock" id="mobileSummonDock" aria-label="手机召手玄印台">
           <div class="summon-level-rail">
             <button type="button" class="summon-wing summon-wing--right" id="btnQuickRight" title="召出右掌 · 实事问策">
@@ -172,7 +201,7 @@
             </span>
           </button>
 
-          <button class="hand-hotspot" id="hotspotRight" aria-label="选择右掌实事问策，单击或长按攥拳进入">
+          <button class="hand-hotspot" id="hotspotRight" aria-label="选择右掌实事问策，轻点收掌展卷进入">
             <span class="charge-badge charge-badge--right" id="badgeRight">
               <span class="badge-text">握右掌 · 实事问策</span>
             </span>
@@ -379,10 +408,12 @@
   <script defer src="js/core/facePanel.js?v=119"></script>
   <script defer src="js/core/tarotOrb3d.js?v=122"></script>
   <script defer src="js/core/tarotPanel.js?v=123"></script>
-  <script defer src="js/core/clenchController.js?v=111"></script>
+  <script defer src="js/core/clenchController.js?v=20261213release"></script>
   <script defer src="js/v1/fontsV1.js?v=107"></script>
   <script defer src="js/v1/handTrack.js?v=107"></script>
-  <script defer src="js/v1/handArtV1.js?v=111"></script>
-  <script defer src="js/app.js?v=123"></script>
+  <script defer src="js/v1/mobileAsciiCompass.js?v=20261213release"></script>
+  <script defer src="js/v1/handArtV1.js?v=20261213release"></script>
+  <script defer src="js/app.js?v=20261213release"></script>
+  <script defer src="js/v1/compassStyle.js?v=20261213release"></script>
 </body>
 </html>

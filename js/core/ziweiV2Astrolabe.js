@@ -1005,16 +1005,23 @@
     }
 
     // 初始将各圈设为微缩透明，等待由内而外依次显影
-    coreGroup.scale.setScalar(0.35);
-    coreMat.opacity = 0;
-    outerArmillaryRoot.scale.setScalar(0.84);
-    tracks.forEach(function (t, i) {
-      t.introAlpha = 0;
-      t.bandMesh.material.opacity = 0;
-      t.tiltGroup.scale.setScalar(0.76);
-      t.currentAngle = t.targetAngle + (i % 2 === 0 ? -0.34 : 0.34);
-      t.spinGroup.rotation.y = t.currentAngle;
-    });
+    function replayIntro() {
+      var reduced = global.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      lastTime = performance.now();
+      introElapsed = reduced ? 2.1 : 0;
+      coreGroup.scale.setScalar(0.35);
+      coreMat.opacity = 0;
+      outerArmillaryRoot.scale.setScalar(0.84);
+      tracks.forEach(function (t, i) {
+        t.introAlpha = 0;
+        t.bandMesh.material.opacity = 0;
+        t.tiltGroup.scale.setScalar(0.76);
+        t.currentScale = 1;
+        t.currentAngle = t.targetAngle + (reduced ? 0 : i % 2 === 0 ? -0.34 : 0.34);
+        t.spinGroup.rotation.y = t.currentAngle;
+      });
+    }
+    replayIntro();
 
     function tick(now) {
       rafId = global.requestAnimationFrame(tick);
@@ -1115,6 +1122,7 @@
     }
 
     return {
+      replayIntro: replayIntro,
       setForm: function (nextForm, changedKey) {
         var prevName = state.form.name;
         Object.assign(state.form, nextForm || {});

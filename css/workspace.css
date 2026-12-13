@@ -2757,3 +2757,5 @@ body[data-viewport="mobile"] .mao-intel-pair {
   border-radius: 0 !important;
   display: block !important;
 }
+
+#viewQimen.is-ziwei-v2-full #qimenWorkspaceMount[hidden] {display:none!important}

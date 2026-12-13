@@ -275,16 +275,30 @@
 
   // 同步左右手热区与蓄力徽章位置（仅尺寸/坐标变化时更新 DOM，零每帧抖动）
   var lastHotspotRect = { left: '', right: '' };
+  var lastCompassHubRect = '';
   var lastPalmPos = { left: null, right: null };
+  var mobileCompassHubEl = document.getElementById('mobileCompassHub');
   function syncHotspots(layout) {
     if (!layout) return;
+    if (mobileCompassHubEl && layout.compassCenter && State.data.view === 'portal' && !State.data.mobileLandscape) {
+      var cc = layout.compassCenter;
+      var hubD = Math.max(108, Math.min(168, Math.round((cc.taijiR || cc.tianchiR * 0.90 || cc.r * 0.37) * 2)));
+      var hubKey = Math.round(cc.x) + ',' + Math.round(cc.y) + ',' + hubD;
+      if (lastCompassHubRect !== hubKey) {
+        lastCompassHubRect = hubKey;
+        mobileCompassHubEl.style.left = Math.round(cc.x) + 'px';
+        mobileCompassHubEl.style.top = Math.round(cc.y) + 'px';
+        mobileCompassHubEl.style.width = hubD + 'px';
+        mobileCompassHubEl.style.height = hubD + 'px';
+      }
+    }
     if (layout.left && typeof layout.left.palmX === 'number') {
       lastPalmPos.left = { x: layout.left.palmX, y: layout.left.palmY };
     }
     if (layout.right && typeof layout.right.palmX === 'number') {
       lastPalmPos.right = { x: layout.right.palmX, y: layout.right.palmY };
     }
-    var isCompact = State.data.viewport === 'mobile' || (canvasV1 && canvasV1.clientWidth < 680);
+    var isCompact = !State.data.mobileLandscape && State.data.viewport === 'mobile' || (canvasV1 && canvasV1.clientWidth < 680);
     var pairs = [
       { hand: 'left', el: hotspotLeft, badge: badgeLeft, box: layout.left, baseLabel: isCompact ? '握左掌 · 术数' : '握左掌 · 紫微与六爻' },
       { hand: 'right', el: hotspotRight, badge: badgeRight, box: layout.right, baseLabel: isCompact ? '握右掌 · 问策' : '握右掌 · 实事问策' }
@@ -453,6 +467,11 @@
 
   function switchView(nextView, fromHand) {
     var previousView = State.data.view;
+    if (nextView !== 'qimen') chartVisible = false;
+    if (nextView === 'portal' && previousView !== 'portal') {
+      State.data.portalVisit = (State.data.portalVisit || 0) + 1;
+    }
+    if (nextView === 'tarot' && State.data.mobileLandscape) setMobileLandscape(false);
     var seq = ++viewSwitchSeq;
     if (previousView === 'portal' && nextView !== 'portal') {
       portalReturnFocus = viewPortal.contains(document.activeElement) ? document.activeElement : null;
@@ -617,7 +636,7 @@
     }
     switchView('portal');
     portalAnimUntil = performance.now() + 520;
-    if (Clench && Clench.palmPulse) Clench.palmPulse(fromHand);
+    Clench.resetSequence();
   }
 
   // =========================================================================
@@ -2827,7 +2846,17 @@
     }
   }
 
+  var chartFrame = null, chartVisible = false;
   function renderQimenWorkspace() {
+    var showChart = qimenUi.tab === 'ziwei';
+    var enteringChart = showChart && !chartVisible && State.data.view === 'qimen';
+    chartVisible = showChart && State.data.view === 'qimen';
+    if (chartFrame) {
+      chartFrame.hidden = !showChart;
+      chartFrame.inert = !showChart;
+      chartFrame.style.display = showChart ? 'block' : 'none';
+    }
+    qimenMount.hidden = showChart;
     syncLeftHeaderNav();
     if (viewQimen) {
       viewQimen.classList.toggle('is-ziwei-fullscreen', qimenUi.tab === 'ziwei');
@@ -2858,17 +2887,17 @@
     if (qimenUi.tab === 'ziwei') {
       destroyLiuyaoStage();
       var colorMode = document.body.getAttribute('data-color-mode') === 'night' ? 'night' : 'day';
-      var existingFrame = qimenMount.querySelector('#zw2EmbedFrame');
-      if (existingFrame) {
-        if (existingFrame.contentWindow) {
-          existingFrame.contentWindow.postMessage({ type: 'zqk-theme', mode: colorMode }, '*');
-        }
-        return;
+      if (!chartFrame) {
+        chartFrame = document.createElement('iframe');
+        chartFrame.id = 'zw2EmbedFrame';
+        chartFrame.title = '紫微经折';
+        chartFrame.src = 'ziwei-v2.html?embed=1&theme=' + colorMode;
+        chartFrame.style.cssText = 'width:100%;height:100%;border:0;display:block;overflow:hidden;background:transparent;';
+        qimenMount.before(chartFrame);
+      } else {
+        if (enteringChart) chartFrame.contentWindow.postMessage({type:'zqk-enter'}, location.origin);
+        chartFrame.contentWindow.postMessage({type:'zqk-theme',mode:colorMode}, location.origin);
       }
-      qimenMount.innerHTML =
-        '<iframe id="zw2EmbedFrame" src="ziwei-v2.html?embed=1&theme=' + colorMode + '" ' +
-        'title="紫微经折 · 宋画对角压韵罗盘" ' +
-        'style="width:100%;height:100%;border:0;display:block;overflow:hidden;background:transparent;"></iframe>';
       return;
     }
 
@@ -3598,8 +3627,186 @@
   applyColorMode('day');
 
   var vpBtns = document.querySelectorAll('[data-set-viewport]');
+  var btnMobileLandscape = document.getElementById('btnMobileLandscape');
+  var btnExitLandscape = document.getElementById('btnExitLandscape');
+  var btnCompassLeft = document.getElementById('btnCompassLeft');
+  var btnCompassRight = document.getElementById('btnCompassRight');
+
+  function syncLandscapeRotationClass() {
+    var active = !!State.data.mobileLandscape;
+    if (!active) {
+      document.body.classList.remove('is-landscape-rotated');
+      return;
+    }
+    // 真机手机或真实窄屏窗口且仍处于竖屏方向时，采用 CSS 90° 全屏横置；桌面仿真框直接横展 844×390，无需歪头
+    var isRealNarrowOrDevice = document.body.getAttribute('data-device') === 'mobile' || window.innerWidth <= 680;
+    var needRotate = isRealNarrowOrDevice && window.innerHeight > window.innerWidth;
+    document.body.classList.toggle('is-landscape-rotated', needRotate);
+  }
+
+  function setMobileLandscape(enabled) {
+    var next = !!enabled;
+    document.body.classList.toggle('is-immersive', next);
+    document.querySelector('.global-topbar').inert = next;
+    if (next) document.getElementById('btnLeaveImmersive').focus({preventScroll:true});
+    State.set({ mobileLandscape: next, mobileCompassHover: null });
+    document.body.classList.toggle('is-mobile-landscape', next);
+    syncLandscapeRotationClass();
+    lastHotspotRect.left = '';
+    lastHotspotRect.right = '';
+    lastCompassHubRect = '';
+
+    // 尝试原生全屏与横屏锁定（Android Chrome 等支持的真机无缝生效，iOS/桌面静默降级至 CSS 沉浸横屏）
+    if (next) {
+      var isRealMobile = document.body.getAttribute('data-device') === 'mobile' || window.innerWidth <= 680;
+      if (isRealMobile) {
+        try {
+          var docEl = document.documentElement;
+          if (docEl && docEl.requestFullscreen && !document.fullscreenElement) {
+            Promise.resolve(docEl.requestFullscreen()).catch(function () {});
+          }
+        } catch (_) {}
+        try {
+          if (screen.orientation && screen.orientation.lock) {
+            Promise.resolve(screen.orientation.lock('landscape')).catch(function () {});
+          }
+        } catch (_) {}
+      }
+    } else {
+      try {
+        if (screen.orientation && screen.orientation.unlock) {
+          screen.orientation.unlock();
+        }
+      } catch (_) {}
+      try {
+        if (document.fullscreenElement && document.exitFullscreen) {
+          Promise.resolve(document.exitFullscreen()).catch(function () {});
+        }
+      } catch (_) {}
+    }
+  }
+
+  window.addEventListener('resize', syncLandscapeRotationClass, { passive: true });
+  window.addEventListener('orientationchange', function () {
+    setTimeout(syncLandscapeRotationClass, 120);
+  }, { passive: true });
+
+  if (btnMobileLandscape) {
+    btnMobileLandscape.addEventListener('click', function () {
+      if (Sound) Sound.softTap();
+      setMobileLandscape(true);
+    });
+  }
+  if (btnExitLandscape) {
+    btnExitLandscape.addEventListener('click', function () {
+      if (Sound) Sound.softTap();
+      setMobileLandscape(false);
+    });
+  }
+
+  // 题签只选预览；显式入局或双击题签才进入工作台。
+  var domainIdleAt = performance.now();
+  var domainPressed = false;
+  var domainHover = false;
+  var reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  var entryButton = document.getElementById('btnEnterPreview');
+  var domainButtons = [btnCompassLeft, btnCompassRight, document.getElementById('previewLeft'), document.getElementById('previewRight')];
+  function touchDomain() { domainIdleAt = performance.now(); }
+  function setDomain(side) {
+    touchDomain();
+    State.data.previewDomain = side === 'right' ? 'wence' : 'shushu';
+    viewPortal.dataset.domain = State.data.previewDomain;
+    domainButtons.forEach(function(el, i) { el.setAttribute('aria-pressed', String((i % 2 === 1) === (side === 'right'))); });
+    entryButton.textContent = (side === 'right' ? '问策' : '术数') + '入局 ↗';
+  }
+  function enterDomain(side) {
+    if (State.data.view !== 'portal') return;
+    setDomain(side);
+    if (side === 'left') qimenUi.tab = 'ziwei';
+    if (State.data.viewport === 'mobile' && !State.data.mobileLandscape) {
+      if (Sound) Sound.palmOpen(side);
+      switchView(side === 'left' ? 'qimen' : 'strategy', side);
+    } else Clench.triggerPalmEntry(side, null);
+  }
+  domainButtons.forEach(function(btn, i) {
+    var side = i % 2 === 1 ? 'right' : 'left';
+    btn.addEventListener('pointerenter', function(e) {
+      if (e.pointerType !== 'touch') { domainHover = true; State.data.mobileCompassHover = side; }
+    });
+    btn.addEventListener('pointerleave', function() { domainHover = false; State.data.mobileCompassHover = null; touchDomain(); });
+    btn.addEventListener('click', function(e) {
+      setDomain(side);
+      if (e.detail === 2) enterDomain(side);
+    });
+  });
+  entryButton.addEventListener('click', function(){ enterDomain(State.data.previewDomain === 'wence' ? 'right' : 'left'); });
+  document.querySelectorAll('[data-enter]').forEach(function(btn) { btn.addEventListener('click',function(){enterDomain(btn.dataset.enter);}); });
+  State.data.domainMorph = 0;
+  setDomain('left');
+  document.addEventListener('pointerdown',function(){ domainPressed = true; touchDomain(); },true);
+  ['pointerup','pointercancel','blur'].forEach(function(name){window.addEventListener(name,function(){domainPressed=false;touchDomain();},true);});
+  ['pointermove','keydown','focusin','focusout','visibilitychange'].forEach(function(name){document.addEventListener(name,touchDomain,{passive:true});});
+  var domainVelocity = 0;
+  function advanceDomain(now, dt) {
+    var st = State.data;
+    if (now - domainIdleAt >= 5500) {
+      if (document.hidden || st.view !== 'portal' || reducedMotion.matches || domainPressed || domainHover || st.hoverHand || st.hoverZone ||
+          document.querySelector('button:hover, input:hover, select:hover, textarea:hover') ||
+          document.activeElement?.matches('input,textarea,select,button,[contenteditable=true]') || Clench.isLocked()) touchDomain();
+      else setDomain(st.previewDomain === 'wence' ? 'left' : 'right');
+    }
+    var goal = st.previewDomain === 'wence' ? 1 : 0;
+    var old = st.domainMorph;
+    if (!reducedMotion.matches && st.viewport === 'mobile' && !st.mobileLandscape) {
+      // Exact critically damped step. Retarget in place, including velocity.
+      var offset = old - goal;
+      var slope = domainVelocity + 10 * offset;
+      var decay = Math.exp(-10 * dt);
+      domainVelocity = (domainVelocity - 10 * slope * dt) * decay;
+      st.domainMorph = goal + (offset + slope * dt) * decay;
+      if (Math.abs(st.domainMorph - goal) < 0.002 && Math.abs(domainVelocity) < 0.02) {
+        st.domainMorph = goal;
+        domainVelocity = 0;
+      }
+    } else {
+      domainVelocity = 0;
+      st.domainMorph = reducedMotion.matches ? goal : old + Math.sign(goal-old) * Math.min(Math.abs(goal-old), dt / 0.86);
+    }
+    if (old !== goal && st.domainMorph === goal) {
+      viewPortal.dataset.settled = st.previewDomain;
+    } else if (old !== goal) delete viewPortal.dataset.settled;
+  }
+
+  // 屏幕变高时浏览器会把超出新上限的 scrollTop 截断成 0。
+  // 保留原锚点；只有仍在同一卷且未主动滚动，退出时才恢复原值。
+  document.getElementById('btnLeaveImmersive').addEventListener('click', function () {
+    setMobileLandscape(false);
+    if (State.data.view === 'portal') btnMobileLandscape.focus({preventScroll:true});
+  });
+  window.addEventListener('message', function(e) {
+    if (e.origin === location.origin && e.source === chartFrame?.contentWindow &&
+        chartVisible && State.data.view === 'qimen' && e.data?.type === 'zqk-escape') releaseToHome();
+  });
+  var chartDeepLink = false;
+  function routeLegacyEntry() {
+    var url = new URL(location.href);
+    if (url.searchParams.get('tab') === 'ziwei' || /^#\/?ziwei(?:[/?]|$)/i.test(url.hash) || history.state?.tab === 'ziwei') {
+      chartDeepLink = true;
+      if (!chartVisible && (State.data.view !== 'qimen' || qimenUi.tab !== 'ziwei')) { qimenUi.tab = 'ziwei'; switchView('qimen','left'); }
+      return;
+    }
+    if (chartDeepLink) {
+      chartDeepLink = false;
+      if (State.data.view === 'qimen' && qimenUi.tab === 'ziwei') releaseToHome();
+    }
+
+  }
+  window.addEventListener('popstate',routeLegacyEntry);
+  window.addEventListener('hashchange',routeLegacyEntry);
+
   function applyViewport(vp) {
     var mode = vp === 'mobile' ? 'mobile' : 'wide';
+    if (mode === 'wide' && State.data.mobileLandscape) setMobileLandscape(false);
     State.set({ viewport: mode });
     document.body.setAttribute('data-viewport', mode);
     for (var j = 0; j < vpBtns.length; j++) {
@@ -3948,6 +4155,8 @@
   }
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
+      if (State.data.mobileLandscape) { setMobileLandscape(false); return; }
+      if (Clench.isLocked() && State.data.view === 'portal') { Clench.resetSequence(); transitionVeil.classList.remove('is-entering'); return; }
       if (activeReaderOverlay) {
         closeFullscreenReader();
         return;
@@ -4007,18 +4216,53 @@
   // 主渲染循环（进入子页面时停止首页重绘，彻底消除后台空转卡顿）
   var lastFrame = performance.now();
   // 绕双掌公转的昼日 / 夜月星仪（贴合素宣金石星轨，点击进入独立塔罗星盘）
-  var celestialOrbit = {
-    angle: -0.62,
-    paused: false
-  };
+  var celestialOrbit = { angle: -0.62, hovering: false };
+  var orbDrag = null, orbReturn = null, orbLane = null, suppressOrbClick = false;
+
+  function orbPointerPosition(event, box) {
+    var rotated = document.body.classList.contains('is-landscape-rotated');
+    var u = (event.clientX - box.left) / box.width;
+    var v = (event.clientY - box.top) / box.height;
+    return rotated ? { u: v, v: 1 - u } : { u: u, v: v };
+  }
+  function limitOrbOffset(value) {
+    return Math.max(-1, Math.min(1, value));
+  }
 
   if (btnPortalCelestial) {
-    btnPortalCelestial.addEventListener('pointerenter', function () { celestialOrbit.paused = true; });
-    btnPortalCelestial.addEventListener('pointerleave', function () { celestialOrbit.paused = false; });
-    btnPortalCelestial.addEventListener('focus', function () { celestialOrbit.paused = true; });
-    btnPortalCelestial.addEventListener('blur', function () { celestialOrbit.paused = false; });
+    btnPortalCelestial.addEventListener('pointerdown', function (e) {
+      if (!orbLane || !e.isPrimary || e.button !== 0) return;
+      suppressOrbClick = false;
+      var box = portalCelestialOrbit.getBoundingClientRect();
+      var start = orbPointerPosition(e, box);
+      orbDrag = { id:e.pointerId, x:e.clientX, y:e.clientY, box:box, start:start, u:orbLane.u, v:orbLane.v };
+      btnPortalCelestial.setPointerCapture(e.pointerId);
+    });
+    btnPortalCelestial.addEventListener('pointermove', function (e) {
+      if (!orbDrag || orbDrag.id !== e.pointerId) return;
+      if (!suppressOrbClick && Math.hypot(e.clientX-orbDrag.x,e.clientY-orbDrag.y)<6) return;
+      suppressOrbClick = true;
+      var pointer = orbPointerPosition(e, orbDrag.box);
+      orbReturn = {
+        u: limitOrbOffset(orbDrag.u + (pointer.u - orbDrag.start.u) * orbLane.w / orbLane.halfWidth),
+        v: limitOrbOffset(orbDrag.v + (pointer.v - orbDrag.start.v) * orbLane.h / orbLane.halfHeight),
+        elapsed: 0
+      };
+    });
+    btnPortalCelestial.addEventListener('lostpointercapture', function (e) {
+      if (orbDrag && orbDrag.id === e.pointerId) orbDrag = null;
+      // Capture can deliver pointerenter even after the mouse left the button.
+      celestialOrbit.hovering = e.pointerType !== 'touch' && btnPortalCelestial.matches(':hover');
+    });
+    btnPortalCelestial.addEventListener('pointerenter', function (e) {
+      celestialOrbit.hovering = e.pointerType !== 'touch';
+    });
+    btnPortalCelestial.addEventListener('pointerleave', function () {
+      celestialOrbit.hovering = false;
+    });
     btnPortalCelestial.addEventListener('click', function (ev) {
       ev.stopPropagation();
+      if (ev.detail && suppressOrbClick) { ev.preventDefault(); return; }
       var isDay = State.data.colorMode === 'day';
       var glowCol = isDay ? 'rgba(182, 136, 59, 0.16)' : 'rgba(148, 122, 224, 0.18)';
       if (transitionVeil) {
@@ -4034,19 +4278,37 @@
 
   var lastOrbitW = 0;
   var lastOrbitH = 0;
+  // 宽屏内嵌的手机预览与浏览器视口不同。只在容器变化时更新，避免每帧量取布局。
+  var orbitW = 0;
+  var orbitH = 0;
+  if (portalCelestialOrbit && window.ResizeObserver) {
+    var orbitObserver = new ResizeObserver(function (entries) {
+      var box = entries[0].contentRect;
+      orbitW = box.width;
+      orbitH = box.height;
+    });
+    orbitObserver.observe(portalCelestialOrbit);
+  }
   function stepCelestialOrbit(dt) {
     if (!portalCelestialOrbit || !btnPortalCelestial) return;
-    var w = window.innerWidth || 390;
-    var h = window.innerHeight || 844;
+    var w = orbitW || portalCelestialOrbit.clientWidth;
+    var h = orbitH || portalCelestialOrbit.clientHeight;
     if (w < 10 || h < 10) return;
 
-    var isCompact = w < 560;
-    var cx = w * 0.5;
-    var cy = h * (isCompact ? 0.48 : 0.53);
-    var rx = isCompact ? Math.min(w * 0.41, 170) : Math.min(w * 0.37, 430);
-    var ry = isCompact ? Math.min(h * 0.22, 150) : Math.min(h * 0.31, 240);
+    // 日月只在题签下方或双掌中缝小幅运行，不再横穿盘文或指节热区。
+    var portrait = State.data.viewport === 'mobile' && !State.data.mobileLandscape;
+    var crestGap = h * 0.49 - Math.min(w * 0.445, h * 0.295) * 1.22;
+    var room = portrait && crestGap >= 198;
+    var cx = portrait && !room ? w - 45 : w * 0.5;
+    var cy = portrait ? (room ? (crestGap + 98) * 0.5 : Math.min(139, h * 0.145 + 26)) : h * 0.49;
+    // Stay in the clearing above the portrait dial or between the desktop palms.
+    // The drag and the return use the same rectangle, so the return stays clear.
+    var halfWidth = portrait ? (room ? Math.min(94, w * 0.24) : 7) : Math.min(63, w * 0.052);
+    var halfHeight = portrait ? (room ? 10 : 13) : Math.min(86, h * 0.12);
+    var rx = halfWidth * 0.68;
+    var ry = halfHeight * 0.72;
 
-    // 仅在窗口尺寸变化时更新轨道环布局尺寸，避免 60fps 每帧触发回流
+    // 仅在容器尺寸变化时更新轨道环布局尺寸
     if (portalOrbitRing && (w !== lastOrbitW || h !== lastOrbitH)) {
       lastOrbitW = w;
       lastOrbitH = h;
@@ -4056,16 +4318,25 @@
       portalOrbitRing.style.height = (ry * 2).toFixed(1) + 'px';
     }
 
-    if (!celestialOrbit.paused) {
-      celestialOrbit.angle += dt * 0.145;
-    }
+    var paused = orbDrag || celestialOrbit.hovering ||
+      btnPortalCelestial.matches(':focus-visible') || reducedMotion.matches;
+    if (!paused) celestialOrbit.angle = (celestialOrbit.angle + dt * 0.38) % (2 * Math.PI);
 
-    var x = cx + Math.cos(celestialOrbit.angle) * rx;
-    var y = cy + Math.sin(celestialOrbit.angle) * ry;
-    var depthScale = 0.92 + 0.14 * ((Math.sin(celestialOrbit.angle) + 1) * 0.5);
-    var hoverBoost = celestialOrbit.paused ? 1.1 : 1;
+    var u = Math.cos(celestialOrbit.angle) * rx / halfWidth;
+    var v = Math.sin(celestialOrbit.angle) * ry / halfHeight;
+    if (orbReturn) {
+      if (!paused) orbReturn.elapsed = Math.min(2.2, orbReturn.elapsed + dt);
+      var t = orbReturn.elapsed / 2.2;
+      var eased = t * t * (3 - 2 * t);
+      u = orbReturn.u + (u - orbReturn.u) * eased;
+      v = orbReturn.v + (v - orbReturn.v) * eased;
+      if (t === 1) orbReturn = null;
+    }
+    orbLane = { w:w, h:h, halfWidth:halfWidth, halfHeight:halfHeight, u:u, v:v };
+    var x = cx + u * halfWidth;
+    var y = cy + v * halfHeight;
     btnPortalCelestial.style.transform =
-      'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) scale(' + (depthScale * hoverBoost).toFixed(3) + ')';
+      'translate3d(' + x.toFixed(2) + 'px,' + y.toFixed(2) + 'px,0)';
   }
 
   var lastHoverAttr = '';
@@ -4079,6 +4350,7 @@
     if (State.data.view === 'portal' || now < portalAnimUntil) {
       Clench.step(now, dt);
       if (State.data.view === 'portal') {
+        advanceDomain(now, dt);
         syncMobileSummonUi();
         stepCelestialOrbit(dt);
 
@@ -4109,5 +4381,6 @@
     requestAnimationFrame(tick);
   }
 
+  routeLegacyEntry();
   requestAnimationFrame(tick);
 })();

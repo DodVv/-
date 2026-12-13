@@ -1,0 +1,54 @@
+#viewPortal:not(.has-floating-sheet) {
+  & .v1-main-title { display:flex; justify-content:center; align-items:center; gap:.54em; }
+  & .v1-main-title::before, & .v1-main-title::after {
+    content:""; display:block; width:1.48em; height:1px;
+    background:linear-gradient(90deg, transparent, var(--v1-gold));
+  }
+  & .v1-main-title::after { transform:rotate(180deg); }
+  & .v1-seal-stamp { background:none; border-inline:0; border-radius:0; box-shadow:none; letter-spacing:.26em; }
+  & .v1-sub-ganzhi { font-variant-numeric:tabular-nums; }
+  & .v1-side-plaque { gap:6px; }
+  & .v1-plaque-desc { font:12px/1.85 var(--font-kai); color:var(--v1-ink-muted); letter-spacing:.055em; }
+  & .plaque-actions .domain-enter {
+    font-size:14px; color:var(--ink-sign); position:relative; padding:0 5px;
+  }
+  & .domain-label { border-bottom:1px solid var(--v1-line); opacity:.83; }
+  & .domain-label[aria-pressed=true] { border-color:currentColor; opacity:1; }
+  & .domain-label[aria-pressed=false] i { opacity:.6; }
+  & .v1-bottom-tip { background:var(--v1-paper-card); border-inline:0; border-radius:0; box-shadow:none; backdrop-filter:none; }
+  & .v1-orbit-ring { display:none; }
+  & #btnPortalCelestial {
+    color:var(--v1-gold); background:var(--v1-paper); box-shadow:none;
+    border:1px solid currentColor; backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  & #btnPortalCelestial .v1-orb-halo { opacity:.45; }
+  & #btnPortalCelestial .v1-orb-aura { opacity:.18; }
+  & #btnPortalCelestial .v1-orb-tag {
+    border:0; border-radius:0; background:none; padding:2px 0; opacity:1; letter-spacing:.13em;
+    font:13px/1.35 var(--font-kai); color:var(--v1-ink);
+  }
+  & .mobile-enter, & .immersive-landscape-btn { transition:color .22s, background-color .22s; }
+  & #mobileImmersiveDock { gap:3px 18px; }
+  & #mobileImmersiveDock .mobile-enter {
+    border:1px solid var(--v1-line); border-left:2px solid var(--v1-mao); padding:0 15px;
+    font-size:16px; min-height:44px; background:var(--v1-paper-card);
+  }
+  & #mobileImmersiveDock .immersive-landscape-btn { font-size:13px; }
+  & .compass-portal[aria-pressed=true] .compass-portal-title i { border-color:var(--v1-mao); }
+  & .compass-portal--left[aria-pressed=true] i { color:var(--v1-mao); }
+}
+
+body[data-viewport="mobile"]:not(.is-mobile-landscape) #viewPortal:not(.has-floating-sheet) {
+  & #btnPortalCelestial { width:42px; height:42px; margin:-21px 0 0 -21px; }
+  & #btnPortalCelestial .v1-orb-tag { top:calc(100% + 3px); font-size:11px; letter-spacing:.06em; }
+  & #btnPortalCelestial .v1-orb-glyph { width:30px; height:30px; }
+  & .v1-main-title { font-size:26px; }
+}
+@media (min-width:960px) and (min-height:760px) {
+  body[data-viewport="wide"] #viewPortal:not(.has-floating-sheet) {
+    & .v1-side-plaque {top:88px;}
+    & .v1-plaque-title {font-size:18px;}
+    & .v1-main-title {font-size:44px;}
+    & .v1-sub-ganzhi {margin-top:8px;}
+  }
+}

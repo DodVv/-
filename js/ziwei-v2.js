@@ -600,7 +600,19 @@
     }
     if (sp.get('theme') === 'night') applyColorMode('night');
   } catch (_) {}
+  function replayEntry() {
+    if (ctrl) ctrl.replayIntro();
+    document.querySelectorAll('.zw2-topbar,.zw2-console.zw2-hub,.zw2-colophon').forEach(function (el) {
+      el.style.animationName = 'none';
+    });
+    void document.body.offsetWidth;
+    document.querySelectorAll('.zw2-topbar,.zw2-console.zw2-hub,.zw2-colophon').forEach(function (el) {
+      el.style.removeProperty('animation-name');
+    });
+  }
+  global.addEventListener('pageshow', function (ev) { if (ev.persisted) replayEntry(); });
   global.addEventListener('message', function (ev) {
+    if (ev.source === parent && ev.origin === location.origin && ev.data?.type === 'zqk-enter') replayEntry();
     if (ev && ev.data && ev.data.type === 'zqk-theme') {
       applyColorMode(ev.data.mode);
     }
