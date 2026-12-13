@@ -1,8 +1,8 @@
 {
-  "version": "1.0.13",
-  "tag": "ota-1.0.13",
-  "url": "https://github.com/DodVv/-/releases/download/ota-1.0.13/www-bundle.zip",
-  "checksum": "02d48db9d895f8cf1884747fbf7bc06f2181e4973ec13122ba96a40cbdf6fefe",
-  "notes": "掌中乾坤 ota-1.0.13 自动发布（支持手机端一键热更新）",
-  "publishedAt": "2026-12-12T10:51:23.807Z"
+  "version": "1.0.14",
+  "tag": "ota-1.0.14",
+  "url": "https://github.com/DodVv/-/releases/download/ota-1.0.14/www-bundle.zip",
+  "checksum": "9c9ccefd3137cad21a8ed2e8aec4a243bc85ab3415f3efd8a3a7a8bce9046636",
+  "notes": "掌中乾坤 ota-1.0.14 自动发布（支持手机端一键热更新）",
+  "publishedAt": "2026-12-13T04:50:07.641Z"
 }
