@@ -22,7 +22,7 @@ const chartId = chartRes.json().chartId as string;
   assert.equal(body.label, '感情婚姻');
   assert.equal(body.cached, false);
   assert.equal(body.model, 'mock-model');
-  assert.equal(body.promptVersion, 'chart-interpret-v2');
+  assert.equal(body.promptVersion, 'chart-interpret-v3');
   assert.equal(typeof body.chartHash, 'string');
   assert.equal(body.chartHash.length, 64);
   assert.ok(body.basis && typeof body.basis.daXianText === 'string', '应返回结构化 basis');

@@ -53,7 +53,13 @@
   var fsOrbCanvasEl = null;
   var fsBurstTimer = 0;
   var deferOrbTimer = 0;
+  var flightTimers = [];
   var resizeHandler = null;
+
+  function clearFlightTimers() {
+    for (var i = 0; i < flightTimers.length; i++) clearTimeout(flightTimers[i]);
+    flightTimers = [];
+  }
   var scrollSyncHandler = null;
   var anchorDirty = true;
   var cachedAnchor = { x: 0, y: 0, h: 180, inView: true };
@@ -78,10 +84,10 @@
     anchorDirty = true;
   }
 
-  function haptic(ms) {
+  function haptic(pattern) {
     try {
       if (navigator && typeof navigator.vibrate === 'function') {
-        navigator.vibrate(ms || 12);
+        navigator.vibrate(pattern != null ? pattern : 12);
       }
     } catch (_) {}
   }
@@ -202,6 +208,7 @@
   }
 
   function destroyOrb3d() {
+    clearFlightTimers();
     if (deferOrbTimer) {
       clearTimeout(deferOrbTimer);
       deferOrbTimer = 0;
@@ -499,16 +506,25 @@
       m.slot.style.transform = 'translate3d(' + m.dx.toFixed(1) + 'px,' + m.dy.toFixed(1) + 'px,0) scale(0.18) rotate(' + m.rot + 'deg)';
     }
 
-    // 第三阶段：下一帧依次丝滑飞出落位
+    // 第三阶段：下一帧依次丝滑飞出落位 + 触觉节拍震动（飞牌轻震 + 末牌落定收官双震）
+    clearFlightTimers();
+    var total = measures.length;
     requestAnimationFrame(function () {
-      for (var k = 0; k < measures.length; k++) {
+      for (var k = 0; k < total; k++) {
         (function (slot, idx) {
-          setTimeout(function () {
+          var tId = setTimeout(function () {
             slot.classList.remove('is-flying');
             slot.classList.add('is-landed');
+            haptic(idx === total - 1 ? 22 : 14);
           }, 45 + idx * 120);
+          flightTimers.push(tId);
         })(measures[k].slot, k);
       }
+      // 最后一张牌落位定格的收官双击震动反馈
+      var finaleId = setTimeout(function () {
+        if (activeMountEl) haptic([24, 40, 38]);
+      }, 45 + Math.max(0, total - 1) * 120 + 440);
+      flightTimers.push(finaleId);
     });
   }
 
@@ -522,6 +538,7 @@
 
     orbAnim.awake = true;
     orbAnim.burst = 1;
+    haptic([20, 32, 42]);
     fireFullscreenArcaneBurst();
     state.loadingDraw = true;
     state.error = '';
