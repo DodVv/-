@@ -6,6 +6,7 @@
 
   var ZQK = global.ZQK || {};
   var Astro = ZQK.ZiweiV2Astrolabe;
+  var LunarCal = ZQK.LunarCal || null;
   var Sound = ZQK.SoundEngine || null;
   if (!Astro) return;
 
@@ -111,6 +112,36 @@
 
   function clamp(v, min, max) {
     return Math.max(min, Math.min(max, v));
+  }
+
+  // ==================== 历法小工具（农历换算一律走 ZQK.LunarCal，前端不再猜） ====================
+  function daysInFormMonth() {
+    if (!LunarCal) return 31;
+    return LunarCal.solarMonthDays(form.year, form.month);
+  }
+
+  /** 当前表单公历日对应的真实农历；表里没有就返回 null，绝不回退成「公历号当农历号」 */
+  function lunarOfForm() {
+    if (!LunarCal) return null;
+    return LunarCal.solarToLunar(form.year, form.month, form.day);
+  }
+
+  function lunarDayLabel(lunar) {
+    if (!lunar) return '';
+    return LunarCal.dayName(lunar.day);
+  }
+
+  function lunarFullLabel(lunar) {
+    if (!lunar) return '';
+    return LunarCal.monthName(lunar.month, lunar.isLeapMonth) + LunarCal.dayName(lunar.day);
+  }
+
+  /** 把 form.day 收进当月天数（改月份/年份后 2 月 30 号这种必须清掉） */
+  function clampFormDay() {
+    var max = daysInFormMonth();
+    if (form.day > max) form.day = max;
+    if (form.day < 1) form.day = 1;
+    return max;
   }
 
   function getCityObj(name) {
@@ -294,6 +325,7 @@
   }
 
   function syncUI(changedKey) {
+    clampFormDay();
     var gzYear = Astro.getYearGanzhi(form.year);
     var mIdx = clamp(form.month - 1, 0, 11);
     var dIdx = clamp(form.day - 1, 0, 30);
@@ -303,11 +335,13 @@
     var cityDisplay = form.city === '自定义坐标' ? '自定义坐标' : cityObj.name;
     var timeLabel = form.unknownTime || form.hour==null ? '时辰未详' : (SHICHEN[sIdx].name + '(' + pad2(form.hour) + ':' + pad2(form.minute) + ')');
 
-    // 顶部实时摘要
+    // 顶部实时摘要（农历一律取真实换算结果，公历号只用来定位）
+    var lunarNow = lunarOfForm();
     liveReadout.textContent =
       (form.gender === 'female' ? '坤造' : '乾造') + ' · ' +
       form.year + '(' + gzYear + ')年 · ' +
-      MONTH_CN[mIdx] + DAY_CN[dIdx] + ' · ' +
+      form.month + '月' + form.day + '日' +
+      (lunarNow ? ' · 农历' + lunarFullLabel(lunarNow) : '') + ' · ' +
       timeLabel + ' · ' +
       cityDisplay + ' ' + lonVal.toFixed(2) + '°E';
 
@@ -333,12 +367,15 @@
     if (heroMonth) heroMonth.textContent = MONTH_CN[mIdx];
     if (tabValMonth) tabValMonth.textContent = MONTH_CN[mIdx];
 
-    // 04 生日
+    // 04 生日（大号字 = 这一天真正的农历日，小号 = 公历日 + 农历月）
+    var dayMax = clampFormDay();
+    rangeDay.max = String(dayMax);
+    inputDay.max = String(dayMax);
     rangeDay.value = String(form.day);
     inputDay.value = String(form.day);
-    subDay.textContent = pad2(form.day) + '日';
-    if (heroDay) heroDay.textContent = DAY_CN[dIdx];
-    if (tabValDay) tabValDay.textContent = DAY_CN[dIdx];
+    subDay.textContent = pad2(form.day) + '日' + (lunarNow ? ' · 农历' + lunarFullLabel(lunarNow) : '');
+    if (heroDay) heroDay.textContent = lunarNow ? lunarDayLabel(lunarNow) : DAY_CN[dIdx];
+    if (tabValDay) tabValDay.textContent = lunarNow ? (lunarDayLabel(lunarNow) + '日') : DAY_CN[dIdx];
 
     // 05 生时（支持「出生时间不确定」）
     rangeTime.value = String(form.hour * 60 + form.minute);
@@ -376,7 +413,7 @@
 
     // 左下角宋画竖排题跋实时联动
     if (colophonDate) {
-      colophonDate.textContent = gzYear + '岁 · 建' + MONTH_JIAN[mIdx] + '月 · ' + DAY_CN[dIdx] + ' · ' + (form.unknownTime ? '时辰未详' : SHICHEN[sIdx].name);
+      colophonDate.textContent = gzYear + '岁 · 农历' + (lunarFullLabel(lunarNow) || DAY_CN[dIdx]) + ' · ' + (form.unknownTime ? '时辰未详' : SHICHEN[sIdx].name);
     }
     if (colophonPlace) {
       colophonPlace.textContent = cityDisplay + ' · 东经' + toCnDigits(lonVal) + '度 · ' + (form.gender === 'female' ? '坤造' : '乾造');
@@ -397,7 +434,8 @@
     } else if (key === 'month') {
       form.month = ((form.month - 1 + steps) % 12 + 12) % 12 + 1;
     } else if (key === 'day') {
-      form.day = ((form.day - 1 + steps) % 31 + 31) % 31 + 1;
+      var dMax = daysInFormMonth();
+      form.day = ((form.day - 1 + steps) % dMax + dMax) % dMax + 1;
     } else if (key === 'time') {
       var mins = (form.hour * 60 + form.minute + steps * 30 + 1440) % 1440;
       form.hour = Math.floor(mins / 60);
@@ -473,13 +511,13 @@
   });
 
   rangeDay.addEventListener('input', function () {
-    form.day = clamp(parseInt(this.value, 10) || 15, 1, 31);
+    form.day = clamp(parseInt(this.value, 10) || 15, 1, daysInFormMonth());
     setActiveTrack('day');
     playRatchet(0.6);
     syncUI('day');
   });
   inputDay.addEventListener('change', function () {
-    form.day = Number(this.value);
+    form.day = clamp(Number(this.value) || 1, 1, daysInFormMonth());
     setActiveTrack('day');
     playRatchet(0.85);
     syncUI('day');
@@ -585,6 +623,7 @@
       if (topbar) topbar.style.display = 'none';
     }
     if (sp.get('theme') === 'night') applyColorMode('night');
+  if (location.search.indexOf('debug=1') > -1 && ctrl) { window.__zw2Ctrl = ctrl; }
   } catch (_) {}
   function replayEntry() {
     if (ctrl) ctrl.replayIntro();

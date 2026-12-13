@@ -3289,8 +3289,12 @@
   var btnCompassLeft = document.getElementById('btnCompassLeft');
   var btnCompassRight = document.getElementById('btnCompassRight');
 
+  // 横屏沉浸双掌模式：暂时下线（用户 2026-12-13 要求先收起）。恢复时把 false 改回 true 即可，
+  // 下面的按钮、事件、CSS 判定都还在，不是删代码。
+  var MOBILE_LANDSCAPE_ENABLED = false;
+
   function syncLandscapeRotationClass() {
-    var active = !!State.data.mobileLandscape;
+    var active = !!State.data.mobileLandscape && MOBILE_LANDSCAPE_ENABLED;
     if (!active) {
       document.body.classList.remove('is-landscape-rotated');
       return;
@@ -3302,7 +3306,7 @@
   }
 
   function setMobileLandscape(enabled) {
-    var next = !!enabled;
+    var next = MOBILE_LANDSCAPE_ENABLED && !!enabled;
     applyImmersive(next);
     State.set({ mobileLandscape: next, mobileCompassHover: null });
     document.body.classList.toggle('is-mobile-landscape', next);
@@ -3346,8 +3350,27 @@
     setTimeout(syncLandscapeRotationClass, 120);
   }, { passive: true });
 
+  // 手机竖屏底部浮条（术数入局 ↗ / ⤢ 横屏双掌）：用户 2026-12-13 要求整条先撤掉，
+  // 入局改回双击题签 / 点掌印。恢复时把 false 改回 true。
+  var MOBILE_BOTTOM_DOCK_ENABLED = false;
+  var mobileImmersiveDock = document.getElementById('mobileImmersiveDock');
+  if (mobileImmersiveDock) {
+    if (!MOBILE_BOTTOM_DOCK_ENABLED) {
+      mobileImmersiveDock.hidden = true;
+      mobileImmersiveDock.setAttribute('aria-hidden', 'true');
+      mobileImmersiveDock.style.display = 'none';
+    }
+  }
+
   if (btnMobileLandscape) {
+    if (!MOBILE_LANDSCAPE_ENABLED) {
+      // 入口整个藏起来
+      btnMobileLandscape.hidden = true;
+      btnMobileLandscape.setAttribute('aria-hidden', 'true');
+      btnMobileLandscape.style.display = 'none';
+    }
     btnMobileLandscape.addEventListener('click', function () {
+      if (!MOBILE_LANDSCAPE_ENABLED) return;
       if (Sound) Sound.softTap();
       setMobileLandscape(true);
     });

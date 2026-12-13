@@ -484,9 +484,26 @@
         });
       }
       if (def.key === 'day') {
-        return DAY_CN.map(function (d, idx) {
-          return { value: idx + 1, main: d, sub: pad2(idx + 1) + '日' };
-        });
+        // 公历日位 × 真实农历日名：每个位置是公历第 N 日，标的是那一日真正的农历日
+        // （旧版直接把公历号当农历号读，1 号永远是初一，跟真实朔望对不上）
+        var lc = ZQK.LunarCal;
+        var yNow = state.form.year;
+        var mNow = state.form.month;
+        var maxDay = lc ? lc.solarMonthDays(yNow, mNow) : 31;
+        var daySegs = [];
+        for (var dnum = 1; dnum <= 31; dnum++) {
+          if (dnum > maxDay) {
+            daySegs.push({ value: dnum, main: '—', sub: pad2(dnum) + '日' });
+            continue;
+          }
+          var lu = lc ? lc.solarToLunar(yNow, mNow, dnum) : null;
+          daySegs.push({
+            value: dnum,
+            main: lu ? lc.dayName(lu.day) : DAY_CN[dnum - 1],
+            sub: pad2(dnum) + '日'
+          });
+        }
+        return daySegs;
       }
       if (def.key === 'time') {
         return SHICHEN.map(function (s, idx) {
@@ -1056,7 +1073,7 @@
       });
     }
 
-    return {
+    var api = {
       replayIntro: replayIntro,
       setForm: function (nextForm, changedKey) {
         wake();
@@ -1065,6 +1082,8 @@
         if (state.form.name !== prevName) drawCoreSeal();
         if (changedKey) {
           scheduleTrackRedraw(changedKey);
+          // 生日环标的是「该公历月每日对应的真实农历日」，年月一变整圈标签都要重排
+          if (changedKey === 'year' || changedKey === 'month') scheduleTrackRedraw('day');
         }
         computeTargetAngles(false);
       },
@@ -1110,6 +1129,16 @@
         renderer.dispose();
       }
     };
+    // 调试入口：?debug=1 时可核对生日环每格的真实标签，不影响正常使用
+    if (global.location && String(global.location.search).indexOf('debug=1') > -1) {
+      api._dbgSegments = function (key) {
+        var hit = null;
+        tracks.forEach(function (t) { if (t.def.key === key) hit = t; });
+        if (!hit || !hit.segments) return null;
+        return hit.segments.map(function (s) { return s.main + '/' + s.sub; });
+      };
+    }
+    return api;
   }
 
   ZQK.ZiweiV2Astrolabe = {
