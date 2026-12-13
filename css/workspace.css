@@ -1766,7 +1766,7 @@ body[data-color-mode="night"] .ly-overlay-hex-title {
   white-space: nowrap;
 }
 
-/* ==================== 8. 奇门九宫（宣纸暗格洛书手稿 + 高清白描掌上小六壬） ==================== */
+/* ==================== 8. 奇门九宫（宣纸暗格洛书手稿） ==================== */
 .qm-paper-stage {
   position: relative;
   padding: 6px 20px 22px;
@@ -2030,127 +2030,6 @@ body[data-color-mode="night"] .qm-luoshu-grid {
   line-height: 1.6;
   color: var(--ws-ink-muted);
 }
-
-/* 附卷：高清素宣白描 · 掌上小六壬 */
-.qm-xlr-folio {
-  margin-top: 20px;
-  padding-top: 18px;
-  border-top: 0.9px solid var(--ws-gold-line);
-}
-
-.xlr-mode-bar {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-  margin: 8px 0 12px;
-}
-.xlr-mode-bar .ws-pill-btn {
-  text-align: center;
-  padding: 6px 6px;
-}
-
-.xlr-num-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.xlr-hd-palm-card {
-  position: relative;
-  margin: 6px 0 12px;
-  padding: 12px 10px 8px;
-  border-radius: 14px;
-  border: 0.85px solid var(--ws-gold-line);
-  background:
-    radial-gradient(circle at 50% 48%, rgba(212, 184, 128, 0.13) 0%, rgba(245, 242, 232, 0.25) 62%, transparent 100%);
-  overflow: hidden;
-}
-body[data-color-mode="night"] .xlr-hd-palm-card {
-  background:
-    radial-gradient(circle at 50% 48%, rgba(217, 179, 108, 0.10) 0%, rgba(12, 16, 25, 0.42) 66%, transparent 100%);
-}
-
-.xlr-palm-stage {
-  position: relative;
-  width: min(296px, 100%);
-  aspect-ratio: 330 / 356;
-  margin: 0 auto;
-}
-
-.xlr-palm-canvas,
-.xlr-palm-overlay {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.xlr-palm-canvas {
-  pointer-events: none;
-}
-
-.xlr-palm-overlay {
-  z-index: 3;
-  overflow: visible;
-}
-
-.xlr-palm-node {
-  cursor: pointer;
-  transition: transform 0.2s ease;
-}
-.xlr-palm-node:hover .xlr-node-disc {
-  stroke-width: 1.5;
-}
-
-.xlr-palm-caption {
-  margin-top: 2px;
-  text-align: center;
-  font-family: var(--ws-font-kai);
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
-  color: var(--ws-ink-muted);
-}
-
-.xlr-god-hero {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 2px 10px;
-  border-bottom: 0.8px solid var(--ws-gold-faint);
-}
-
-.xlr-god-big {
-  font-family: var(--ws-font-brush);
-  font-size: 32px;
-  letter-spacing: 0.12em;
-  line-height: 1.1;
-}
-
-.xlr-steps {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin: 10px 0 12px;
-}
-
-.xlr-step {
-  position: relative;
-  padding: 7px 6px;
-  border-radius: 9px;
-  border: 0.8px solid var(--ws-gold-line);
-  background: var(--ws-paper-soft);
-  text-align: center;
-  cursor: pointer;
-  transition: border-color 0.2s ease, background 0.2s ease;
-}
-.xlr-step.is-active {
-  border-color: var(--ws-cinnabar-line);
-  background: rgba(184, 56, 47, 0.055);
-}
-.xlr-step-label { font-family: var(--ws-font-kai); font-size: 10px; color: var(--ws-ink-muted); letter-spacing: 0.06em; }
-.xlr-step-name { font-family: var(--ws-font-brush); font-size: 19px; margin-top: 2px; }
 
 /* ==================== 9. 右掌 · 实事问策（宣纸朱批策论手卷） ==================== */
 .mao-paper-stage {
@@ -2463,11 +2342,6 @@ body[data-color-mode="night"] .xlr-hd-palm-card {
     gap: 32px;
     align-items: start;
   }
-  body:not([data-viewport="mobile"]) .qm-xlr-folio {
-    margin-top: 0;
-    padding-top: 0;
-    border-top: none;
-  }
   body:not([data-viewport="mobile"]) .mao-wide-grid {
     display: grid;
     grid-template-columns: 0.92fr 1.08fr;
@@ -2758,4 +2632,20 @@ body[data-viewport="mobile"] .mao-intel-pair {
   display: block !important;
 }
 
-#viewQimen.is-ziwei-v2-full #qimenWorkspaceMount[hidden] {display:none!important}
+/* 六卷 · 主卷阅读区与卷签各占一行；紫微自有阅读区，页脚由内页安全区让出。 */
+#viewQimen.is-ziwei-v2-full #qimenWorkspaceMount {display:none!important}
+:where(body:not(.is-tarot-view)) .ws-cosmos-stage .workspace-scroll {min-height:0; min-width:0; isolation:isolate; overscroll-behavior:contain}
+:where(body:not(.is-tarot-view)) .workspace-layer:not(.is-ziwei-v2-full) .workspace-scroll {padding-bottom:16px}
+:where(body:not(.is-tarot-view)) .workspace-layer:not(.is-ziwei-v2-full) .ws-cosmos-stage::after {display:none}
+:where(body:not(.is-tarot-view)) .workspace-layer:not(.is-ziwei-v2-full) .ws-arc-dock {
+  flex:0 0 auto; position:relative; bottom:auto; left:auto; transform:none;
+  margin:5px auto max(10px,var(--safe-bottom));
+}
+:where(body:not(.is-tarot-view)) .ws-cosmos-stage .ws-arc-dock {padding:3px 7px; width:min(386px,calc(100% - 24px))}
+:where(body:not(.is-tarot-view)) .ws-cosmos-stage .ws-arc-tab {min-height:40px; white-space:nowrap}
+:where(body:not(.is-tarot-view)) .ws-cosmos-stage .ws-back-btn {min-height:40px; flex-shrink:0}
+body:where(:not(.is-tarot-view)).is-immersive .workspace-layer:not(.is-ziwei-v2-full) .ws-cosmos-stage {padding-top:var(--safe-top)}
+body:where(:not(.is-tarot-view)).is-immersive .workspace-layer:not(.is-ziwei-v2-full) .workspace-header {padding:4px 112px 4px 16px}
+body:where(:not(.is-tarot-view)).is-mobile-landscape .workspace-layer .ws-arc-dock {margin-block:0 max(5px,var(--safe-bottom)); padding-block:1px}
+body:where(:not(.is-tarot-view)).is-mobile-landscape #viewQimen.is-ziwei-v2-full .ws-arc-dock {bottom:1px}
+body:where(:not(.is-tarot-view)).is-mobile-landscape #viewQimen.is-ziwei-v2-full .workspace-header {top:max(44px,var(--safe-top)); padding-right:15px}

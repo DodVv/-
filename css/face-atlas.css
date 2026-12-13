@@ -1,0 +1,73 @@
+/* 观面相法 · 版心与眉批。尺寸跟随经折实际宽度，不依赖旋转前的视口。 */
+#qimenWorkspaceMount:has(.fa-sheet){container:face / inline-size;min-width:0;width:100%}
+.fa-sheet{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(20px,4cqi,64px);align-items:start;color:var(--ws-ink);font:15px/1.6 var(--ws-font-serif);padding:5px clamp(14px,2.3cqi,24px) 20px;overflow-wrap:anywhere}
+.fa-sheet *{box-sizing:border-box;min-width:0}
+.fa-sheet button,.fa-sheet input,.fa-sheet select{font:inherit;color:inherit;background:none;border:none;margin:0;max-width:100%}
+.fa-sheet button{cursor:pointer;transition:color .18s,background-color .18s}
+.fa-sheet :focus-visible{outline:2px solid var(--ws-cinnabar);outline-offset:2px}
+.fa-sheet button:disabled,.fa-sheet fieldset:disabled{opacity:.55;cursor:default}
+.fa-sheet small,.fa-notes p{font:13px/1.65 var(--ws-font-serif);color:var(--ws-ink-mid);letter-spacing:.03em}
+.fa-plate{margin:0}
+.fa-plate-note{display:none}
+.fa-service{color:var(--ws-qimen)}
+.fa-collect #btnFaceRetry{padding:1px 5px;margin-left:6px;color:var(--ws-cinnabar);min-height:30px}
+.fa-sheet [hidden]{display:none!important}
+.fa-sheet button:focus-visible{outline:2px solid var(--ws-cinnabar);outline-offset:2px}
+.fa-notes strong{font-weight:600;letter-spacing:.04em}
+.fa-left,.fa-notes{max-width:100%}
+.fa-notes header b{font-weight:600}
+.fa-plate figcaption,.fa-notes header{position:relative}
+.fa-plate figcaption::before,.fa-notes header::before{content:"";position:absolute;inset:-1px auto auto 0;width:29px;height:1px;background:var(--ws-qimen)}
+.fa-notes header::before{background:var(--ws-cinnabar)}
+.fa-plate figcaption small{letter-spacing:.08em}
+.fa-notes button[data-part] strong{white-space:nowrap}
+.fa-notes button[data-part] span{line-height:1.64}
+.fa-collect legend{font-family:var(--ws-font-kai)}
+.fa-collect input::placeholder{color:var(--ws-ink-mid);opacity:.78}
+.fa-collect .fa-pair select{flex:0 1 108px}
+.fa-sheet .fa-collect button:not(:disabled):hover{border-color:var(--ws-cinnabar-line)}
+.fa-sheet .fa-collect #btnFaceAnalyze:not(:disabled):hover{background-color:var(--ws-cinnabar)}
+.fa-collect small,.fa-notes p{line-break:strict;text-wrap:pretty}
+.fa-notes header small{letter-spacing:.1em}
+.fa-plate figcaption,.fa-notes header{display:flex;justify-content:space-between;align-items:center;gap:8px;border-block:1px solid var(--ws-gold-line);padding:7px 0;letter-spacing:.2em;font-size:18px}
+.fa-notes header small{color:var(--ws-cinnabar)}
+.fa-drawing{position:relative;width:min(100%,365px);aspect-ratio:380/350;margin:4px auto 8px;color:var(--ws-ink)}
+.fa-drawing svg{display:block;width:100%;height:100%}
+.fa-drawing [data-ink]{stroke:var(--ws-cinnabar);stroke-width:.8;opacity:.55}
+.fa-drawing [data-ink] circle{fill:var(--ws-cinnabar)}
+.fa-drawing [data-ink].fa-picked{opacity:1;stroke-width:1.6}
+.fa-drawing button{position:absolute;padding:0;text-align:center;color:var(--ws-ink-mid);font-size:14px}
+.fa-drawing .fa-label{transform:translateY(-50%);height:34px;width:15%;letter-spacing:.1em}
+.fa-drawing .fa-label[aria-pressed=true]{color:var(--ws-cinnabar);font-weight:bold}
+.fa-drawing .fa-point{width:26px;height:26px;border-radius:50%;transform:translate(-50%,-50%)}
+.fa-drawing .fa-point[aria-pressed=true]{border:1px solid var(--ws-cinnabar);background:var(--ws-cinnabar-soft)}
+.fa-collect{border:0;border-top:1px solid var(--ws-gold-line);margin:0;padding:6px 0;display:grid;gap:9px}
+.fa-collect legend{padding-right:12px;letter-spacing:.24em;color:var(--ws-cinnabar)}
+.fa-pair,.fa-preview,.fa-notes footer{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fa-pair button,.fa-pair input{flex:1 1 90px}
+.fa-collect button,.fa-collect select,.fa-collect input,.fa-notes footer button{padding:6px 9px;border:1px solid var(--ws-gold-line);background:var(--ws-paper-soft);min-height:38px;font-size:14px}
+.fa-collect option{background:var(--ws-paper)}
+.fa-collect input[type=file]{width:100%}
+.fa-collect input::file-selector-button{background:none;border:0;border-right:1px solid var(--ws-gold-line);padding-right:12px;margin-right:10px;color:var(--ws-qimen);cursor:pointer;font:inherit}
+.fa-collect [aria-pressed=true]{color:var(--ws-cinnabar);border-color:var(--ws-cinnabar-line);background:var(--ws-cinnabar-soft)}
+.fa-collect #btnFaceAnalyze{background:var(--ws-qimen);color:var(--ws-paper);letter-spacing:.24em}
+.fa-collect video{width:100%;max-height:240px;transform:scaleX(-1)}
+.fa-preview img{width:64px;height:72px;object-fit:contain}
+.fa-preview button{margin-left:auto}
+.fa-notes h4{font:600 15px/1.6 var(--ws-font-serif);letter-spacing:.18em;margin:14px 0 4px;color:var(--ws-qimen)}
+.fa-notes p,.fa-notes ul{margin:9px 0}
+.fa-notes ul{padding-left:20px}
+.fa-sheet [role=alert]{color:var(--ws-cinnabar)}
+.fa-summary{padding:10px 12px;border-left:2px solid var(--ws-cinnabar);background:var(--ws-cinnabar-soft);color:var(--ws-cinnabar);font:16px/1.7 var(--ws-font-kai)}
+.fa-notes button[data-part]{display:grid;grid-template-columns:10.3em minmax(0,1fr);align-items:baseline;width:100%;text-align:left;font-size:14px;padding:10px 4px;line-height:1.7;border-bottom:1px solid var(--ws-gold-faint)}
+.fa-notes button[data-part] span{color:var(--ws-ink-mid)}
+.fa-notes button[data-part]:hover,.fa-notes button[data-part][aria-pressed=true]{background:var(--ws-cinnabar-soft);color:var(--ws-cinnabar)}
+.fa-notes footer{margin-top:16px}
+@container face (max-width:720px){.fa-sheet{grid-template-columns:minmax(0,1fr)}.fa-notes button[data-part]{grid-template-columns:1fr;gap:2px}.fa-drawing{max-width:320px}.fa-plate-note{display:block;color:var(--ws-cinnabar);font:15px/1.6 var(--ws-font-kai);border-inline-start:2px solid var(--ws-cinnabar);padding:6px 10px;background:var(--ws-cinnabar-soft);margin:0 0 12px}.fa-summary{display:none}.fa-collect input,.fa-collect select{font-size:16px}}
+@container face (max-width:480px){.fa-drawing{max-width:clamp(284px,35svh,320px)}.fa-collect{gap:7px}}
+@media(max-height:800px) and (min-width:1000px){.fa-drawing{max-width:310px}.fa-collect{gap:7px}.fa-plate figcaption,.fa-notes header{padding-block:5px}}
+/* Rotated landscape: keep the top-level folio as the single scroller, with a compact atlas. */
+body.is-mobile-landscape .fa-sheet{gap:18px}
+body.is-mobile-landscape .fa-drawing{max-width:280px}
+body.is-mobile-landscape .fa-plate figcaption,body.is-mobile-landscape .fa-notes header{padding-block:4px}
+@media(prefers-reduced-motion:reduce){.fa-sheet button{transition:none}}

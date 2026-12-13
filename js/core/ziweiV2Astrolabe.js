@@ -276,8 +276,6 @@
 
     var opts = options || {};
     var cities = opts.cities && opts.cities.length ? opts.cities : DEFAULT_CITIES;
-    var onSelectTrack = typeof opts.onSelectTrack === 'function' ? opts.onSelectTrack : function () {};
-    var onScrubTrack = typeof opts.onScrubTrack === 'function' ? opts.onScrubTrack : function () {};
     var onAnchorUpdate = typeof opts.onAnchorUpdate === 'function' ? opts.onAnchorUpdate : function () {};
 
     var isMobile = (global.innerWidth || 1280) < 900;
@@ -456,7 +454,7 @@
 
     // ==================== 6 条三维浑天字段环构造 ====================
     var tracks = [];
-    var pickMeshes = [];
+
 
     function getTrackSegments(def) {
       if (def.key === 'gender') {
@@ -725,7 +723,7 @@
       bandMesh.rotation.x = -Math.PI / 2;
       bandMesh.userData = { trackKey: def.key, trackIndex: idx };
       spinGroup.add(bandMesh);
-      pickMeshes.push(bandMesh);
+
 
       var vecGroup = new THREE.Group();
       spinGroup.add(vecGroup);
@@ -878,25 +876,32 @@
         t.cursor.mat.color.setHex(pal.cinnabarHex);
         t.cursor.lineMat.color.setHex(pal.cinnabarHex);
         rebuildTrackVectors(t, pal);
-        drawTrackBandTexture(t);
+        t.segments = getTrackSegments(t.def);
       });
+      // 不在用户进页时同步绘制六张 2K 贴图。先确定角度，随后每帧绘制一轨。
+      var nextBand=0;
+      global.cancelAnimationFrame(textureRaf);
+      function paintBand() {
+        drawTrackBandTexture(tracks[nextBand++]);wake();
+        if(nextBand<tracks.length)textureRaf=global.requestAnimationFrame(paintBand);
+      }
+      textureRaf=global.requestAnimationFrame(paintBand);
       drawCoreSeal();
       rebuildOuterArmillary(pal);
     }
 
+    var textureRaf=0;
     applyTheme();
     computeTargetAngles(true);
 
     // ==================== 偏隅构图自适应 ====================
     var viewW = 1, viewH = 1;
-    var userTiltX = 0, userTiltY = 0, targetTiltX = 0, targetTiltY = 0;
-
     function resize() {
-      var rect = canvas.getBoundingClientRect();
+      var rect = {width:canvas.clientWidth,height:canvas.clientHeight};
       viewW = Math.max(1, Math.round(rect.width || global.innerWidth || 1280));
       viewH = Math.max(1, Math.round(rect.height || global.innerHeight || 800));
       isMobile = viewW < 900;
-      renderer.setSize(viewW, viewH, false);
+      renderer.setSize(viewW, viewH, false);wake();
       camera.aspect = viewW / viewH;
       camera.updateProjectionMatrix();
 
@@ -916,68 +921,6 @@
     }
     resize();
 
-    // ==================== 指针交互：点选浑天环 + 拖拽调整观察视角 / 拨动激活环 ====================
-    var raycaster = new THREE.Raycaster();
-    var pointerNdc = new THREE.Vector2();
-    var dragging = false, dragMoved = false, dragTrack = null;
-    var dragStartX = 0, dragStartY = 0, dragAccum = 0;
-
-    function updatePointerNdc(e) {
-      var rect = canvas.getBoundingClientRect();
-      var cx = (e.touches && e.touches[0] ? e.touches[0].clientX : e.clientX);
-      var cy = (e.touches && e.touches[0] ? e.touches[0].clientY : e.clientY);
-      pointerNdc.x = ((cx - rect.left) / rect.width) * 2 - 1;
-      pointerNdc.y = -((cy - rect.top) / rect.height) * 2 + 1;
-      return { x: cx, y: cy };
-    }
-
-    function onPointerDown(e) {
-      if (e.button && e.button !== 0) return;
-      var pt = updatePointerNdc(e);
-      dragging = true;
-      dragMoved = false;
-      dragStartX = pt.x;
-      dragStartY = pt.y;
-      dragAccum = 0;
-
-      raycaster.setFromCamera(pointerNdc, camera);
-      var hits = raycaster.intersectObjects(pickMeshes, false);
-      dragTrack = hits.length ? hits[0].object.userData.trackKey : null;
-    }
-
-    function onPointerMove(e) {
-      if (!dragging) return;
-      var pt = updatePointerNdc(e);
-      var dx = pt.x - dragStartX;
-      var dy = pt.y - dragStartY;
-      if (Math.abs(dx) + Math.abs(dy) > 5) dragMoved = true;
-
-      if (dragTrack && state.activeKey === dragTrack) {
-        dragAccum += dx;
-        dragStartX = pt.x;
-        dragStartY = pt.y;
-        if (Math.abs(dragAccum) >= 22) {
-          var steps = Math.trunc(dragAccum / 22);
-          dragAccum -= steps * 22;
-          onScrubTrack(dragTrack, steps);
-        }
-      } else {
-        targetTiltY = Math.max(-0.55, Math.min(0.55, targetTiltY + dx * 0.0036));
-        targetTiltX = Math.max(-0.42, Math.min(0.42, targetTiltX + dy * 0.0032));
-        dragStartX = pt.x;
-        dragStartY = pt.y;
-      }
-    }
-
-    function onPointerUp() {
-      if (dragging && !dragMoved && dragTrack) onSelectTrack(dragTrack);
-      dragging = false;
-      dragTrack = null;
-    }
-
-    canvas.addEventListener('pointerdown', onPointerDown);
-    global.addEventListener('pointermove', onPointerMove);
-    global.addEventListener('pointerup', onPointerUp);
     global.addEventListener('resize', resize);
 
     var tmpVec = new THREE.Vector3();
@@ -997,7 +940,8 @@
 
     // ==================== 动画循环（含由内而外层层绽放启动动画） ====================
     var rafId = 0, lastTime = performance.now(), elapsed = 0, anchorFrame = 0;
-    var introElapsed = 0;
+    var introElapsed = 0, startTime=lastTime, awakeUntil=lastTime+2100;
+    function wake(){ awakeUntil=Math.max(awakeUntil,performance.now()+1050); }
 
     function easeOutCubic(x) {
       var c = Math.max(0, Math.min(1, x));
@@ -1008,7 +952,8 @@
     function replayIntro() {
       var reduced = global.matchMedia('(prefers-reduced-motion: reduce)').matches;
       lastTime = performance.now();
-      introElapsed = reduced ? 2.1 : 0;
+      startTime = lastTime - (reduced ? 2100 : 0);
+      awakeUntil = lastTime + 2100;
       coreGroup.scale.setScalar(0.35);
       coreMat.opacity = 0;
       outerArmillaryRoot.scale.setScalar(0.84);
@@ -1025,10 +970,11 @@
 
     function tick(now) {
       rafId = global.requestAnimationFrame(tick);
-      var dt = Math.min(0.05, (now - lastTime) / 1000);
+      if (lastTime>awakeUntil || !canvas.clientWidth || document.hidden) return;
+      var dt = Math.max(0, Math.min(0.19, (now - lastTime) / 1000));
       lastTime = now;
       elapsed += dt;
-      introElapsed += dt;
+      introElapsed = Math.max(0,(now-startTime)/1000);
       glowUniforms.uTime.value = elapsed;
 
       // 1. 太极盘心率先点亮浮现 (0.00s ~ 0.45s)
@@ -1036,17 +982,13 @@
       coreGroup.scale.setScalar(0.35 + 0.65 * coreP);
       coreMat.opacity = coreP;
 
-      userTiltX += (targetTiltX - userTiltX) * Math.min(1, dt * 6);
-      userTiltY += (targetTiltY - userTiltY) * Math.min(1, dt * 6);
-
-      // 浑天仪整体缓慢玄微呼吸（幅度极克制，保持左下象限稳定构图）
-      assembly.rotation.x = 0.03 + userTiltX * 0.45 + Math.sin(elapsed * 0.30) * 0.012;
-      assembly.rotation.y = userTiltY * 0.45 + Math.cos(elapsed * 0.22) * 0.015;
+      // 固定在旧版巨弧的初始观察角；只允许刻盘按生辰归位。
+      assembly.rotation.x = 0.03;
+      assembly.rotation.y = 0.015;
 
       coreDisk.rotation.z = elapsed * 0.08;
       coreCageGroup.rotation.y = -elapsed * 0.08;
 
-      var lockPulse = state.lockedFlash > 0 ? Math.sin(state.lockedFlash * Math.PI) : 0;
       if (state.lockedFlash > 0) state.lockedFlash = Math.max(0, state.lockedFlash - dt * 1.8);
 
       // 2. 六圈字段盘由内而外层层绽放 (0.14s 起，每圈间隔 0.11s，展开历时 0.52s)
@@ -1055,15 +997,8 @@
         var ringP = easeOutCubic((introElapsed - (0.14 + i * 0.11)) / 0.52);
         t.introAlpha = ringP;
 
-        // 浑天交错张角随启动进度与 explode 平滑舒展 + 极缓慢微摆
-        var sway = Math.sin(elapsed * (0.28 + i * 0.05) + i) * 0.024 * ringP;
-        var targetRx = t.def.tiltX * state.explode * ringP + sway;
-        var targetRz = t.def.tiltZ * state.explode * ringP - sway * 0.8;
-        t.tiltGroup.rotation.x += (targetRx - t.tiltGroup.rotation.x) * Math.min(1, dt * 7);
-        t.tiltGroup.rotation.z += (targetRz - t.tiltGroup.rotation.z) * Math.min(1, dt * 7);
-
-        // 激活环微幅舒展（+3.5%）凸显主次；启动期从 0.76 舒展至 1.0
-        var targetS = ((isAct ? 1.035 : 1.0) - lockPulse * 0.04) * (0.76 + 0.24 * ringP);
+        // 保持各环原来的交错角度与生年环的视觉权重；切轨不伸缩。
+        var targetS = (t.def.key === 'year' ? 1.035 : 1) * (0.76 + 0.24 * ringP);
         t.currentScale += (targetS - t.currentScale) * Math.min(1, dt * 8);
         t.tiltGroup.scale.setScalar(t.currentScale);
 
@@ -1094,7 +1029,7 @@
       renderer.render(scene, camera);
 
       anchorFrame++;
-      if (anchorFrame % 2 === 0) emitAnchors();
+      if (anchorFrame % 2 === 0 || now>awakeUntil) emitAnchors();
     }
     rafId = global.requestAnimationFrame(tick);
 
@@ -1124,18 +1059,18 @@
     return {
       replayIntro: replayIntro,
       setForm: function (nextForm, changedKey) {
+        wake();
         var prevName = state.form.name;
         Object.assign(state.form, nextForm || {});
         if (state.form.name !== prevName) drawCoreSeal();
         if (changedKey) {
           scheduleTrackRedraw(changedKey);
-        } else {
-          tracks.forEach(function (t) { drawTrackBandTexture(t); });
         }
         computeTargetAngles(false);
       },
 
       setActiveTrack: function (key) {
+        wake();
         var nextKey = key || null;
         if (state.activeKey === nextKey) return;
         var prevKey = state.activeKey;
@@ -1152,16 +1087,14 @@
         });
       },
 
-      setExplode: function (val) {
-        state.explode = Math.max(0, Math.min(1.25, Number(val)));
-      },
-
       setTheme: function (mode) {
+        if(state.theme === mode)return;
         state.theme = mode === 'night' ? 'night' : 'day';
         applyTheme();
       },
 
       triggerLockSequence: function (onDone) {
+        wake();
         state.lockedFlash = 1;
         tracks.forEach(function (t, i) {
           t.currentAngle += (i % 2 === 0 ? 0.42 : -0.42);
@@ -1171,9 +1104,8 @@
 
       destroy: function () {
         global.cancelAnimationFrame(rafId);
-        canvas.removeEventListener('pointerdown', onPointerDown);
-        global.removeEventListener('pointermove', onPointerMove);
-        global.removeEventListener('pointerup', onPointerUp);
+        global.cancelAnimationFrame(textureRaf);
+        global.cancelAnimationFrame(redrawRafId);
         global.removeEventListener('resize', resize);
         renderer.dispose();
       }

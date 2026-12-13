@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>掌中乾坤 · 紫微经折（乙版 · 象限巨弧 × 居中聚焦中枢）</title>
-  <link rel="stylesheet" href="css/ziwei-v2.css?v=20261213release" />
+  <link rel="stylesheet" href="css/ziwei-v2.css?v=21" />
 </head>
 <body data-color-mode="day">
   <main class="zw2-stage" id="zw2Stage">
@@ -27,11 +27,6 @@
       </div>
 
       <div class="zw2-top-controls">
-        <label class="zw2-explode-ctrl" title="调节六轨浑天仪三维交错张角">
-          <span>张角</span>
-          <input type="range" id="zw2ExplodeRange" min="0" max="1.20" step="0.02" value="0.82" />
-        </label>
-
         <div class="zw2-seg" role="tablist" aria-label="昼览夜观切换">
           <button type="button" class="zw2-seg-btn is-active" data-set-theme="day">☀ 昼览</button>
           <button type="button" class="zw2-seg-btn" data-set-theme="night">☽ 夜观</button>
@@ -48,7 +43,7 @@
       <div class="zw2-nameplate">
         <span class="zw2-seal-badge" aria-hidden="true">命</span>
         <label class="zw2-name-field">
-          <input type="text" id="zw2InputName" maxlength="8" value="演示盘" placeholder="题写名讳" autocomplete="off" aria-label="命主名讳" />
+          <input type="text" id="zw2InputName" maxlength="40" value="演示盘" placeholder="题写名讳" autocomplete="off" aria-label="命主名讳" />
         </label>
         <span class="zw2-plate-sep" aria-hidden="true">·</span>
         <div class="zw2-plate-status" id="zw2TrackStatus">择轨定辰</div>
@@ -180,8 +175,12 @@
             </label>
             <span class="zw2-plate-sep" aria-hidden="true">·</span>
             <label class="zw2-coord-field">
-              <span>北纬 °N</span>
-              <input type="number" id="zw2InputLat" step="0.01" min="-90" max="90" value="39.90" aria-label="出生地北纬" />
+              <span>省区</span>
+              <input type="text" id="zw2Province" maxlength="40" value="北京" aria-label="出生省区" />
+            </label>
+            <label class="zw2-coord-field"><select id="zw2Leap" aria-label="闰月口径">
+              <option value="split">闰月分算</option><option value="prev-month">按前月</option>
+              <option value="next-month">按下月</option><option value="origin-month">按原月</option></select>
             </label>
           </div>
         </div>
@@ -217,8 +216,9 @@
 
       <!-- 快捷精确参数条：随时可见精确经纬度与时辰确切状态，一键直达微调 -->
       <div class="zw2-quick-meta">
-        <button type="button" class="zw2-quick-pill" id="zw2QuickCoord" title="点击编辑精确东经/北纬坐标">经纬 116.40°E · 39.90°N</button>
+        <button type="button" class="zw2-quick-pill" id="zw2QuickCoord" title="点击编辑出生地与经度">北京 · 116.40°E</button>
         <span class="zw2-plate-sep" aria-hidden="true">·</span>
+        <label class="zw2-quick-pill"><input type="checkbox" id="zw2Save">存卷</label>
         <button type="button" class="zw2-quick-pill" id="zw2QuickUnknown" aria-pressed="false" title="切换出生时间是否确定">时辰确切</button>
       </div>
 
@@ -230,7 +230,8 @@
         <button type="button" class="zw2-btn zw2-btn--ghost" id="zw2BtnOpenSheet">
           <span class="zw2-btn-seal">卷</span> 展卷观命
         </button>
-        <span class="zw2-api-badge" id="zw2ApiBadge">待定盘</span>
+        <button type="button" class="zw2-quick-pill" id="zw2Old" title="调阅历史命盘">旧卷</button>
+        <span class="zw2-api-badge" id="zw2ApiBadge" role="status">待定盘</span>
       </div>
     </section>
 
@@ -248,7 +249,7 @@
     </aside>
 
     <!-- 左下角升起「一卷慢读」完整命盘输出卷轴（不遮右上巨弧，完整呈现四柱/四化/格局/十二宫/朱笔论命） -->
-    <aside class="zw2-sheet" id="zw2Sheet" aria-label="紫微完整命盘输出卷轴">
+    <aside inert class="zw2-sheet" id="zw2Sheet" aria-label="紫微完整命盘输出卷轴">
       <div class="zw2-sheet-head">
         <div class="zw2-sheet-head-left">
           <span class="zw2-sheet-eyebrow">一卷慢读 · 紫微全盘详输出</span>
@@ -263,7 +264,7 @@
         <button type="button" class="zw2-sheet-tab" data-sheet-tab="palaces" role="tab" aria-selected="false">十二宫详盘</button>
         <button type="button" class="zw2-sheet-tab" data-sheet-tab="interpret" role="tab" aria-selected="false">朱笔论命</button>
       </nav>
-      <div class="zw2-sheet-body" id="zw2SheetBody"></div>
+      <div class="zw2-sheet-body zw2-page-scroll" id="zw2SheetBody"></div>
     </aside>
 
     <!-- 全屏慢读卷轴弹窗（双击论命正文或点全屏按钮触发） -->
@@ -283,8 +284,9 @@
   </main>
 
   <script defer src="js/vendor/three-cannon.js?v=107"></script>
+  <script defer src="js/core/apiClient.js"></script>
   <script defer src="js/core/soundEngine.js?v=107"></script>
-  <script defer src="js/core/ziweiV2Astrolabe.js?v=20261213release"></script>
-  <script defer src="js/ziwei-v2.js?v=20261213release"></script>
+  <script defer src="js/core/ziweiV2Astrolabe.js?v=21"></script>
+  <script defer src="js/ziwei-v2.js?v=21"></script>
 </body>
 </html>

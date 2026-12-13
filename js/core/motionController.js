@@ -190,8 +190,8 @@
     var prevLocked = ms.lockedHand;
     var nextLocked = prevLocked;
 
-    if (elapsed < 230 && !clutchHadMove && Math.abs(ms.liveTilt) < SNAP_THRESHOLD && prevLocked !== null) {
-      // 轻点玄印：若当前已有伸出手掌，一键归盘回中立大罗盘
+    if (elapsed < 260 && !clutchHadMove && prevLocked !== null) {
+      // 轻点玄印：若当前已有伸出手掌，一键归盘回中立双掌合仪
       nextLocked = null;
     } else if (ms.liveTilt <= -SNAP_THRESHOLD) {
       nextLocked = 'right';

@@ -1,3 +1,4 @@
+/* 算了 · 题签与章法。只有当前展开的卷可着墨；紫微宿主、嵌入页和沉浸层均不参与。 */
 #viewPortal:not(.has-floating-sheet) {
   & .v1-main-title { display:flex; justify-content:center; align-items:center; gap:.54em; }
   & .v1-main-title::before, & .v1-main-title::after {
@@ -52,3 +53,165 @@ body[data-viewport="mobile"]:not(.is-mobile-landscape) #viewPortal:not(.has-floa
     & .v1-sub-ganzhi {margin-top:8px;}
   }
 }
+
+/* 两掌各有题色。当前卷签以一线与一点定位，不再叠两层胶囊。 */
+:is(#viewQimen.is-active:not(.is-ziwei-v2-full,.is-ziwei-fullscreen):has([data-left-tab="liuyao"].is-active,[data-left-tab="face"].is-active),#viewStrategy.is-active) {
+  --folio-sign:var(--ws-cinnabar);
+  --folio-inset:24px;
+  &:has([data-left-tab="face"].is-active) { --folio-sign:var(--ws-qimen); }
+  & .workspace-header { align-items:center; gap:8px; padding-bottom:12px; }
+  & .ws-title-group { align-items:center; gap:11px; }
+  & .ws-title-meta { min-width:0; gap:5px; }
+  & .ws-heading-sub { color:var(--ws-ink-mid); font-size:12px; line-height:1.35; }
+  & .ws-seal-orb {
+    display:grid; place-items:center; width:23px; height:42px; writing-mode:vertical-rl;
+    color:var(--folio-sign); font:13px/1 var(--ws-font-kai); letter-spacing:.18em;
+    border:1px solid currentColor; border-radius:2px; transform:rotate(-2deg);
+  }
+  & .ws-back-btn {
+    border:0; border-bottom:1px solid var(--ws-gold-line); border-radius:0; padding:6px;
+    font-size:14px; min-height:42px; color:var(--ws-ink-mid); background:none; backdrop-filter:none;
+    transition:color .22s, border-color .22s;
+  }
+  & .ws-back-btn:hover { color:var(--folio-sign); border-color:currentColor; }
+  & .ws-arc-dock {
+    border:0; border-top:1px solid var(--ws-gold-line); border-radius:0; background:none;
+    box-shadow:none; backdrop-filter:none; padding:0; width:min(470px,calc(100% - 28px));
+  }
+  & .ws-arc-tab {
+    position:relative; background:none; padding:5px 3px; min-height:44px; border-radius:0;
+    color:var(--ws-ink-mid); font:14px/1.2 var(--ws-font-kai); letter-spacing:.08em; transition:color .2s;
+  }
+  & .ws-arc-tab + .ws-arc-tab::before {
+    content:""; position:absolute; left:0; width:1px; height:13px; background:var(--ws-gold-line);
+  }
+  & .ws-arc-tab::after {
+    content:""; position:absolute; top:-1px; height:2px; width:54%; background:currentColor;
+    transform:scaleX(0); transition:transform .28s ease-out;
+  }
+  & .ws-arc-tab:is(.is-active,:hover) { color:var(--folio-sign); }
+  & .ws-arc-tab.is-active { font-weight:600; }
+  & .ws-arc-tab.is-active::after { transform:scaleX(1); }
+  & .ws-arc-tab.is-active .arc-name::before {
+    content:""; display:inline-block; width:4px; height:4px; transform:rotate(45deg);
+    margin:0 7px 3px -11px; background:currentColor;
+  }
+  & .ws-stage.is-folio-turn { animation:ink-page-settle .27s ease-out both; }
+  & :is(.ws-ghost-btn,.ws-primary-btn,.ws-badge) { border-radius:3px; }
+  & :is(.ws-ghost-btn,.ws-primary-btn) { min-height:38px; font-size:13px; }
+  & :is(.mao-paper-stage,.ly-paper-stage,.fa-sheet) { padding-inline:var(--folio-inset); }
+  & :is(button,input,select,textarea):focus-visible { outline:2px solid var(--folio-sign); outline-offset:-2px; }
+  & :is(.mao-submit-seal,#btnLiuyaoOnce):not(:disabled) {
+    background:var(--ws-cinnabar); border-color:transparent; border-radius:3px;
+    color:var(--ws-paper); min-height:42px; letter-spacing:.14em; box-shadow:none;
+  }
+}
+@keyframes ink-page-settle { from {opacity:.62; transform:translateY(4px)} to {opacity:1; transform:none} }
+
+/* 乾坤卷：为三钱留出纸面，起爻印与重置轻重分明。 */
+#viewQimen.is-active:not(.is-ziwei-v2-full,.is-ziwei-fullscreen):has([data-left-tab="liuyao"].is-active) {
+  & .ly-topbar-status { margin-block:2px 12px; }
+  & .ly-q-row .ws-ink-line-input { min-width:0; min-height:36px; font-size:15px; }
+  & .ly-control-card {
+    border:0; border-block:1px solid var(--ws-gold-line); border-radius:0; padding:12px 0;
+    backdrop-filter:none; background:none;
+  }
+  & .ly-control-copy {gap:5px;}
+  & .ly-control-hint {font-size:12px; color:var(--ws-ink-mid);}
+  & .ly-control-readout {font-size:14px; line-height:1.5;}
+  & .ly-control-btns { gap:9px; }
+  & .ly-control-btns button { min-height:42px; padding-inline:12px; }
+  & #btnLiuyaoReset { border-color:transparent; background:none; }
+  & .ly-yao-pill {border-radius:2px; font-size:12px; }
+  & .ly-stele {border-radius:3px; padding:14px; }
+  & .ly-stele-name {margin-block:8px 12px;}
+  & .ly-oracle-scroll {font-size:14px; line-height:1.95;}
+}
+
+/* 批注留在图边，拍照、传图和开始相面维持原本的动作顺序。 */
+#viewQimen.is-active:not(.is-ziwei-v2-full,.is-ziwei-fullscreen):has([data-left-tab="face"].is-active) {
+  & .fa-plate-note {border-left-width:1px; background:linear-gradient(90deg,var(--ws-cinnabar-soft),transparent);}
+  & .fa-collect :is(button,input,select) {min-height:41px; border-radius:2px;}
+  & .fa-collect .fa-pair button {border:0; border-bottom:1px solid var(--ws-gold-line); background:none;}
+  & .fa-collect .fa-pair button[aria-pressed=true] { color:var(--ws-qimen); background:var(--ws-qimen-soft); border-bottom:2px solid currentColor; }
+  & .fa-preview button, & #btnFaceAnalyze {min-height:44px;}
+  & .fa-notes button[data-part] {min-height:46px; padding-inline:8px;}
+  & .fa-notes button[data-part][aria-pressed=true] {box-shadow:inset 2px 0 var(--ws-cinnabar);}
+  & .fa-summary {border-left-width:1px; background:linear-gradient(90deg,var(--ws-cinnabar-soft),transparent);}
+}
+/* 实事问策：用两页真正等宽的书口，防止长题签把右栏挤成窄条。 */
+#viewStrategy.is-active {
+  & .mao-wide-grid > * { min-width:0; overflow-wrap:anywhere; }
+  & .mao-rule-left {display:none;}
+  & .mao-input-strip {
+    border-radius:2px; border:1px solid var(--ws-gold-line); border-top:2px solid var(--ws-cinnabar);
+    gap:12px; padding:18px;
+  }
+  & .mao-input-row {gap:12px; align-items:stretch;}
+  & #maoQueryInput { min-width:0; height:auto; min-height:90px; font-size:16px; line-height:1.8; overflow-y:auto; color:var(--ws-ink); }
+  & #btnAnalyzeMao {align-self:flex-end; min-width:52px; font-size:16px; padding:5px 10px;}
+  & .mao-preset-strip {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 8px;
+    padding-top:10px; overflow:visible;
+  }
+  & .ws-pill-btn {
+    font-size:13px; border-radius:2px; padding:6px 8px; letter-spacing:.06em;
+    min-height:36px; border:1px solid transparent; background:none;
+    transition:color .2s, background-color .2s;
+  }
+  & .mao-preset-strip .ws-pill-btn {white-space:normal; line-height:1.4; text-align:left; justify-content:flex-start;}
+  & .mao-preset-strip .ws-pill-btn:last-child:nth-child(odd) {grid-column:1/-1;}
+  & .ws-pill-btn:is(.is-active,:hover) {color:var(--ws-cinnabar);background:var(--ws-cinnabar-soft);}
+  & .ws-pill-btn.is-active {box-shadow:inset 0 -1px var(--ws-cinnabar-line);}
+  & .mao-opt-row {gap:2px 6px;}
+  & .mao-opt-label {font-size:13px; padding-right:6px; color:var(--ws-ink-mid);}
+  & .mao-opt-row .ws-pill-btn {min-width:50px;}
+  & .mao-zhubi-headline {color:var(--ws-ink); font-weight:500; font-size:19px; line-height:1.68; letter-spacing:.05em; text-wrap:pretty;}
+  & .mao-sec-kicker {font-size:14px;}
+  & .mao-quote-sub {font-size:12px; line-height:1.5; color:var(--ws-ink-mid);}
+  & .mao-body-prose {font-size:16px;line-height:1.85;}
+  & .mao-sub-noise {line-height:1.8; font-size:14px; color:var(--ws-ink-mid);}
+  & .mao-check-item {font-size:14px;}
+  & .mao-intel-box {min-width:0; line-height:1.75;}
+}
+@media(min-width:820px) {
+  body:not([data-viewport=mobile]) #viewStrategy.is-active .mao-wide-grid {
+    grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr); gap:clamp(28px,3vw,52px);
+  }
+}
+
+body[data-viewport="mobile"]:not(.is-mobile-landscape) {
+  & :is(#viewQimen.is-active:not(.is-ziwei-v2-full,.is-ziwei-fullscreen):has([data-left-tab="liuyao"].is-active,[data-left-tab="face"].is-active),#viewStrategy.is-active) {
+    --folio-inset:16px;
+    & .workspace-header {padding:8px var(--folio-inset) 12px;}
+    & .ws-heading {font-size:24px;}
+    & .ws-heading-sub {font-size:11.5px;letter-spacing:.06em; text-wrap:balance;}
+    & .ws-title-group {gap:8px;}
+    & .ws-back-btn {min-width:52px; padding-inline:3px; gap:2px; font-size:13px; }
+    & .ws-arc-tab {font-size:13.5px; letter-spacing:.04em;}
+    & .ly-canvas-stage {height:clamp(220px,32svh,304px);}
+    & .ly-control-btns {display:grid;grid-template-columns:1.2fr 1fr .74fr; gap:6px;width:100%;}
+    & .ly-control-btns button {white-space:nowrap; padding-inline:4px;}
+    & .ly-yao-pills {gap:4px}
+    & .ly-stele {padding:10px;}
+    & .ly-q-row .ws-ink-line-input {font-size:16px;}
+    & .fa-plate figcaption, & .fa-notes header {font-size:16px; letter-spacing:.09em;}
+    & .fa-plate figcaption small {font-size:12px; letter-spacing:.03em;}
+    & .fa-drawing {max-width:clamp(234px,33svh,308px);}
+    & .fa-collect {gap:8px;}
+  }
+  & #viewStrategy.is-active {
+    & .mao-input-strip {padding:12px; gap:7px;}
+    & .mao-input-row {gap:8px;}
+    & .mao-preset-strip {gap:4px; padding-top:7px;}
+    & .mao-preset-strip .ws-pill-btn {padding:4px 6px; font-size:12.5px; letter-spacing:0;}
+    & .mao-intel-pair {grid-template-columns:minmax(0,1fr);}
+    & .mao-zhubi-headline {font-size:17px;}
+    & .mao-opt-row {gap:4px;}
+    & .mao-opt-row .ws-pill-btn {min-width:44px; padding:5px 4px;}
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  :is(#viewQimen.is-active:not(.is-ziwei-v2-full,.is-ziwei-fullscreen):has([data-left-tab="liuyao"].is-active,[data-left-tab="face"].is-active),#viewStrategy.is-active,#viewPortal:not(.has-floating-sheet)) :is(.ws-stage.is-folio-turn, .ws-arc-tab::after, .ws-back-btn, .mobile-enter, .immersive-landscape-btn) { animation:none; transition:none; }
+}
+

@@ -43,8 +43,7 @@
     minute: 30,
     unknownTime: false,
     city: '北京',
-    longitude: 116.40,
-    latitude: 39.90
+    longitude: 116.40
   };
 
   var activeTrack = null;
@@ -132,7 +131,9 @@
   var canvas = document.getElementById('zw2Canvas');
   var liveReadout = document.getElementById('zw2LiveReadout');
   var trackStatus = document.getElementById('zw2TrackStatus');
-  var explodeRange = document.getElementById('zw2ExplodeRange');
+  var province = document.getElementById('zw2Province');
+  var leapMonth = document.getElementById('zw2Leap');
+  var save = document.getElementById('zw2Save');
   var audioBtn = document.getElementById('zw2AudioBtn');
   var inputName = document.getElementById('zw2InputName');
 
@@ -159,7 +160,7 @@
   var selectCity = document.getElementById('zw2SelectCity');
   var subCity = document.getElementById('zw2SubCity');
   var inputLon = document.getElementById('zw2InputLon');
-  var inputLat = document.getElementById('zw2InputLat');
+  var provinceByIndex = ['北京','上海','广东','广东','浙江','江苏','四川','重庆','湖北','陕西','辽宁','新疆'];
   var quickCoordBtn = document.getElementById('zw2QuickCoord');
   var quickUnknownBtn = document.getElementById('zw2QuickUnknown');
 
@@ -218,23 +219,17 @@
   selectCity.appendChild(customOpt);
 
   // 初始化 3D 引擎（默认昼览素宣）
-  var ctrl = Astro.create(canvas, {
+  var ctrl=null;
+  try { ctrl = Astro.create(canvas, {
     theme: 'day',
     explode: 0.78,
     form: form,
     cities: CITIES,
-    onSelectTrack: function (key) {
-      setActiveTrack(key);
-      playRatchet(0.9);
-    },
-    onScrubTrack: function (key, steps) {
-      scrubField(key, steps);
-    },
     onAnchorUpdate: function (anchors) {
       lastAnchors = anchors;
       updateTetherLine();
     }
-  });
+  }); } catch (error) {console.warn('罗盘渲染不可用，保留起局与阅卷功能。',error);}
 
   var TRACK_TIPS = {
     gender: '01 乾坤轨已锁定 · 切换男女阴阳仪',
@@ -305,9 +300,8 @@
     var sIdx = Astro.getShichenIndex(form.hour);
     var cityObj = getCityObj(form.city);
     var lonVal = Number.isFinite(Number(form.longitude)) ? Number(form.longitude) : cityObj.lng;
-    var latVal = Number.isFinite(Number(form.latitude)) ? Number(form.latitude) : (cityObj.lat != null ? cityObj.lat : 39.90);
     var cityDisplay = form.city === '自定义坐标' ? '自定义坐标' : cityObj.name;
-    var timeLabel = form.unknownTime ? '时辰未详' : (SHICHEN[sIdx].name + '(' + pad2(form.hour) + ':' + pad2(form.minute) + ')');
+    var timeLabel = form.unknownTime || form.hour==null ? '时辰未详' : (SHICHEN[sIdx].name + '(' + pad2(form.hour) + ':' + pad2(form.minute) + ')');
 
     // 顶部实时摘要
     liveReadout.textContent =
@@ -315,7 +309,7 @@
       form.year + '(' + gzYear + ')年 · ' +
       MONTH_CN[mIdx] + DAY_CN[dIdx] + ' · ' +
       timeLabel + ' · ' +
-      cityDisplay + ' ' + lonVal.toFixed(2) + '°E, ' + latVal.toFixed(2) + '°N';
+      cityDisplay + ' ' + lonVal.toFixed(2) + '°E';
 
     // 01 性别
     subGender.textContent = form.gender === 'female' ? '阴仪 ☷' : '阳仪 ☰';
@@ -348,7 +342,7 @@
 
     // 05 生时（支持「出生时间不确定」）
     rangeTime.value = String(form.hour * 60 + form.minute);
-    inputTime.value = pad2(form.hour) + ':' + pad2(form.minute);
+    inputTime.value = form.hour==null?'':pad2(form.hour) + ':' + pad2(form.minute);
     if (timeDialRow) timeDialRow.classList.toggle('is-disabled', !!form.unknownTime);
     if (btnUnknownTime) {
       btnUnknownTime.classList.toggle('is-active', !!form.unknownTime);
@@ -368,12 +362,11 @@
     rangeCity.value = String(getCityIndex(form.city));
     selectCity.value = form.city;
     if (inputLon && document.activeElement !== inputLon) inputLon.value = lonVal.toFixed(2);
-    if (inputLat && document.activeElement !== inputLat) inputLat.value = latVal.toFixed(2);
-    subCity.textContent = lonVal.toFixed(2) + '°E · ' + latVal.toFixed(2) + '°N';
+    subCity.textContent = lonVal.toFixed(2) + '°E';
     if (heroCity) heroCity.textContent = cityDisplay;
     if (tabValCity) tabValCity.textContent = form.city === '自定义坐标' ? '自定' : cityObj.name;
     if (quickCoordBtn) {
-      quickCoordBtn.textContent = '经纬 ' + lonVal.toFixed(2) + '°E · ' + latVal.toFixed(2) + '°N';
+      quickCoordBtn.textContent = cityDisplay + ' · ' + lonVal.toFixed(2) + '°E';
     }
     if (quickUnknownBtn) {
       quickUnknownBtn.classList.toggle('is-active', !!form.unknownTime);
@@ -411,7 +404,7 @@
       form.minute = mins % 60;
     } else if (key === 'city') {
       var ci = ((getCityIndex(form.city) + steps) % CITIES.length + CITIES.length) % CITIES.length;
-      form.city = CITIES[ci].name;
+      form.city = CITIES[ci].name;form.longitude = CITIES[ci].lng;province.value=provinceByIndex[ci]||'';
     }
     playRatchet(0.75);
     syncUI(key);
@@ -460,7 +453,7 @@
     syncUI('year');
   });
   inputYear.addEventListener('change', function () {
-    form.year = clamp(parseInt(this.value, 10) || 2002, 1900, 2100);
+    form.year = Number(this.value);
     setActiveTrack('year');
     playRatchet(0.85);
     syncUI('year');
@@ -473,7 +466,7 @@
     syncUI('month');
   });
   inputMonth.addEventListener('change', function () {
-    form.month = clamp(parseInt(this.value, 10) || 6, 1, 12);
+    form.month = Number(this.value);
     setActiveTrack('month');
     playRatchet(0.85);
     syncUI('month');
@@ -486,7 +479,7 @@
     syncUI('day');
   });
   inputDay.addEventListener('change', function () {
-    form.day = clamp(parseInt(this.value, 10) || 15, 1, 31);
+    form.day = Number(this.value);
     setActiveTrack('day');
     playRatchet(0.85);
     syncUI('day');
@@ -501,7 +494,8 @@
     syncUI('time');
   });
   inputTime.addEventListener('change', function () {
-    var parts = (this.value || '10:30').split(':');
+    if(!this.value){form.hour=null;return;}
+    var parts = this.value.split(':');
     form.hour = clamp(parseInt(parts[0], 10) || 0, 0, 23);
     form.minute = clamp(parseInt(parts[1], 10) || 0, 0, 59);
     setActiveTrack('time');
@@ -514,7 +508,7 @@
     var c = CITIES[idx];
     form.city = c.name;
     form.longitude = c.lng;
-    if (c.lat != null) form.latitude = c.lat;
+    province.value = provinceByIndex[getCityIndex(c.name)] || '';
     setActiveTrack('city');
     playRatchet(0.75);
     syncUI('city');
@@ -525,7 +519,7 @@
     if (val !== '自定义坐标') {
       var c = getCityObj(val);
       form.longitude = c.lng;
-      if (c.lat != null) form.latitude = c.lat;
+      province.value = provinceByIndex[getCityIndex(c.name)] || '';
     }
     setActiveTrack('city');
     playRatchet(0.9);
@@ -543,15 +537,14 @@
 
   function onCoordInput() {
     var lo = parseFloat(inputLon ? inputLon.value : '');
-    var la = parseFloat(inputLat ? inputLat.value : '');
-    if (Number.isFinite(lo)) form.longitude = clamp(lo, -180, 180);
-    if (Number.isFinite(la)) form.latitude = clamp(la, -90, 90);
+    if (Number.isFinite(lo)) form.longitude = lo;
+    if(form.city!=='自定义坐标')province.value='';
     form.city = '自定义坐标';
     setActiveTrack('city');
     syncUI('city');
   }
   if (inputLon) inputLon.addEventListener('input', onCoordInput);
-  if (inputLat) inputLat.addEventListener('input', onCoordInput);
+
   if (quickCoordBtn) {
     quickCoordBtn.addEventListener('click', function () {
       setActiveTrack('city');
@@ -565,13 +558,6 @@
       setActiveTrack('time');
       playRatchet(0.85);
       syncUI('time');
-    });
-  }
-
-  // 拆层间距滑杆
-  if (explodeRange) {
-    explodeRange.addEventListener('input', function () {
-      if (ctrl) ctrl.setExplode(parseFloat(this.value));
     });
   }
 
@@ -612,8 +598,10 @@
   }
   global.addEventListener('pageshow', function (ev) { if (ev.persisted) replayEntry(); });
   global.addEventListener('message', function (ev) {
-    if (ev.source === parent && ev.origin === location.origin && ev.data?.type === 'zqk-enter') replayEntry();
-    if (ev && ev.data && ev.data.type === 'zqk-theme') {
+    if (!ev.data || ev.origin!==location.origin || ev.source!==parent) return;
+    if (ev.data.type === 'zqk-enter') replayEntry();
+    if (ev.data.type === 'zqk-route') route(ev.data);
+    if (ev.data.type === 'zqk-theme') {
       applyColorMode(ev.data.mode);
     }
   });
@@ -627,62 +615,117 @@
     });
   }
 
-  // ==================== 定盘起局（优先接真实 /api/chart，离线无缝降级 Mock） ====================
-  var MAJOR_STARS = [
-    '紫微 · 天府', '太阴 · 天机', '贪狼 · 火星', '巨门 · 禄存',
-    '廉贞 · 天相', '天梁 · 文昌', '七杀 · 擎羊', '天同 · 文曲',
-    '武曲 · 破军', '太阳 · 左辅', '天机 · 右弼', '紫微 · 七杀'
-  ];
 
-  function buildMockChart() {
-    var seed = (form.year * 7 + form.month * 13 + form.day * 3 + form.hour) % 12;
-    var palaces = PALACES_12.map(function (name, idx) {
-      var brIdx = (idx + seed) % 12;
-      return {
-        name: name,
-        branch: brIdx,
-        stem: (idx + 2) % 10,
-        isMingGong: idx === 0,
-        isShenGong: idx === 4,
-        isCurrentDaXian: idx === 2,
-        daXianAge: [idx * 10 + 4, idx * 10 + 13],
-        stars: [
-          { name: MAJOR_STARS[brIdx].split(' · ')[0], type: 'major', brightnessRaw: '庙', siHua: idx === 0 ? '禄' : '' },
-          { name: MAJOR_STARS[brIdx].split(' · ')[1] || '天府', type: 'major', brightnessRaw: '旺' },
-          { name: '左辅', type: 'minor' }
-        ]
-      };
-    });
-    return {
-      source: 'Mock 演示排盘',
-      chartId: null,
-      chart: {
-        wuxingJuName: '木三局',
-        yinYangGender: form.gender === 'female' ? '阴女' : '阳男',
-        mingZhu: '廉贞',
-        shenZhu: '天同',
-        currentAge: Math.max(1, new Date().getFullYear() - form.year + 1),
-        lunarInfo: {
-          fourPillars: [Astro.getYearGanzhi(form.year), '丙午', '甲申', form.unknownTime ? '时未详' : '己巳']
-        },
-        palaces: palaces
-      },
-      analysis: {
-        siHua: [
-          { siHua: '禄', starName: '天梁', palaceName: '命宫' },
-          { siHua: '权', starName: '紫微', palaceName: '官禄' },
-          { siHua: '科', starName: '左辅', palaceName: '财帛' },
-          { siHua: '忌', starName: '武曲', palaceName: '迁移' }
-        ],
-        patterns: [
-          { name: '紫府同宫格', description: '离线演示格局：紫微天府守垣，格局沉稳有度，宜借三方四正之势循序展翼。' }
-        ]
-      }
-    };
+  // 沿用真实接口与全局连接配置，不把校验失败替换为模拟盘。
+  const api=ZQK.ApiClient,embedded=sp.get('embed')==='1';
+  const $=id=>document.getElementById(id);
+  var chartVersion=0, askVersion=0, historyVersion=0, pendingTab='', pendingTopic='';
+  function invalidate() {
+    ++chartVersion; ++askVersion; lastChart=null;
+    btnRun.disabled=false;btnOpenSheet.disabled=false;
+    apiBadge.textContent='待定盘';apiBadge.classList.remove('is-error');
   }
+  function fail(err){
+    lastChart=null;setSheetOpen(false);
+    apiBadge.classList.add('is-error');apiBadge.textContent=err.message;
+    apiBadge.scrollIntoView({block:'nearest'});
+  }
+  function route(r){
+    pendingTab=r.focus==='interpret'?'interpret':r.focus==='chart'?'palaces':'';
+    pendingTopic=TOPICS.some(t=>t.id===r.topic)?r.topic:'overview';
+    if(r.focus==='history')return historySheet();
+    if(!pendingTab){setSheetOpen(false);return;}
+    if(lastChart){
+      activeSheetTab=pendingTab;pendingTab='';
+      if(interpretState.topic!==pendingTopic)resetReading();
+      renderSheet(lastChart);setSheetOpen(true);
+    }
+  }
+  function resetReading(){
+    ++askVersion;
+    interpretState={topic:pendingTopic||'overview',loading:false,text:'',meta:'',question:'',promptText:'',loadingPrompt:false};
+  }
+  consoleEl.addEventListener('input',invalidate);
+  consoleEl.addEventListener('change',invalidate);
+  consoleEl.addEventListener('click',e=>{if(e.target.closest('.zw2-bin-btn,.zw2-step-btn,#zw2BtnUnknownTime,#zw2QuickUnknown'))invalidate();});
+  province.addEventListener('change',function(){
+    var idx=provinceByIndex.indexOf(this.value.trim());
+    if(idx<0||provinceByIndex[getCityIndex(form.city)]===this.value.trim())return;
+    form.city=CITIES[idx].name;form.longitude=CITIES[idx].lng;syncUI('city');
+  });
+  function config(){
+    try {if(embedded&&parent.ZQK?.ApiClient)return parent.ZQK.ApiClient.getConfig();}catch(_){/* isolated frame */}
+    return api.getConfig();
+  }
+  async function request(path,body,method=body?'POST':'GET'){
+    const cfg=config();
+    if(cfg.mode!=='live')throw Error('当前为离线模式。请在主站切换到真实后端，再调阅或起局。');
+    const headers={'x-user-id':cfg.userId,Accept:'application/json'};
+    if(cfg.token)headers.Authorization=/^Bearer\s/i.test(cfg.token)?cfg.token:'Bearer '+cfg.token;
+    if(body)headers['Content-Type']='application/json';
+    const ctl=new AbortController(), timeout=setTimeout(()=>ctl.abort(),cfg.timeoutMs||60000);
+    try{
+      const r=await fetch((cfg.baseUrl||'')+path,{method,headers,body:body?JSON.stringify(body):undefined,signal:ctl.signal});
+      const data=await r.json().catch(()=>null);
+      if(!r.ok)throw Error(`HTTP ${r.status} · ${data?.error?.code||'请求失败'} · ${data?.error?.message||r.statusText}`);
+      if(!data)throw Error('后端未返回有效数据，请核对接口地址。');
+      return data;
+    }catch(e){
+      if(e.name==='AbortError')throw Error('请求超时，请稍后再试。');
+      throw e;
+    }finally{clearTimeout(timeout);}
+  }
+
+  async function historySheet(offset=0){
+    const token=++historyVersion;
+    if(!offset){
+      sheetTitle.textContent='旧卷 · 命盘录';$('zw2SheetTabs').hidden=true;
+      sheetBody.innerHTML='<div id="zw2History"></div>';setSheetOpen(true);
+    }
+    const box=$('zw2History');
+    try{
+      const out=await request('/api/charts?limit=6&offset='+offset);
+      if(token!==historyVersion||!box.isConnected)return;
+      if(!offset&&!out.items.length)box.textContent='尚无存卷。勾选「存卷」后起局，可在此调阅。';
+      for(const rec of out.items){
+        const row=document.createElement('p');
+        row.innerHTML='<button type="button" class="zw2-topic-btn">'+escHtml(rec.name||'无名卷')+' · '+escHtml(rec.wuxingJuName)+' · '+escHtml([rec.birth.year,rec.birth.month,rec.birth.day].join('/'))+'</button> <button type="button" class="zw2-topic-btn">删除</button>';
+        const path='/api/charts/'+encodeURIComponent(rec.id);
+        row.firstElementChild.onclick=async()=>{
+          const seq=++chartVersion;
+          try{
+            const data=await request(path);
+            if(seq!==chartVersion||!box.isConnected)return;
+            const birth=data.birthInput;
+            let meta=null,note='';
+            try{meta=(await request('/api/chart',{...birth,save:false})).meta;}catch(e){note=e.message;}
+            if(seq!==chartVersion||!box.isConnected)return;
+            Object.assign(form,birth,{name:birth.name||'无名卷',hour:birth.clockHour??null,minute:birth.clockMinute??0,unknownTime:!!birth.unknownTime,city:birth.city||'自定义坐标',longitude:birth.longitude??meta?.longitude});
+            inputName.value=form.name;province.value=birth.province||'';leapMonth.value=birth.leapMonth||'split';save.checked=false;
+            syncUI();resetReading();activeSheetTab='overview';selectedBranch=data.chart.mingGongBranch;
+            renderSheet({...data,source:'存卷',chartId:data.id,meta,note,birthInfo:data.chart.birthInfo});
+          }catch(e){if(seq===chartVersion)fail(e);}
+        };
+        row.lastElementChild.onclick=async()=>{
+          if(!confirm('删除这份命盘？删除后无法恢复。'))return;
+          try{await request(path,null,'DELETE');if(lastChart?.chartId===rec.id)invalidate();if(box.isConnected)historySheet();}
+          catch(e){if(box.isConnected)fail(e);}
+        };
+        box.append(row);
+      }
+      if(out.nextOffset!=null){
+        const more=document.createElement('button');more.className='zw2-topic-btn';more.textContent='续读旧卷';
+        more.onclick=()=>{more.remove();historySheet(out.nextOffset);};box.append(more);
+      }
+    }catch(e){if(token===historyVersion&&box.isConnected)box.textContent=e.message;}
+  }
+  $('zw2Old').onclick=()=>historySheet();
 
   function setSheetOpen(open) {
     if (!sheetEl) return;
+    sheetEl.inert=!open;consoleEl.inert=!!open;
+    if(!open){historyVersion++;chartVersion++;btnRun.disabled=btnOpenSheet.disabled=false;}
+    if(open)sheetBody.scrollTop=0;
     sheetEl.classList.toggle('is-open', !!open);
     document.body.classList.toggle('zw2-has-output', !!open);
     if (!open && ctrl) updateTetherLine();
@@ -714,103 +757,60 @@
         branch: brIdx,
         branchCh: BRANCHES[brIdx] || '',
         ganZhi: stemStr + (BRANCHES[brIdx] || ''),
-        isMingGong: Boolean(p.isMingGong || i === 0),
+        isMingGong: Boolean(p.isMingGong || brIdx===chartObj.mingGongBranch),
         isShenGong: Boolean(p.isShenGong),
         isCurrentDaXian: Boolean(p.isCurrentDaXian),
         daXianAge: Array.isArray(p.daXianAge) && p.daXianAge.length === 2 ? p.daXianAge : null,
         majors: majors,
         minors: minors,
+        lucky: stars.filter(s=>s.type==='lucky'),
         shas: shas
       };
     });
   }
 
-  function requestInterpret(topicId) {
-    var topic = topicId || interpretState.topic || 'overview';
-    interpretState.topic = topic;
-    interpretState.promptText = '';
-    if (!lastChart || !lastChart.chart || lastChart.source === 'Mock 演示排盘') {
-      interpretState.loading = false;
-      interpretState.meta = '演示批注';
-      interpretState.text = '### 命格总览\n当前为离线演示盘，请先点击「定盘起局」获取后端实盘后再调用 `/api/chart/interpret` 生成完整朱笔批注。';
-      renderSheet(lastChart);
-      return;
-    }
-    interpretState.loading = true;
+
+  async function readTopic(topic,kind){
+    if(!lastChart)return;
+    const state=interpretState, version=++askVersion;
+    const prompt=kind==='prompt';
+    if(prompt&&state.promptText){state.promptText='';return renderSheet(lastChart);}
+    const req=lastChart.chartId?{chartId:lastChart.chartId}:{chart:lastChart.chart};
+    state.topic=topic;req.topic=topic;
+    if(state.year)req.targetYear=Number(state.year);
+    if(state.question.trim())req.question=state.question.trim();
+    if(!prompt){req.refresh=kind==='refresh';state.text='';state.meta='';}
+    state.error=state.promptText='';state.loading=!prompt;state.loadingPrompt=prompt;
     renderSheet(lastChart);
-
-    var reqBody = { topic: topic };
-    if (lastChart.chartId) {
-      reqBody.chartId = lastChart.chartId;
-    } else {
-      reqBody.chart = lastChart.chart;
-    }
-    if (interpretState.question && interpretState.question.trim()) {
-      reqBody.question = interpretState.question.trim();
-    }
-
-    fetch('/api/chart/interpret', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(reqBody)
-    })
-      .then(function (res) {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.json();
-      })
-      .then(function (data) {
-        interpretState.loading = false;
-        interpretState.text = (data && (data.text || data.interpretation || data.content)) || '后端未返回论命正文。';
-        interpretState.meta = ((data && data.label) ? data.label : '实盘论命') +
-          (data && data.model ? (' · ' + data.model) : '') +
-          (data && data.cached ? ' · 缓存命中' : '');
-        renderSheet(lastChart);
-      })
-      .catch(function (err) {
-        interpretState.loading = false;
-        interpretState.meta = '接口提示';
-        interpretState.text = '专题论命暂未返回结果（' + (err && err.message ? err.message : '网络异常') + '），可稍后重试或切换专题。';
-        renderSheet(lastChart);
-      });
+    try{
+      const data=await request('/api/chart/'+(prompt?'prompt':'interpret'),req);
+      if(version!==askVersion)return;
+      state.basis=data.basis;
+      if(prompt)state.promptText=data.user;
+      else{
+        state.text=data.text;
+        state.meta=[data.label,data.model,data.cached?'缓存命中':'本次生成',data.createdAt].filter(Boolean).join(' · ');
+      }
+    }catch(err){if(version===askVersion)state.error=err.message;}
+    finally{if(version===askVersion){state.loading=state.loadingPrompt=false;renderSheet(lastChart);}}
   }
-
-  function requestPromptPreview() {
-    if (interpretState.promptText) {
-      interpretState.promptText = '';
-      renderSheet(lastChart);
-      return;
-    }
-    if (!lastChart || !lastChart.chart || lastChart.source === 'Mock 演示排盘') return;
-    interpretState.loadingPrompt = true;
-    renderSheet(lastChart);
-
-    var reqBody = { topic: interpretState.topic || 'overview' };
-    if (lastChart.chartId) reqBody.chartId = lastChart.chartId;
-    else reqBody.chart = lastChart.chart;
-
-    fetch('/api/chart/prompt', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(reqBody)
-    })
-      .then(function (res) {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.json();
-      })
-      .then(function (data) {
-        interpretState.loadingPrompt = false;
-        interpretState.promptText = (data && data.user) ? data.user : JSON.stringify(data || {}, null, 2);
-        renderSheet(lastChart);
-      })
-      .catch(function (err) {
-        interpretState.loadingPrompt = false;
-        interpretState.promptText = '获取命盘依据失败：' + (err && err.message ? err.message : '网络异常');
-        renderSheet(lastChart);
-      });
+  function starLabel(s){return escHtml(s.name+(s.brightnessRaw?'('+s.brightnessRaw+')':'')+(s.siHua?'·化'+s.siHua:''));}
+  function chartDetails(d){
+    const c=d.chart,m=d.meta,a=d.analysis,b=d.birthInfo;
+    const lines=[d.note,b&&('排盘生辰：'+[b.year,b.month,b.day].join('/')+' '+BRANCHES[b.hour]+'时'),
+      '紫微落宫：'+BRANCHES[c.ziweiPos]+' · '+c.palaces.find(p=>p.branch===c.ziweiPos)?.name,
+      '命宫：'+[a.mingSummary?.stars,a.mingSummary?.nature,a.mingSummary?.keywords].filter(Boolean).join(' · '),
+      a.currentDaXian&&('当前大限：'+a.currentDaXian.startAge+'–'+a.currentDaXian.endAge+'岁 '+a.currentDaXian.palaceName),
+      m&&('真太阳时：'+(m.trueSolarUsed?'已校正':'未校正')+' · '+m.longitude+'°E · '+BRANCHES[m.branch]+'时'),
+      m&&('经度修正 '+m.longitudeCorrectionMinutes+' 分 · 均时差 '+m.equationOfTimeMinutes+' 分 · 合计 '+m.totalCorrectionMinutes+' 分'),
+      m&&('换日 '+m.dayOffset+' 天 · 闰月 '+({split:'分算','next-month':'按下月','prev-month':'按前月','origin-month':'按原月'})[m.leapMonth]),
+      '十二大限：'+(c.daXians||[]).map(x=>x.startAge+'–'+x.endAge+'岁 '+x.palaceName).join('，')];
+    for(const p of a.patterns||[])lines.push([p.name,({good:'吉',neutral:'平',bad:'凶'})[p.level]||p.level,(p.palaces||[]).join('、'),'必要：'+(p.conditions?.required||[]).join('、'),'加分：'+(p.conditions?.bonus||[]).join('、'),'破格：'+(p.conditions?.breaking||[]).join('、'),p.source].join(' · '));
+    return '<details class="zw2-summary-card"><summary>校时、十二大限与格局出处</summary>'+escHtml(lines.filter(Boolean).join('\n'))+'</details>';
   }
-
   function renderSheet(data) {
-    if (!data) data = buildMockChart();
+    if (!data) return;
+    $('zw2SheetTabs').hidden=false;
     lastChart = data;
     var chart = data.chart || {};
     var analysis = data.analysis || {};
@@ -855,6 +855,7 @@
           '</div>';
       }
 
+      html+=(data.meta?.warnings||[]).map(w=>'<div class="zw2-summary-card zw2-error">'+escHtml(w)+'</div>').join('');
       if (patterns.length) {
         html += patterns.map(function (pt) {
           return '<div class="zw2-pattern-card">' +
@@ -864,9 +865,10 @@
         }).join('');
       } else {
         html += '<div class="zw2-summary-card">' +
-          escHtml(form.name) + '已完成真太阳时排盘（' + escHtml(form.city) + ' ' + Number(form.longitude).toFixed(2) + '°E, ' + Number(form.latitude).toFixed(2) + '°N），可切至「十二宫详盘」查三方四正，或切至「朱笔论命」生成专题解读。' +
+          escHtml(form.name) + '已完成真太阳时排盘（' + escHtml(form.city) + ' ' + Number(form.longitude).toFixed(2) + '°E），可切至「十二宫详盘」查三方四正，或切至「朱笔论命」生成专题解读。' +
           '</div>';
       }
+      html+=chartDetails(data);
     } else if (activeSheetTab === 'palaces') {
       var byBranch = {};
       palaces.forEach(function (p) { byBranch[p.branch] = p; });
@@ -889,17 +891,18 @@
         ? sel.majors.map(function (s) { return '<span class="zw2-star-tag zw2-star-tag--major">' + escHtml(s.name + (s.brightnessRaw ? '(' + s.brightnessRaw + ')' : '') + (s.siHua ? '·化' + s.siHua : '')) + '</span>'; }).join('')
         : '<span class="zw2-star-tag">空宫（借对宫主星）</span>';
       var minorTags = sel.minors.length
-        ? sel.minors.map(function (s) { return '<span class="zw2-star-tag">' + escHtml(s.name + (s.siHua ? '·' + s.siHua : '')) + '</span>'; }).join('')
-        : '<span class="zw2-star-tag">无辅星</span>';
+        ? sel.minors.map(function (s) { return '<span class="zw2-star-tag">' + starLabel(s) + '</span>'; }).join('')
+        : '';
+      var luckyTags=sel.lucky.map(s=>'<span class="zw2-star-tag" title="吉辅">'+starLabel(s)+'</span>').join('');
       var shaTags = sel.shas.length
-        ? sel.shas.map(function (s) { return '<span class="zw2-star-tag zw2-star-tag--sha">' + escHtml(s.name) + '</span>'; }).join('')
+        ? sel.shas.map(function (s) { return '<span class="zw2-star-tag zw2-star-tag--sha">' + starLabel(s) + '</span>'; }).join('')
         : '';
 
       html += '<div class="zw2-palace-detail">' +
         '<div><strong>' + escHtml(sel.name) + '（' + escHtml(sel.ganZhi) + '宫）</strong>' +
         (sel.daXianAge ? ' · 大限 ' + sel.daXianAge[0] + '~' + sel.daXianAge[1] + '岁' : '') +
         (sel.isMingGong ? ' · 命宫' : '') + (sel.isShenGong ? ' · 身宫' : '') + (sel.isCurrentDaXian ? ' · 当前大限' : '') + '</div>' +
-        '<div style="margin-top:5px;">' + majorTags + minorTags + shaTags + '</div>' +
+        '<div style="margin-top:5px;">' + majorTags + luckyTags + minorTags + shaTags + '</div>' +
         '<div style="margin-top:4px;color:var(--zw2-ink-mid);">三方四正：对宫 ' + escHtml(palaceBrief(opp)) + ' ｜ 三合 ' + escHtml(palaceBrief(triA)) + ' · ' + escHtml(palaceBrief(triB)) + '</div>' +
         '</div>';
 
@@ -910,7 +913,7 @@
         var mStr = p.majors.length
           ? p.majors.map(function (s) { return s.name + (s.brightnessRaw || '') + (s.siHua ? '[' + s.siHua + ']' : ''); }).join(' · ')
           : '空宫借对宫';
-        var oStr = p.minors.concat(p.shas).slice(0, 4).map(function (s) { return s.name; }).join(' ');
+        var oStr = p.lucky.concat(p.minors,p.shas).slice(0, 4).map(function (s) { return s.name; }).join(' ');
         html += '<button type="button" class="zw2-palace-cell' + (isSel ? ' is-selected' : '') + (isSf ? ' is-sanfang' : '') + '" data-palace-branch="' + p.branch + '">' +
           '<div class="zw2-palace-name"><span>' + escHtml(p.name) + (p.isShenGong ? '·身' : '') + '</span><span>' + escHtml(p.ganZhi) + '</span></div>' +
           '<div class="zw2-palace-stars">' + escHtml(mStr) + '</div>' +
@@ -927,21 +930,26 @@
         '</div>';
 
       html += '<div class="zw2-question-row">' +
-        '<input type="text" class="zw2-question-input" id="zw2QuestionInput" value="' + escHtml(interpretState.question || '') + '" placeholder="可选：输入想重点问询之事（如今年跳槽、感情走势…）" />' +
+        '<input type="number" class="zw2-year" id="zw2TargetYear" min="1900" max="2100" placeholder="流年" aria-label="流年年份" value="'+escHtml(interpretState.year||'')+'">'+
+        '<input type="text" maxlength="200" class="zw2-question-input"  id="zw2QuestionInput" value="' + escHtml(interpretState.question || '') + '" placeholder="可选：输入想重点问询之事（如今年跳槽、感情走势…）" />' +
         '<button type="button" class="zw2-topic-btn is-active" id="zw2BtnAskInterpret">起批</button>' +
         '<button type="button" class="zw2-topic-btn" id="zw2BtnPrompt">' + (interpretState.loadingPrompt ? '加载中…' : (interpretState.promptText ? '收起依据' : '命盘依据')) + '</button>' +
         (interpretState.text ? '<button type="button" class="zw2-topic-btn" id="zw2BtnFullscreen">⛶ 全屏</button>' : '') +
         '</div>';
 
+      if(interpretState.error)html+='<p class="zw2-error" role="alert">'+escHtml(interpretState.error)+'</p>';
       if (interpretState.promptText) {
         html += '<div class="zw2-prompt-box">' + escHtml(interpretState.promptText) + '</div>';
       }
 
+      if(interpretState.basis)html+='<details><summary>批注依据</summary>'+escHtml(JSON.stringify(interpretState.basis,null,2))+'</details>';
       if (interpretState.loading) {
         html += '<div class="zw2-summary-card">朱笔推演中，请稍候…</div>';
       } else if (interpretState.text) {
         html += '<div class="zw2-interpret-box" id="zw2InterpretBox" title="双击全屏慢读">' +
           (interpretState.meta ? '<div style="font-size:11px;color:var(--zw2-gold);margin-bottom:6px;">' + escHtml(interpretState.meta) + '</div>' : '') +
+          '<button type="button" id="zw2Refresh" class="zw2-topic-btn">重新推演</button>'+
+          (embedded?'<button type="button" id="zw2Bridge" class="zw2-topic-btn">带入右掌问策</button>':'')+
           formatRichProse(interpretState.text) +
           '</div>';
       } else {
@@ -964,7 +972,7 @@
     for (var tpi = 0; tpi < tpBtns.length; tpi++) {
       tpBtns[tpi].addEventListener('click', function () {
         playRatchet(0.8);
-        requestInterpret(this.getAttribute('data-topic'));
+        readTopic(this.getAttribute('data-topic'));
       });
     }
     var btnFs = document.getElementById('zw2BtnFullscreen');
@@ -972,6 +980,9 @@
     var qInput = document.getElementById('zw2QuestionInput');
     var btnAsk = document.getElementById('zw2BtnAskInterpret');
     var btnPrompt = document.getElementById('zw2BtnPrompt');
+    if($('zw2Refresh'))$('zw2Refresh').onclick=()=>readTopic(interpretState.topic,'refresh');
+    if($('zw2Bridge'))$('zw2Bridge').onclick=()=>parent.postMessage({type:'zqk-guide',text:interpretState.question+'\n'+interpretState.text},location.origin);
+    if($('zw2TargetYear'))$('zw2TargetYear').oninput=e=>{interpretState.year=e.target.value;};
     if (qInput) {
       qInput.addEventListener('input', function () {
         interpretState.question = qInput.value;
@@ -980,13 +991,13 @@
     if (btnAsk) {
       btnAsk.addEventListener('click', function () {
         playRatchet(0.85);
-        requestInterpret(interpretState.topic || 'overview');
+        readTopic(interpretState.topic || 'overview');
       });
     }
     if (btnPrompt) {
       btnPrompt.addEventListener('click', function () {
         playRatchet(0.75);
-        requestPromptPreview();
+        readTopic(interpretState.topic,'prompt');
       });
     }
     var openFs = function () {
@@ -1005,61 +1016,27 @@
       playRatchet(1);
     }
 
-    var cityObj = getCityObj(form.city);
-    var lonVal = Number.isFinite(Number(form.longitude)) ? Number(form.longitude) : cityObj.lng;
-    var latVal = Number.isFinite(Number(form.latitude)) ? Number(form.latitude) : (cityObj.lat != null ? cityObj.lat : 39.90);
-    var payload = {
-      name: form.name,
-      gender: form.gender,
-      year: form.year,
-      month: form.month,
-      day: form.day,
-      unknownTime: Boolean(form.unknownTime),
-      city: form.city,
-      longitude: lonVal,
-      latitude: latVal,
-      save: true
-    };
-    if (!form.unknownTime) {
-      payload.clockHour = form.hour;
-      payload.clockMinute = form.minute;
+    const seq=++chartVersion;
+    btnRun.disabled=btnOpenSheet.disabled=true;
+    apiBadge.classList.remove('is-error');
+    const payload={gender:form.gender,unknownTime:form.unknownTime,save:save.checked,leapMonth:leapMonth.value};
+    if(inputName.value.trim())payload.name=inputName.value.trim();
+    if(province.value.trim())payload.province=province.value.trim();
+    if(form.city!=='自定义坐标')payload.city=form.city;
+    for(const [key,input] of Object.entries({year:inputYear,month:inputMonth,day:inputDay,longitude:inputLon})){
+      if(input.value!=='')payload[key]=Number(input.value);
     }
-
-    var done = function (result) {
-      apiBadge.textContent = result.source;
-      interpretState.text = '';
-      activeSheetTab = 'overview';
-      renderSheet(result);
-      if (openAfter) setSheetOpen(true);
-    };
-
-    if (ctrl) ctrl.triggerLockSequence();
-
-    fetch('/api/chart', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    })
-      .then(function (res) {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.json();
-      })
-      .then(function (data) {
-        var rawChart = (data && data.chart) || data || null;
-        if (!rawChart || !Array.isArray(rawChart.palaces) || !rawChart.palaces.length) {
-          done(buildMockChart());
-          return;
-        }
-        done({
-          source: '后端实盘',
-          chartId: data.chartId || null,
-          chart: rawChart,
-          analysis: data.analysis || {}
-        });
-      })
-      .catch(function () {
-        done(buildMockChart());
-      });
+    if (!form.unknownTime&&inputTime.value)[payload.clockHour,payload.clockMinute]=inputTime.value.split(':').map(Number);
+    if(ctrl)ctrl.triggerLockSequence();
+    request('/api/chart',payload).then(data=>{
+      if(seq!==chartVersion)return;
+      if(data.chart?.palaces?.length!==12||!data.birthInfo||!data.analysis)throw Error('未收到完整十二宫命盘。');
+      apiBadge.textContent=data.saved?'已存卷':'后端实盘';
+      selectedBranch=data.chart.mingGongBranch;activeSheetTab=pendingTab||'overview';pendingTab='';resetReading();
+      renderSheet({...data,source:'后端实盘'});
+      if(openAfter)setSheetOpen(true);
+    }).catch(e=>{if(seq===chartVersion)fail(e);})
+      .finally(()=>{if(seq===chartVersion)btnRun.disabled=btnOpenSheet.disabled=false;});
   }
 
   for (var sti = 0; sti < sheetTabBtns.length; sti++) {
@@ -1067,14 +1044,15 @@
       btn.addEventListener('click', function () {
         activeSheetTab = btn.getAttribute('data-sheet-tab') || 'overview';
         playRatchet(0.75);
-        renderSheet(lastChart || buildMockChart());
+        renderSheet(lastChart);sheetBody.scrollTop=0;
       });
     })(sheetTabBtns[sti]);
   }
 
   btnRun.addEventListener('click', function () { runChart(true); });
   btnOpenSheet.addEventListener('click', function () {
-    if (!lastChart) renderSheet(buildMockChart());
+    if (!lastChart)return runChart(true);
+    renderSheet(lastChart);
     setSheetOpen(!sheetEl.classList.contains('is-open'));
   });
   btnCloseSheet.addEventListener('click', function () {
@@ -1088,10 +1066,18 @@
   }
   if (readerBody) readerBody.addEventListener('dblclick', closeReaderModal);
   global.addEventListener('keydown', function (ev) {
-    if (ev.key === 'Escape') closeReaderModal();
+    if (ev.key !== 'Escape') return;
+    if(!readerOverlay.hidden)closeReaderModal();
+    else if(sheetEl.classList.contains('is-open'))setSheetOpen(false);
+    else if(embedded)parent.postMessage({type:'zqk-escape'},location.origin);
   });
 
   // 初始同步与默认高亮 02 生年轨方便首眼识别牵引联动
   syncUI();
+  route({focus:sp.get('focus'),topic:sp.get('topic')});
+  if(embedded&&parent.ZQK?.State?.on) {
+    const off=parent.ZQK.State.on('api:config',()=>{closeReaderModal();setSheetOpen(false);invalidate();});
+    global.addEventListener('pagehide',ev=>{if(!ev.persisted){off();ctrl?.destroy();}});
+  }
   setTimeout(function () { setActiveTrack('year'); }, 260);
 })(window);

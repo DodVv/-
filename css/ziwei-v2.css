@@ -77,12 +77,8 @@ body {
   height: 100%;
   display: block;
   z-index: 1;
-  cursor: grab;
-  touch-action: none;
-}
-
-.zw2-canvas:active {
-  cursor: grabbing;
+  cursor: default;
+  pointer-events: none;
 }
 
 .zw2-tether-svg {
@@ -1483,6 +1479,46 @@ body.zw2-has-output .zw2-tether-svg {
   .zw2-palace-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* 保留原版天心中枢，短屏只滚动操作区，底部给宿主切卷栏留出位置。 */
+.zw2-quick-meta { flex-wrap:wrap; row-gap:2px }
+.zw2-quick-pill input { vertical-align:middle; accent-color:var(--zw2-cinnabar); margin:0 4px 0 0 }
+.zw2-coord-field select,.zw2-year { font:inherit; color:inherit; background:transparent; border:0; border-bottom:1px solid var(--zw2-gold-line); min-width:0 }
+.zw2-year { flex:0 0 76px; width:76px }
+.zw2-question-row { flex-wrap:wrap }
+.zw2-sheet-body>* { flex-shrink:0; overflow-wrap:anywhere }
+.zw2-sheet-body { overscroll-behavior:contain; scrollbar-width:thin }
+.zw2-embed .zw2-sheet-body { padding-bottom:calc(78px + env(safe-area-inset-bottom)) }
+.zw2-sheet-tabs[hidden] { display:none }
+.zw2-sheet-body details { font-size:13px; line-height:1.9; white-space:pre-line }
+.zw2-sheet-body summary { color:var(--zw2-cinnabar); cursor:pointer }
+.zw2-sheet-body .zw2-error,#zw2ApiBadge.is-error { color:var(--zw2-cinnabar) }
+#zw2ApiBadge.is-error { display:block;white-space:normal;overflow-wrap:anywhere;font-size:13px;line-height:1.5;flex-basis:100%;grid-column:1/-1;text-align:center }
+.zw2-actions:has(.is-error) { flex-wrap:wrap }
+@media (max-width:899px) {
+  .zw2-actions { grid-template-columns:1fr 1fr auto }
+  .zw2-embed .zw2-sheet { bottom:calc(72px + env(safe-area-inset-bottom));height:calc(100dvh - 174px - env(safe-area-inset-bottom)) }
+  .zw2-embed .zw2-sheet-body { padding-bottom:18px }
+  .zw2-embed .zw2-console.zw2-hub { top:51%; max-height:calc(100dvh - 202px); overflow-x:hidden;overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin }
+  .zw2-embed .zw2-console.zw2-hub::before { inset:0 }
+  .zw2-hub>* { flex-shrink:0 }
+  .zw2-quick-meta { column-gap:8px }
+}
+@media (max-height:520px) {
+  .zw2-embed .zw2-console.zw2-hub { top:49%; width:min(580px,calc(100vw - 160px)); max-height:calc(100dvh - 134px); gap:6px; padding-block:8px; overscroll-behavior:contain; overflow:auto }
+  .zw2-hub>* { flex-shrink:0 }
+  .zw2-embed .zw2-console.zw2-hub { overflow-x:hidden;gap:4px }
+  .zw2-embed .zw2-console.zw2-hub::before { inset:0 }
+  .zw2-focus-stage { min-height:0 }
+  .zw2-hero-head { flex-direction:row;justify-content:center;gap:15px }
+  .zw2-gauge { gap:5px }
+  .zw2-nameplate { padding:0 0 3px }
+  .zw2-tab { padding-block:2px }
+  .zw2-tabs { grid-template-columns:repeat(6,minmax(0,1fr)); gap:4px;padding-block:2px }
+  .zw2-embed .zw2-sheet { height:calc(100dvh - 110px);bottom:54px; width:calc(100vw - 118px); left:12px; border-radius:5px }
+  .zw2-sheet-head { padding-block:6px }
+  .zw2-sheet-tabs,.zw2-sheet-head { flex-shrink:0 }
 }
 
 @media (prefers-reduced-motion: reduce) { .zw2-topbar,.zw2-console.zw2-hub,.zw2-colophon {animation:none} }

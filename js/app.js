@@ -102,15 +102,9 @@
   var clutchLabel = document.getElementById('clutchLabel');
   var summonSubhint = document.getElementById('summonSubhint');
 
-  // 业务状态：左掌（紫微排盘 / 六爻玄龟摇钱 / 小六壬）
-  var qimenUi = {
-    tab: 'ziwei', // ziwei | liuyao | xiaoliuren | face | tarot
-    mode: 'time', // 'time' | 'numbers' | 'text'
-    nums: [3, 6, 9],
-    question: '',
-    xlrResult: null,
-    inspectFingerId: ''
-  };
+  // 紫微由独立经折处理，不让旧表单在后台重复建盘。
+  var qimenUi = { tab: 'ziwei', route: null };
+  var zwFrame = null;
 
   var BRANCH_NAMES = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
   var ZIWEI_TOPICS = [
@@ -270,7 +264,7 @@
   // 更新干支时钟
   function updateGanzhiClock() {
     var info = QiMen.getShichenInfo(new Date());
-    if (v1Clock) v1Clock.textContent = info.displayText + ' · 掌定乾坤';
+    if (v1Clock) v1Clock.textContent = info.displayText + ' · 掌中星仪';
   }
 
   // 同步左右手热区与蓄力徽章位置（仅尺寸/坐标变化时更新 DOM，零每帧抖动）
@@ -298,7 +292,7 @@
     if (layout.right && typeof layout.right.palmX === 'number') {
       lastPalmPos.right = { x: layout.right.palmX, y: layout.right.palmY };
     }
-    var isCompact = !State.data.mobileLandscape && State.data.viewport === 'mobile' || (canvasV1 && canvasV1.clientWidth < 680);
+    var isCompact = !State.data.mobileLandscape && (State.data.viewport === 'mobile' || (canvasV1 && canvasV1.clientWidth < 680));
     var pairs = [
       { hand: 'left', el: hotspotLeft, badge: badgeLeft, box: layout.left, baseLabel: isCompact ? '握左掌 · 术数' : '握左掌 · 紫微与六爻' },
       { hand: 'right', el: hotspotRight, badge: badgeRight, box: layout.right, baseLabel: isCompact ? '握右掌 · 问策' : '握右掌 · 实事问策' }
@@ -310,6 +304,8 @@
       var isVis = p.box && p.box.visible !== false && p.box.r > 20;
       p.el.style.opacity = isVis ? '1' : '0';
       p.el.style.pointerEvents = isVis && State.data.view === 'portal' ? 'auto' : 'none';
+      var focusIndex = isVis ? 0 : -1;
+      if (p.el.tabIndex !== focusIndex) p.el.tabIndex = focusIndex;
       if (!isVis) continue;
 
       var size = Math.max(128, p.box.r * 1.9);
@@ -383,7 +379,7 @@
     if (btnQuickLeft) btnQuickLeft.classList.toggle('is-active', activeZone === 'left');
 
     if (summonReadout) {
-      var zoneText = activeZone === 'right' ? '右掌 · 问策' : activeZone === 'left' ? '左掌 · 天机' : '中立星仪';
+      var zoneText = activeZone === 'right' ? '右掌 · 问策' : activeZone === 'left' ? '左掌 · 天机' : '双掌合仪';
       summonReadout.textContent = zoneText + ' · ' + (degShow > 0 ? '+' : '') + degShow + '°';
     }
 
@@ -413,9 +409,9 @@
       } else if (ms.lockedHand) {
         summonSubhint.textContent = '点按掌上字铭入局 · 按住玄印换掌';
       } else if (ms.sensorSource === 'insecure') {
-        summonSubhint.textContent = '按住玄印左右轻拖召出单掌';
+        summonSubhint.textContent = '轻点左右掌或按住玄印左右轻拖 · 切换单掌';
       } else {
-        summonSubhint.textContent = '按住玄印轻摆或轻拖 · 召出左右单掌';
+        summonSubhint.textContent = '轻点左右掌或按住玄印轻摆 · 切换单掌入局';
       }
     }
   }
@@ -467,13 +463,14 @@
 
   function switchView(nextView, fromHand) {
     var previousView = State.data.view;
-    if (nextView !== 'qimen') chartVisible = false;
     if (nextView === 'portal' && previousView !== 'portal') {
       State.data.portalVisit = (State.data.portalVisit || 0) + 1;
     }
-    if (nextView === 'tarot' && State.data.mobileLandscape) setMobileLandscape(false);
+    if (nextView !== 'qimen') chartVisible = false;
+    if (nextView === 'tarot' && document.body.classList.contains('is-immersive')) leaveImmersive();
     var seq = ++viewSwitchSeq;
     if (previousView === 'portal' && nextView !== 'portal') {
+      if (Clench.isLocked()) Clench.resetSequence();
       portalReturnFocus = viewPortal.contains(document.activeElement) ? document.activeElement : null;
     }
     if (nextView !== 'qimen') {
@@ -483,6 +480,7 @@
     if (nextView !== 'tarot') {
       if (ZQK.TarotPanel && ZQK.TarotPanel.unmount) ZQK.TarotPanel.unmount();
     }
+    document.body.dataset.section = nextView;
     State.set({ view: nextView, activeHand: nextView === 'portal' ? null : (fromHand || (nextView === 'qimen' ? 'left' : nextView === 'strategy' ? 'right' : null)) });
 
     // 切离首页时立即停止底层 2K 双掌画布抢占主线程与 GPU
@@ -526,21 +524,14 @@
       if (seq !== viewSwitchSeq) return;
       if (nextView === 'qimen') {
         renderQimenWorkspace();
-        if (qimenUi.tab === 'ziwei' && !ziweiUi.chartData && !ziweiUi.loadingChart && ApiClient) {
-          runZiweiChart(false);
-          loadZiweiHistory();
-        } else if (qimenUi.tab === 'ziwei' && ApiClient) {
-          loadZiweiHistory();
-        }
       } else if (nextView === 'strategy') {
         renderStrategyWorkspace();
         if (strategyUi.tab === 'today') {
           loadTodayGuides();
         } else if (strategyUi.tab === 'history') {
           loadGuideHistory();
-        } else if (ApiClient && ApiClient.getConfig().mode === 'live' && strategyUi.source !== 'live' && !strategyUi.loading) {
-          runStrategyQuery();
         }
+        // 跨卷带入仅填草稿，提交后才发起问策；紫微由内嵌经折自己负责起局。
       } else if (nextView === 'tarot') {
         if (tarotMount && ZQK.TarotPanel && typeof ZQK.TarotPanel.mount === 'function') {
           ZQK.TarotPanel.mount(tarotMount, {
@@ -568,6 +559,7 @@
   var portalAnimUntil = 0;
 
   // 攥拳落定：以手心精确坐标绽放微光涟漪
+  State.on('clench:cancel', function () { transitionVeil.classList.remove('is-entering'); });
   State.on('clench:fist', function (payload) {
     var hand = payload.hand;
     var canvasRect = canvasV1 ? canvasV1.getBoundingClientRect() : { width: window.innerWidth, height: window.innerHeight };
@@ -586,11 +578,12 @@
     clearClenchTimers();
     State.data.sessionCount += 1;
 
-    var route = (zone && zone.route) || null;
+    var route = (zone && zone.route) || (hand === 'left' ? {view:'qimen', tab:'ziwei'} : null);
+    if (route && route.tab === 'xiaoliuren') route = {view:'qimen', tab:'ziwei', focus:'setup'};
     if (route) {
       if (route.view === 'qimen') {
-        if (route.tab) qimenUi.tab = ['ziwei', 'liuyao', 'xiaoliuren', 'face', 'tarot'].indexOf(route.tab) >= 0 ? route.tab : 'ziwei';
-        if (route.xlrMode) qimenUi.mode = route.xlrMode;
+        qimenUi.tab = ['ziwei', 'liuyao', 'face'].includes(route.tab) ? route.tab : 'ziwei';
+        qimenUi.route = {focus: route.focus || 'setup', topic: route.topic || 'overview'};
         if (route.topic) ziweiUi.topic = route.topic;
       } else if (route.view === 'strategy') {
         strategyUi.tab = route.tab || 'ask';
@@ -605,18 +598,12 @@
       }
     }
 
-    // 跳转子页后立即让出渲染资源给目标页，不再底层并行狂画 2K 双掌导致卡顿
+    // 展掌结束后才挂载工作台，不再重绘已隐藏的门户。
     portalAnimUntil = 0;
     transitionVeil.classList.remove('is-entering');
 
     var targetView = (route && route.view) || (hand === 'left' ? 'qimen' : 'strategy');
     switchView(targetView, hand);
-    if (route && route.focus === 'interpret') {
-      clenchTimers.push(setTimeout(function () {
-        var qEl = document.getElementById('zwQuestion');
-        if (qEl) qEl.focus();
-      }, 360));
-    }
   });
 
   function releaseToHome() {
@@ -640,261 +627,11 @@
   }
 
   // =========================================================================
-  // 左掌工作台：紫微排盘 / 六爻玄龟摇钱 / 小六壬
-  // =========================================================================
-  function xlrToneColor(god) {
-    var isNight = State.data.colorMode !== 'day';
-    if (!isNight) return (god && god.color) || '#1E435A';
-    var map = {
-      '大安': '#7CE0F4',
-      '留连': '#D6B77A',
-      '速喜': '#FF8378',
-      '赤口': '#F56B5E',
-      '小吉': '#7EEBB7',
-      '空亡': '#B7B2C8'
-    };
-    return (god && map[god.name]) || '#F2D28B';
-  }
-
-  // 2K 素宣白描左掌资源缓存（与首页同源高清手稿，零额外包体开销）
-  var xlrPalmCache = {
-    ink: null,
-    mask: null,
-    loading: false,
-    dayCanvas: null,
-    nightCanvas: null,
-    callbacks: []
-  };
-
-  function ensureXlrPalmAssets(onReady) {
-    if (xlrPalmCache.ink && xlrPalmCache.mask && xlrPalmCache.ink.complete && xlrPalmCache.mask.complete && xlrPalmCache.ink.naturalWidth > 0) {
-      if (onReady) onReady();
-      return;
-    }
-    if (onReady) xlrPalmCache.callbacks.push(onReady);
-    if (xlrPalmCache.loading) return;
-    xlrPalmCache.loading = true;
-    var loaded = 0;
-    function done() {
-      loaded += 1;
-      if (loaded >= 2) {
-        xlrPalmCache.loading = false;
-        var cbs = xlrPalmCache.callbacks.splice(0);
-        for (var i = 0; i < cbs.length; i++) cbs[i]();
-      }
-    }
-    xlrPalmCache.ink = new Image();
-    xlrPalmCache.ink.onload = done;
-    xlrPalmCache.ink.onerror = done;
-    xlrPalmCache.ink.src = 'assets/hd_hands/left-open-ink-2k.webp';
-
-    xlrPalmCache.mask = new Image();
-    xlrPalmCache.mask.onload = done;
-    xlrPalmCache.mask.onerror = done;
-    xlrPalmCache.mask.src = 'assets/hd_hands/left-open-mask-2k.webp';
-  }
-
-  function buildXlrPalmSprite(isNight) {
-    if (isNight && xlrPalmCache.nightCanvas) return xlrPalmCache.nightCanvas;
-    if (!isNight && xlrPalmCache.dayCanvas) return xlrPalmCache.dayCanvas;
-    if (!xlrPalmCache.ink || !xlrPalmCache.mask || !xlrPalmCache.ink.naturalWidth || !xlrPalmCache.mask.naturalWidth) return null;
-
-    var W = 660;
-    var H = 712;
-    // 从 1680×2640 2K 手稿精准裁切指尖至掌腕区域（对应逻辑坐标 x:85..755, y:60..782）
-    var sx = 170, sy = 120, sw = 1340, sh = 1445;
-
-    var off = document.createElement('canvas');
-    off.width = W;
-    off.height = H;
-    var octx = off.getContext('2d');
-    octx.drawImage(xlrPalmCache.ink, sx, sy, sw, sh, 0, 0, W, H);
-
-    // 提纯白描线条：昼览温润墨青宣纸底、夜观月金透墨线稿
-    var img = octx.getImageData(0, 0, W, H);
-    var d = img.data;
-    if (isNight) {
-      for (var i = 0; i < d.length; i += 4) {
-        var lum = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
-        var inkStr = Math.max(0, Math.min(255, (238 - lum) * 1.45));
-        d[i] = 228;
-        d[i + 1] = 205;
-        d[i + 2] = 162;
-        d[i + 3] = Math.round(inkStr);
-      }
-    } else {
-      for (var j = 0; j < d.length; j += 4) {
-        var lumD = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
-        var inkD = Math.max(0, Math.min(1, (242 - lumD) / 210));
-        // 温润素宣纸色与松烟青墨融合
-        d[j] = Math.round(248 - inkD * 208);
-        d[j + 1] = Math.round(244 - inkD * 198);
-        d[j + 2] = Math.round(234 - inkD * 184);
-        d[j + 3] = 255;
-      }
-    }
-    octx.putImageData(img, 0, 0);
-
-    // 用高精度 alpha 遮罩精准抠出掌廓，消除矩形底框
-    octx.globalCompositeOperation = 'destination-in';
-    octx.drawImage(xlrPalmCache.mask, sx, sy, sw, sh, 0, 0, W, H);
-
-    // 腕底柔和宣纸羽化，如宋画卷轴自然入纸
-    octx.globalCompositeOperation = 'destination-out';
-    var fade = octx.createLinearGradient(0, H * 0.80, 0, H);
-    fade.addColorStop(0, 'rgba(0,0,0,0)');
-    fade.addColorStop(1, 'rgba(0,0,0,1)');
-    octx.fillStyle = fade;
-    octx.fillRect(0, H * 0.78, W, H * 0.24);
-    octx.globalCompositeOperation = 'source-over';
-
-    if (isNight) xlrPalmCache.nightCanvas = off;
-    else xlrPalmCache.dayCanvas = off;
-    return off;
-  }
-
-  function drawXlrHdPalmCanvas(canvas) {
-    if (!canvas) return;
-    var isNight = State.data.colorMode !== 'day';
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    var rect = canvas.getBoundingClientRect();
-    var cssW = Math.max(220, Math.round(rect.width || 296));
-    var cssH = Math.max(238, Math.round(rect.height || 319));
-    canvas.width = Math.round(cssW * dpr);
-    canvas.height = Math.round(cssH * dpr);
-    var ctx = canvas.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, cssW, cssH);
-
-    // 掌后极细星仪暗环与十字刻度
-    var cx = cssW * 0.51;
-    var cy = cssH * 0.50;
-    var rOuter = Math.min(cssW, cssH) * 0.43;
-    ctx.save();
-    ctx.strokeStyle = isNight ? 'rgba(217, 179, 108, 0.20)' : 'rgba(166, 132, 74, 0.22)';
-    ctx.lineWidth = 0.75;
-    ctx.setLineDash([2.5, 5]);
-    ctx.beginPath();
-    ctx.arc(cx, cy, rOuter, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.setLineDash([]);
-    ctx.strokeStyle = isNight ? 'rgba(217, 179, 108, 0.12)' : 'rgba(166, 132, 74, 0.14)';
-    ctx.beginPath();
-    ctx.arc(cx, cy, rOuter * 0.74, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // 12 方位微刻度
-    for (var k = 0; k < 12; k++) {
-      var a = (k / 12) * Math.PI * 2;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * (rOuter - 4), cy + Math.sin(a) * (rOuter - 4));
-      ctx.lineTo(cx + Math.cos(a) * (rOuter + 3), cy + Math.sin(a) * (rOuter + 3));
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    var sprite = buildXlrPalmSprite(isNight);
-    if (sprite) {
-      ctx.save();
-      ctx.globalAlpha = isNight ? 0.90 : 0.96;
-      ctx.drawImage(sprite, 0, 0, cssW, cssH);
-      ctx.restore();
-    } else {
-      ensureXlrPalmAssets(function () {
-        var liveCanvas = document.getElementById('xlrPalmCanvas');
-        if (liveCanvas) drawXlrHdPalmCanvas(liveCanvas);
-      });
-    }
-  }
-
-  var XLR_PALM_NODES = [
-    { id: 'index-base', label: '大安', x: 122, y: 163 },
-    { id: 'index-tip', label: '留连', x: 120, y: 80 },
-    { id: 'middle-tip', label: '速喜', x: 171, y: 61 },
-    { id: 'ring-tip', label: '赤口', x: 214, y: 82 },
-    { id: 'ring-base', label: '小吉', x: 208, y: 160 },
-    { id: 'middle-base', label: '空亡', x: 172, y: 154 }
-  ];
-
-  function buildXlrHdPalmHtml(xlr, activeFingerId) {
-    var isNight = State.data.colorMode !== 'day';
-    var byId = {};
-    for (var i = 0; i < XLR_PALM_NODES.length; i++) byId[XLR_PALM_NODES[i].id] = XLR_PALM_NODES[i];
-
-    var loopStroke = isNight ? 'rgba(217, 179, 108, 0.34)' : 'rgba(154, 118, 56, 0.36)';
-    var pathStroke = isNight ? 'rgba(222, 104, 88, 0.82)' : 'rgba(184, 56, 47, 0.72)';
-    var baseFill = isNight ? 'rgba(14, 18, 28, 0.88)' : 'rgba(250, 247, 239, 0.90)';
-    var baseStroke = isNight ? 'rgba(217, 179, 108, 0.62)' : 'rgba(152, 116, 56, 0.62)';
-    var textColor = isNight ? '#EFE3C8' : '#2C241B';
-    var actFill = '#B8382F';
-
-    // 顺时针六神常轨虚线
-    var loopPts = XLR_PALM_NODES.map(function (n) { return n.x + ',' + n.y; }).join(' ');
-    var loopSvg = '<polygon points="' + loopPts + '" fill="none" stroke="' + loopStroke + '" stroke-width="0.8" stroke-dasharray="2.5 3.5" />';
-
-    // 初传 -> 中传 -> 终传 掐诀路径连线
-    var stepNodes = (xlr && xlr.steps || []).map(function (st) { return byId[st.god.fingerId]; }).filter(Boolean);
-    var stageMap = {};
-    var stageTags = ['初', '中', '终'];
-    for (var si = 0; si < stepNodes.length; si++) {
-      var sid = stepNodes[si].id;
-      stageMap[sid] = stageMap[sid] ? (stageMap[sid] + '·' + stageTags[si]) : stageTags[si];
-    }
-    var trailSvg = '';
-    for (var ti = 0; ti < stepNodes.length - 1; ti++) {
-      var a = stepNodes[ti];
-      var b = stepNodes[ti + 1];
-      if (a.id === b.id) continue;
-      var mx = (a.x + b.x) * 0.5 + (ti === 0 ? -8 : 8);
-      var my = (a.y + b.y) * 0.5 - 8;
-      trailSvg += '<path d="M ' + a.x + ' ' + a.y + ' Q ' + mx.toFixed(1) + ' ' + my.toFixed(1) + ' ' + b.x + ' ' + b.y + '" fill="none" stroke="' + pathStroke + '" stroke-width="1.35" stroke-dasharray="4 3" stroke-linecap="round" />';
-    }
-
-    var dotsSvg = XLR_PALM_NODES.map(function (n) {
-      var isAct = n.id === activeFingerId;
-      var isFinal = xlr && xlr.finalGod && xlr.finalGod.fingerId === n.id;
-      var stTag = stageMap[n.id] || '';
-      return (
-        '<g class="xlr-palm-node' + (isAct ? ' is-active' : '') + '" data-xlr-finger="' + n.id + '">' +
-        (isAct
-          ? '<path d="M ' + (n.x + 1) + ' ' + (n.y - 21) + ' C ' + (n.x + 15) + ' ' + (n.y - 21) + ', ' + (n.x + 22) + ' ' + (n.y - 11) + ', ' + (n.x + 21) + ' ' + (n.y + 1) + ' C ' + (n.x + 20) + ' ' + (n.y + 14) + ', ' + (n.x + 11) + ' ' + (n.y + 22) + ', ' + (n.x - 1) + ' ' + (n.y + 21) + ' C ' + (n.x - 14) + ' ' + (n.y + 20) + ', ' + (n.x - 22) + ' ' + (n.y + 10) + ', ' + (n.x - 21) + ' ' + (n.y - 2) + ' C ' + (n.x - 20) + ' ' + (n.y - 14) + ', ' + (n.x - 10) + ' ' + (n.y - 21) + ', ' + (n.x + 2) + ' ' + (n.y - 20) + '" fill="none" stroke="' + actFill + '" stroke-width="1.45" stroke-linecap="round" opacity="0.86" />'
-          : '') +
-        '<circle class="xlr-node-disc" cx="' + n.x + '" cy="' + n.y + '" r="' + (isAct ? 15 : 13.2) + '" fill="' + (isAct ? actFill : baseFill) + '" stroke="' + (isAct ? '#F3D6A4' : (isFinal ? actFill : baseStroke)) + '" stroke-width="' + (isAct ? '1.2' : '0.95') + '" />' +
-        '<text x="' + n.x + '" y="' + (n.y + 3.6) + '" text-anchor="middle" font-size="' + (isAct ? '10.2' : '9.4') + '" font-family="var(--ws-font-kai)" font-weight="600" fill="' + (isAct ? '#FDF7EE' : textColor) + '">' + n.label + '</text>' +
-        (stTag
-          ? '<rect x="' + (n.x + 8) + '" y="' + (n.y - 22) + '" width="' + (stTag.length > 1 ? 22 : 14) + '" height="13" rx="3" fill="' + (isFinal ? actFill : (isNight ? '#2C261D' : '#F2E7D0')) + '" stroke="' + (isFinal ? '#F3D6A4' : baseStroke) + '" stroke-width="0.65" />' +
-            '<text x="' + (n.x + 8 + (stTag.length > 1 ? 11 : 7)) + '" y="' + (n.y - 12.6) + '" text-anchor="middle" font-size="7.8" font-family="var(--ws-font-kai)" fill="' + (isFinal ? '#FFF8EE' : (isNight ? '#E7CFA0' : '#6A4E24')) + '">' + stTag + '</text>'
-          : '') +
-        '</g>'
-      );
-    }).join('');
-
-    return (
-      '<div class="xlr-hd-palm-card">' +
-      '  <div class="xlr-palm-stage">' +
-      '    <canvas class="xlr-palm-canvas" id="xlrPalmCanvas" aria-hidden="true"></canvas>' +
-      '    <svg class="xlr-palm-overlay" viewBox="0 0 330 356" role="img" aria-label="素宣白描左手小六壬指节定位图">' +
-      loopSvg +
-      trailSvg +
-      dotsSvg +
-      '    </svg>' +
-      '  </div>' +
-      '  <div class="xlr-palm-caption">轻点食指 · 中指 · 无名指六节，可逐位察看六神断语</div>' +
-      '</div>'
-    );
-  }
-
+  // 左掌工作台：紫微、六爻、观面
   function updateStreamNode(elId, text, isStreaming) {
     var node = document.getElementById(elId);
     if (!node) return;
     node.innerHTML = escHtml(text).replace(/\n/g, '<br/>') + (isStreaming ? '<span class="ws-stream-cursor"></span>' : '');
-  }
-
-  function runXiaoLiuRen() {
-    qimenUi.xlrResult = QiMen.divinateXiaoLiuRen(qimenUi.mode, qimenUi.nums, qimenUi.question);
-    if (Sound) Sound.chartSettle();
-    renderQimenWorkspace();
   }
 
   // ----- 紫微排盘与全量后端/离线操作 -----
@@ -1055,19 +792,19 @@
       leftWsHeading.textContent = qimenUi.tab === 'ziwei'
         ? '紫微经折'
         : qimenUi.tab === 'liuyao'
-          ? '纸上乾坤'
+          ? '纸上六爻'
           : qimenUi.tab === 'face'
             ? '观面相法'
-            : '奇门九宫';
+            : '紫微经折';
     }
     if (leftWsSub) {
       leftWsSub.textContent = qimenUi.tab === 'ziwei'
-        ? '单指拨弧 · 右缘十二宫游标'
+        ? '定盘起局 · 十二宫盘 · 朱笔论命'
         : qimenUi.tab === 'liuyao'
-          ? '纸上物理 · 立体白描倾屏滚钱'
+          ? '三钱起卦 · 自下而上'
           : qimenUi.tab === 'face'
-            ? '双入口采图 · 上传正面照片与实时取景抓拍'
-            : '宣纸暗格 · 洛书九宫与小六壬';
+            ? '三停五官 · 取像与批注'
+            : '紫微 · 六爻 · 观面';
     }
     if (leftWsNav) {
       var btns = leftWsNav.querySelectorAll('[data-left-tab]');
@@ -2741,7 +2478,7 @@
       '  </div>' +
       '  <div class="ly-q-row">' +
       '    <span class="ws-seal-stamp">问</span>' +
-      '    <input class="ws-ink-line-input" id="liuyaoQuestion" placeholder="诚心题写所问之事（如：项目推进顺否？）" value="' + escHtml(liuyaoUi.question) + '" />' +
+      '    <input class="ws-ink-line-input" id="liuyaoQuestion" aria-label="六爻所问之事" placeholder="题写所问之事" value="' + escHtml(liuyaoUi.question) + '" />' +
       '  </div>' +
       '  <div class="ly-canvas-stage" id="lyCanvasStage">' +
       '    <canvas class="liuyao-canvas" id="liuyaoCanvas"></canvas>' +
@@ -2846,18 +2583,19 @@
     }
   }
 
-  var chartFrame = null, chartVisible = false;
+  var chartVisible = false;
   function renderQimenWorkspace() {
+    syncLeftHeaderNav();
     var showChart = qimenUi.tab === 'ziwei';
-    var enteringChart = showChart && !chartVisible && State.data.view === 'qimen';
+    var enteringChart = !chartVisible && showChart && State.data.view === 'qimen';
     chartVisible = showChart && State.data.view === 'qimen';
-    if (chartFrame) {
-      chartFrame.hidden = !showChart;
-      chartFrame.inert = !showChart;
-      chartFrame.style.display = showChart ? 'block' : 'none';
+    if (zwFrame) {
+      zwFrame.hidden = !showChart;
+      zwFrame.inert = !showChart;
+      zwFrame.style.display = showChart ? 'block' : 'none';
     }
     qimenMount.hidden = showChart;
-    syncLeftHeaderNav();
+    qimenMount.style.display = showChart ? 'none' : '';
     if (viewQimen) {
       viewQimen.classList.toggle('is-ziwei-fullscreen', qimenUi.tab === 'ziwei');
       viewQimen.classList.toggle('is-ziwei-v2-full', qimenUi.tab === 'ziwei');
@@ -2887,16 +2625,19 @@
     if (qimenUi.tab === 'ziwei') {
       destroyLiuyaoStage();
       var colorMode = document.body.getAttribute('data-color-mode') === 'night' ? 'night' : 'day';
-      if (!chartFrame) {
-        chartFrame = document.createElement('iframe');
-        chartFrame.id = 'zw2EmbedFrame';
-        chartFrame.title = '紫微经折';
-        chartFrame.src = 'ziwei-v2.html?embed=1&theme=' + colorMode;
-        chartFrame.style.cssText = 'width:100%;height:100%;border:0;display:block;overflow:hidden;background:transparent;';
-        qimenMount.before(chartFrame);
-      } else {
-        if (enteringChart) chartFrame.contentWindow.postMessage({type:'zqk-enter'}, location.origin);
-        chartFrame.contentWindow.postMessage({type:'zqk-theme',mode:colorMode}, location.origin);
+      var route = qimenUi.route;
+      qimenUi.route = null;
+      if (!zwFrame) {
+        zwFrame = document.createElement('iframe');
+        zwFrame.id = 'zw2EmbedFrame';
+        zwFrame.title = '紫微经折 · 定盘与论命';
+        var params = new URLSearchParams({embed: '1', theme: colorMode, focus: route?.focus || 'setup', topic: route?.topic || 'overview'});
+        zwFrame.src = 'ziwei-v2.html?' + params;
+        qimenMount.before(zwFrame);
+      } else if (zwFrame.contentWindow) {
+        if (enteringChart) zwFrame.contentWindow.postMessage({type:'zqk-enter'}, location.origin);
+        zwFrame.contentWindow.postMessage({type:'zqk-theme',mode:colorMode}, location.origin);
+        if (route) zwFrame.contentWindow.postMessage({type:'zqk-route',focus:route.focus,topic:route.topic}, location.origin);
       }
       return;
     }
@@ -2910,122 +2651,8 @@
 
     destroyLiuyaoStage();
 
-    if (!qimenUi.xlrResult) qimenUi.xlrResult = QiMen.divinateXiaoLiuRen('time');
-    var xlr = qimenUi.xlrResult;
-
-    // 查找当前检视的指节六神（默认终传落宫神煞，点击高清左掌任一指节可切换察看）
-    var allGods = (QiMen && QiMen.XIAOLIUREN_GODS) ? QiMen.XIAOLIUREN_GODS : [];
-    var activeFingerId = qimenUi.inspectFingerId || xlr.finalGod.fingerId;
-    var activeGod = allGods.filter(function (g) { return g.fingerId === activeFingerId; })[0] || xlr.finalGod;
-    var isInspectingOther = activeGod.fingerId !== xlr.finalGod.fingerId;
-
-    var sideCol =
-      '<div class="qm-xlr-folio">' +
-      '  <div class="zw-section-kicker">' +
-      '    <span class="zw-section-title">★ 掌上小六壬 · 素宣掐诀图</span>' +
-      '    <span class="ws-badge">' + escHtml(xlr.shichen.hourGZ) + '时 · 三传</span>' +
-      '  </div>' +
-      '  <div class="xlr-mode-bar">' +
-      '    <button class="ws-pill-btn ' + (qimenUi.mode === 'time' ? 'is-active' : '') + '" data-xlr-mode="time">即时时辰</button>' +
-      '    <button class="ws-pill-btn ' + (qimenUi.mode === 'numbers' ? 'is-active' : '') + '" data-xlr-mode="numbers">心念三数</button>' +
-      '    <button class="ws-pill-btn ' + (qimenUi.mode === 'text' ? 'is-active' : '') + '" data-xlr-mode="text">问事起卦</button>' +
-      '  </div>' +
-      (qimenUi.mode === 'numbers'
-        ? '<div class="xlr-num-row">' +
-          '  <input class="ws-input" type="number" min="1" max="99" id="xlrN1" value="' + qimenUi.nums[0] + '" />' +
-          '  <input class="ws-input" type="number" min="1" max="99" id="xlrN2" value="' + qimenUi.nums[1] + '" />' +
-          '  <input class="ws-input" type="number" min="1" max="99" id="xlrN3" value="' + qimenUi.nums[2] + '" />' +
-          '</div>'
-        : '') +
-      (qimenUi.mode === 'text'
-        ? '<input class="ws-ink-line-input" id="xlrQuestion" style="margin-bottom:10px;" placeholder="题写所问之事（如：本周签约可成否）" value="' + escHtml(qimenUi.question) + '" />'
-        : '') +
-      buildXlrHdPalmHtml(xlr, activeGod.fingerId) +
-      '  <div class="xlr-god-hero">' +
-      '    <div>' +
-      '      <div style="font-family:var(--ws-font-kai);font-size:11px;color:var(--ws-ink-muted);">' +
-      (isInspectingOther ? '指节察看 · ' : '终传落宫 · ') + escHtml(activeGod.finger) + '</div>' +
-      '      <div class="xlr-god-big" style="color:' + xlrToneColor(activeGod) + ';">' + escHtml(activeGod.name) + '</div>' +
-      '    </div>' +
-      '    <div style="text-align:right;font-family:var(--ws-font-kai);font-size:11.5px;line-height:1.68;color:var(--ws-ink-mid);">' +
-      '      <div>五行属' + escHtml(activeGod.wuxing + ' · ' + activeGod.nature) + '</div>' +
-      '      <div>利方：' + escHtml(activeGod.direction) + '</div>' +
-      '    </div>' +
-      '  </div>' +
-      '  <div class="xlr-steps">' +
-      xlr.steps.map(function (st) {
-        var stAct = st.god.fingerId === activeGod.fingerId;
-        return '<button type="button" class="xlr-step ' + (stAct ? 'is-active' : '') + '" data-xlr-finger="' + st.god.fingerId + '"><div class="xlr-step-label">' + escHtml(st.stage) + '</div><div class="xlr-step-name" style="color:' + xlrToneColor(st.god) + '">' + escHtml(st.god.name) + '</div></button>';
-      }).join('') +
-      '  </div>' +
-      '  <div class="ly-oracle-scroll" style="margin:6px 0 12px;">' +
-      '    <div><strong>断语：</strong>' + escHtml(isInspectingOther ? activeGod.verdict : xlr.summary) + '</div>' +
-      '    <div style="margin-top:4px;"><strong>趋避：</strong>' + escHtml(activeGod.advice) + '</div>' +
-      '  </div>' +
-      '  <div class="xlr-actions">' +
-      '    <button class="ws-primary-btn ws-primary-btn--qimen" id="btnRunXlr">重新掐诀起卦</button>' +
-      '    <button class="ws-ghost-btn" id="btnXlrToGuide">送入右掌定策 →</button>' +
-      '  </div>' +
-      '</div>';
-
-    qimenMount.innerHTML = '<div class="qm-paper-stage xlr-only-folio">' + sideCol + '</div>';
-
-    // 绘制 2K 素宣白描左手画布并绑定六指节点击交互
-    var xlrCanvas = document.getElementById('xlrPalmCanvas');
-    if (xlrCanvas) drawXlrHdPalmCanvas(xlrCanvas);
-    var palmNodes = qimenMount.querySelectorAll('[data-xlr-finger]');
-    for (var pn = 0; pn < palmNodes.length; pn++) {
-      palmNodes[pn].addEventListener('click', function () {
-        var fid = this.getAttribute('data-xlr-finger');
-        if (Sound) Sound.jadePentatonic(fid);
-        qimenUi.inspectFingerId = (qimenUi.inspectFingerId === fid) ? '' : fid;
-        renderQimenWorkspace();
-      });
-    }
-
-    var modeBtns = qimenMount.querySelectorAll('[data-xlr-mode]');
-    for (var i = 0; i < modeBtns.length; i++) {
-      modeBtns[i].addEventListener('click', function () {
-        if (Sound) Sound.softTap();
-        qimenUi.mode = this.getAttribute('data-xlr-mode');
-        renderQimenWorkspace();
-      });
-    }
-
-    var runBtn = document.getElementById('btnRunXlr');
-    if (runBtn) {
-      runBtn.addEventListener('click', function () {
-        if (Sound) Sound.softTap();
-        qimenUi.inspectFingerId = '';
-        if (qimenUi.mode === 'numbers') {
-          qimenUi.nums = [
-            parseInt(document.getElementById('xlrN1').value, 10) || 1,
-            parseInt(document.getElementById('xlrN2').value, 10) || 1,
-            parseInt(document.getElementById('xlrN3').value, 10) || 1
-          ];
-        } else if (qimenUi.mode === 'text') {
-          qimenUi.question = document.getElementById('xlrQuestion').value || '';
-        }
-        runXiaoLiuRen();
-      });
-    }
-
-    var btnQmBridge = document.getElementById('btnXlrToGuide');
-    if (btnQmBridge) {
-      btnQmBridge.addEventListener('click', function () {
-        if (Sound) Sound.cinnabarSeal();
-        strategyUi.bridge = {
-          label: '小六壬 · ' + xlr.finalGod.name,
-          branch: 'divine',
-          statement: ('小六壬落' + xlr.finalGod.name + '（' + xlr.summary + '）。' + xlr.finalGod.advice).slice(0, 1180),
-          structuredHint: { hexagram: xlr.finalGod.name }
-        };
-        strategyUi.tab = 'ask';
-        strategyUi.customQuery = (qimenUi.question || '').trim() || ('结合所起小六壬（' + xlr.finalGod.name + '），请给出具体行动方案');
-        strategyUi.source = 'pending';
-        switchView('strategy', 'right');
-      });
-    }
+    qimenUi.tab = 'ziwei';
+    renderQimenWorkspace();
   }
 
   // =========================================================================
@@ -3378,7 +3005,7 @@
         : '') +
       '  <div class="mao-input-strip">' +
       '    <div class="mao-input-row">' +
-      '      <textarea class="ws-textarea" id="maoQueryInput" rows="3" placeholder="写下当下最卡顿的具体处境，直指主要矛盾…">' +
+      '      <textarea class="ws-textarea" id="maoQueryInput" aria-label="问策的具体处境" rows="3" placeholder="写下当下最卡顿的具体处境，直指主要矛盾…">' +
       escHtml(strategyUi.customQuery || rep.prompt) +
       '</textarea>' +
       '      <button class="mao-submit-seal" id="btnAnalyzeMao" ' + (strategyUi.loading || strategyUi.streaming ? 'disabled' : '') + '>' +
@@ -3646,9 +3273,7 @@
 
   function setMobileLandscape(enabled) {
     var next = !!enabled;
-    document.body.classList.toggle('is-immersive', next);
-    document.querySelector('.global-topbar').inert = next;
-    if (next) document.getElementById('btnLeaveImmersive').focus({preventScroll:true});
+    applyImmersive(next);
     State.set({ mobileLandscape: next, mobileCompassHover: null });
     document.body.classList.toggle('is-mobile-landscape', next);
     syncLandscapeRotationClass();
@@ -3705,10 +3330,8 @@
   }
 
   // 题签只选预览；显式入局或双击题签才进入工作台。
-  // 注意：触摸设备（iOS WebKit / Android Chrome）合成的 click 事件 detail 恒为 1，
-  // 且 iOS 的 click 存在约 300ms 延迟，双击不能在 click 上计时；改用 pointerup 的
-  // 实际抬手时间判定，鼠标仍沿用原生 detail>=2 语义。
-  var DOMAIN_DOUBLE_TAP_MS = 450;
+  // 触屏双击判定窗口（见下方 pointerup），与鼠标原生双击语义并存。
+  var DOMAIN_DOUBLE_TAP_MS = 600;
   var lastDomainTap = { side: '', at: 0 };
   var domainIdleAt = performance.now();
   var domainPressed = false;
@@ -3727,7 +3350,7 @@
   function enterDomain(side) {
     if (State.data.view !== 'portal') return;
     setDomain(side);
-    if (side === 'left') qimenUi.tab = 'ziwei';
+    if (side === 'left') { qimenUi.tab = 'ziwei'; qimenUi.route = {focus:'setup',topic:'overview'}; }
     if (State.data.viewport === 'mobile' && !State.data.mobileLandscape) {
       if (Sound) Sound.palmOpen(side);
       switchView(side === 'left' ? 'qimen' : 'strategy', side);
@@ -3739,7 +3362,8 @@
       if (e.pointerType !== 'touch') { domainHover = true; State.data.mobileCompassHover = side; }
     });
     btn.addEventListener('pointerleave', function() { domainHover = false; State.data.mobileCompassHover = null; touchDomain(); });
-    // 触屏双击：在 pointerup 上计时，绕开 iOS click 延迟。
+    // 触屏双击：触摸设备的 click.detail 恒为 1 且 iOS click 有约 300ms 延迟，
+    // 改在 pointerup 上以 450ms 窗口判定；鼠标仍走原生 detail>=2，单击只做预览。
     btn.addEventListener('pointerup', function(e) {
       if (e.pointerType !== 'touch' || (e.button && e.button !== 0)) return;
       if (State.data.view !== 'portal') return;
@@ -3760,7 +3384,6 @@
   });
   entryButton.addEventListener('click', function(){ enterDomain(State.data.previewDomain === 'wence' ? 'right' : 'left'); });
   document.querySelectorAll('[data-enter]').forEach(function(btn) { btn.addEventListener('click',function(){enterDomain(btn.dataset.enter);}); });
-  State.data.domainMorph = 0;
   setDomain('left');
   document.addEventListener('pointerdown',function(){ domainPressed = true; touchDomain(); },true);
   ['pointerup','pointercancel','blur'].forEach(function(name){window.addEventListener(name,function(){domainPressed=false;touchDomain();},true);});
@@ -3798,13 +3421,66 @@
 
   // 屏幕变高时浏览器会把超出新上限的 scrollTop 截断成 0。
   // 保留原锚点；只有仍在同一卷且未主动滚动，退出时才恢复原值。
-  document.getElementById('btnLeaveImmersive').addEventListener('click', function () {
-    setMobileLandscape(false);
-    if (State.data.view === 'portal') btnMobileLandscape.focus({preventScroll:true});
+  var readingAnchors = new WeakMap();
+  var readingTurn = 0;
+  function saveReadingPosition(entering) {
+    var turn = ++readingTurn;
+    var targets = [].slice.call(document.querySelectorAll('.workspace-layer.is-active .workspace-scroll'));
+    var inner = State.data.view === 'qimen' && qimenUi.tab === 'ziwei' &&
+      zwFrame?.contentDocument?.querySelector('.zw2-page-scroll');
+    if (inner) targets.push(inner);
+    var page = [State.data.view, qimenUi.tab, strategyUi.tab,
+      inner && inner.querySelector('section:not([hidden])')?.id].join(':');
+    var offsets = targets.map(function(el) {
+      var anchor = readingAnchors.get(el), current = el.scrollTop;
+      if (!entering && anchor && anchor.page === page && Math.abs(anchor.actual-current) < 1) {
+        current = anchor.before;
+      }
+      readingAnchors.delete(el);
+      return current;
+    });
+    requestAnimationFrame(function(){requestAnimationFrame(function(){
+      if (turn !== readingTurn) return;
+      targets.forEach(function(el,i){
+        if (!el.isConnected) return;
+        el.scrollTop = offsets[i];
+        if (entering) readingAnchors.set(el, {page:page, before:offsets[i], actual:el.scrollTop});
+      });
+    });});
+  }
+  var immersionButton = document.getElementById('btnImmersiveToggle');
+  var leaveButton = document.getElementById('btnLeaveImmersive');
+  function applyImmersive(on) {
+    saveReadingPosition(on);
+    document.body.classList.toggle('is-immersive', on);
+    document.querySelector('.global-topbar').inert = on;
+    immersionButton.setAttribute('aria-pressed', String(on));
+    if (on) leaveButton.focus({preventScroll:true});
+  }
+  function leaveImmersive() {
+    if (State.data.mobileLandscape) setMobileLandscape(false);
+    else applyImmersive(false);
+    if (State.data.view === 'portal') (State.data.viewport === 'mobile' ? btnMobileLandscape : immersionButton).focus({preventScroll:true});
+  }
+  immersionButton.addEventListener('click', function(){
+    if (State.data.viewport === 'mobile') setMobileLandscape(true);
+    else applyImmersive(true);
   });
-  window.addEventListener('message', function(e) {
-    if (e.origin === location.origin && e.source === chartFrame?.contentWindow &&
-        chartVisible && State.data.view === 'qimen' && e.data?.type === 'zqk-escape') releaseToHome();
+  leaveButton.addEventListener('click',leaveImmersive);
+  function handleEscape() {
+    if (activeReaderOverlay) closeFullscreenReader();
+    else if (document.body.classList.contains('is-immersive')) leaveImmersive();
+    else if (State.data.view !== 'portal') releaseToHome();
+    else if (Clench.isLocked()) { Clench.resetSequence(); transitionVeil.classList.remove('is-entering'); }
+  }
+  window.addEventListener('message',function(e){
+    if (e.origin !== location.origin || !zwFrame || e.source !== zwFrame.contentWindow || State.data.view !== 'qimen' || qimenUi.tab !== 'ziwei') return;
+    var data = e.data || {};
+    if (data.type === 'zqk-escape') handleEscape();
+    if (data.type === 'zqk-guide' && typeof data.text === 'string' && data.text.trim()) {
+      strategyUi.bridge = null; strategyUi.tab='ask'; strategyUi.customQuery = data.text.slice(0, 1200);
+      strategyUi.source = 'pending'; switchView('strategy','right');
+    }
   });
   var chartDeepLink = false;
   function routeLegacyEntry() {
@@ -3818,14 +3494,24 @@
       chartDeepLink = false;
       if (State.data.view === 'qimen' && qimenUi.tab === 'ziwei') releaseToHome();
     }
-
+    var oldUrl = url.searchParams.get('tab') === 'xiaoliuren';
+    var oldHash = /^#\/?xiaoliuren(?:[/?]|$)/i.test(url.hash);
+    var oldState = history.state?.tab === 'xiaoliuren';
+    if (!oldUrl && !oldHash && !oldState) return;
+    if (oldUrl) url.searchParams.delete('tab');
+    if (oldHash) url.hash = '';
+    history.replaceState(Object.assign({},history.state,{view:'qimen',tab:'ziwei'}),'',url);
+    qimenUi.tab='ziwei'; qimenUi.route={focus:'setup',topic:'overview'};
+    switchView('qimen','left');
   }
   window.addEventListener('popstate',routeLegacyEntry);
   window.addEventListener('hashchange',routeLegacyEntry);
 
   function applyViewport(vp) {
     var mode = vp === 'mobile' ? 'mobile' : 'wide';
-    if (mode === 'wide' && State.data.mobileLandscape) setMobileLandscape(false);
+    if (mode === 'wide' && State.data.mobileLandscape) {
+      setMobileLandscape(false);
+    }
     State.set({ viewport: mode });
     document.body.setAttribute('data-viewport', mode);
     for (var j = 0; j < vpBtns.length; j++) {
@@ -4021,10 +3707,7 @@
         apiHealthStatus.className = 'api-status-pill is-ok';
         apiHealthStatus.textContent = '配置已保存（' + (pendingApiMode === 'live' ? '实时后端' : '离线 Mock') + '）';
       }
-      if (State.data.view === 'qimen' && qimenUi.tab === 'ziwei') {
-        runZiweiChart(false);
-        loadZiweiHistory();
-      }
+      // 紫微内页自行订阅 api:config。切换配置不得隐式提交出生信息。
     });
   }
 
@@ -4143,10 +3826,6 @@
         qimenUi.tab = next;
         renderQimenWorkspace();
         turnWorkspaceFolio(document.getElementById('qimenWorkspaceMount'));
-        if (qimenUi.tab === 'ziwei' && !ziweiUi.chartData && !ziweiUi.loadingChart && ApiClient) {
-          runZiweiChart(false);
-          loadZiweiHistory();
-        }
       });
     }
   }
@@ -4173,17 +3852,7 @@
     backBtns[b].addEventListener('click', releaseToHome);
   }
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') {
-      if (State.data.mobileLandscape) { setMobileLandscape(false); return; }
-      if (Clench.isLocked() && State.data.view === 'portal') { Clench.resetSequence(); transitionVeil.classList.remove('is-entering'); return; }
-      if (activeReaderOverlay) {
-        closeFullscreenReader();
-        return;
-      }
-      if (State.data.view !== 'portal') {
-        releaseToHome();
-      }
-    }
+    if (e.key === 'Escape' && !e.defaultPrevented) handleEscape();
   });
 
   // 绑定两只手热区 + 掌上字区悬停命中检测
@@ -4194,7 +3863,7 @@
   var wrapTapDown = null;
   if (handCanvasWrap) {
     handCanvasWrap.addEventListener('pointermove', function (e) {
-      if (State.data.view !== 'portal' || (Clench.isLocked && Clench.isLocked())) return;
+      if (State.data.view !== 'portal') return;
       var hit = ZQK.HandArtV1.hitTest(canvasV1, e.clientX, e.clientY);
       State.data.hoverZone = hit;
       handCanvasWrap.style.cursor = hit ? 'pointer' : '';
@@ -4206,20 +3875,30 @@
     });
     handCanvasWrap.addEventListener('pointerdown', function (e) {
       if (e.button && e.button !== 0) return;
-      if (State.data.view !== 'portal' || (Clench.isLocked && Clench.isLocked())) return;
-      if (e.target === hotspotLeft || e.target === hotspotRight) return;
+      if (State.data.view !== 'portal') return;
+      if (e.target.closest('.hand-hotspot')) return;
       wrapTapDown = { x: e.clientX, y: e.clientY };
     });
     handCanvasWrap.addEventListener('pointerup', function (e) {
       if (e.button && e.button !== 0) return;
       var start = wrapTapDown;
       wrapTapDown = null;
-      if (!start || State.data.view !== 'portal' || (Clench.isLocked && Clench.isLocked())) return;
-      if (e.target === hotspotLeft || e.target === hotspotRight) return;
+      if (!start || State.data.view !== 'portal') return;
+      if (e.target.closest('.hand-hotspot')) return;
       if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 22) return;
       var hit = ZQK.HandArtV1.hitTest(canvasV1, e.clientX, e.clientY);
       if (hit) {
+        if (hit.summonOnly && Motion && Motion.setLockedHand) {
+          Motion.setLockedHand(hit.hand);
+          return;
+        }
         Clench.triggerPalmEntry(hit.hand, hit);
+      } else {
+        // 点击空白处：触发东方星纹微发光涟漪 + 罗盘共振交互动画
+        if (ZQK.HandArtV1.triggerAmbientTap) {
+          ZQK.HandArtV1.triggerAmbientTap(canvasV1, e.clientX, e.clientY);
+        }
+        if (Sound && Sound.softTap) Sound.softTap();
       }
     });
     handCanvasWrap.addEventListener('pointercancel', function () {
@@ -4381,7 +4060,7 @@
         }
       }
 
-      syncHotspots(ZQK.HandArtV1.render(canvasV1, State.data, now));
+      if (State.data.view === 'portal') syncHotspots(ZQK.HandArtV1.render(canvasV1, State.data, now));
     }
     if (State.data.view === 'qimen' && qimenUi.tab === 'liuyao' && liuyaoUi.stage && liuyaoUi.stage.setTilt) {
       // 同步手机实时重力倾角到 3D 纸上六爻引擎（倾屏滚钱）

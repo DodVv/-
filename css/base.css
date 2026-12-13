@@ -266,8 +266,11 @@ body[data-viewport="mobile"] .mobile-notch {
 .portal-layer.has-floating-sheet .v1-center-crest,
 .portal-layer.has-floating-sheet .charge-badge,
 .portal-layer.has-floating-sheet .mobile-summon-dock,
+.portal-layer.has-floating-sheet .mobile-compass-hub,
+.portal-layer.has-floating-sheet .mobile-immersive-dock,
+.portal-layer.has-floating-sheet .landscape-exit-btn,
 .portal-layer.has-floating-sheet .v1-celestial-arcs,
-.portal-layer.has-floating-sheet .portal-celestial-orbit {
+.portal-layer.has-floating-sheet .v1-celestial-orbit {
   opacity: 0 !important;
   pointer-events: none !important;
   transition: opacity 0.22s ease;
@@ -532,13 +535,7 @@ body[data-device="mobile"] .mobile-notch {
   text-decoration: line-through;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.08s !important;
-  }
-}
-
+/* ================= 手机沉浸横屏模式（桌面 390×844 框自动横置为 844×390；真机竖握 90° 全屏沉浸） ================= */
 body.is-mobile-landscape[data-viewport="mobile"] .app-stage {
   width: min(844px, calc(100vw - 36px));
   height: min(390px, calc(100vh - var(--topbar-h) - 28px));
@@ -597,7 +594,7 @@ body.is-immersive .global-topbar { visibility:hidden; pointer-events:none; }
 body.is-immersive .immersive-return {display:inline-flex}
 .immersive-return::before {content:'⤡'; margin-right:6px; color:var(--v1-mao)}
 #btnExitLandscape {display:none!important}
-body[data-viewport="mobile"] .app-stage:has(#viewPortal.is-active) {transition:none}
+body[data-viewport="mobile"] .app-stage {transition:none}
 body.is-mobile-landscape[data-device="mobile"]:not(.is-landscape-rotated) .app-stage {
   width:100dvw!important; height:100dvh!important; border-radius:0; max-width:none; max-height:none;
 }
@@ -605,3 +602,4 @@ body.is-landscape-rotated .app-stage {
   --safe-left:env(safe-area-inset-top,0px); --safe-right:env(safe-area-inset-bottom,0px);
   --safe-top:env(safe-area-inset-right,0px); --safe-bottom:env(safe-area-inset-left,0px);
 }
+body button:focus-visible {outline:2px solid var(--v1-qimen); outline-offset:2px}

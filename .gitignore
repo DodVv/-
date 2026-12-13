@@ -35,3 +35,4 @@ server-chart/data/*.db-shm
 server-chart/data/*.db-wal
 .DS_Store
 Thumbs.db
+__pycache__/

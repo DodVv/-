@@ -41,6 +41,10 @@
     },
     audioEnabled: initAudio,
     sensorEnabled: true,
+    mobileLandscape: false,
+    mobileCompassHover: null,
+    previewDomain: 'shushu',
+    domainMorph: 0,
     v2ShowLabels: true,
     sessionCount: 2,
     mobileSummon: {

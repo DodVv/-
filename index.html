@@ -4,11 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>算了 · 双掌玄仪</title>
-  <link rel="stylesheet" href="css/base.css?v=20261213release" />
-  <link rel="stylesheet" href="css/v1-jinshi.css?v=20261213release" />
-  <link rel="stylesheet" href="css/workspace.css?v=20261213release" />
+  <link rel="stylesheet" href="css/base.css?v=20261212fusion1" />
+  <link rel="stylesheet" href="css/v1-jinshi.css?v=20261212b" />
+  <link rel="stylesheet" href="css/workspace.css?v=20261212fusion1" />
   <link rel="stylesheet" href="css/tarot-arcane.css?v=122" />
-  <link rel="stylesheet" href="css/mobile-ascii-compass.css?v=20261213release" />
+  <link rel="stylesheet" href="css/face-atlas.css">
+  <link rel="stylesheet" href="css/mobile-ascii-compass.css?v=20261213default" />
   <link rel="stylesheet" href="css/folio-edition.css?v=20261212b" />
 </head>
 <body data-theme="v1" data-color-mode="day" data-viewport="wide" data-compass-style="ascii">
@@ -33,6 +34,7 @@
       </div>
 
       <div class="topbar-utility-group">
+        <button type="button" class="ctrl-btn ctrl-btn--outline" id="btnImmersiveToggle" aria-pressed="false">⤢ 沉浸</button>
         <button class="ctrl-btn ctrl-btn--outline ctrl-btn--icon" id="btnSensorToggle" title="开启或静默手机水平仪与摇一摇传感" aria-label="传感开关">
           <span id="sensorIcon">◎</span> <span class="hide-on-mobile">传感</span>
         </button>
@@ -51,10 +53,10 @@
   <!-- 外层舞台（手机竖屏模式下居中呈现真机框） -->
   <div class="app-outer">
     <main class="app-stage" id="appStage">
+      <button type="button" class="immersive-return" id="btnLeaveImmersive">退出沉浸</button>
       <div class="mobile-notch" aria-hidden="true"></div>
 
       <!-- ================= 视图 1：双掌门户首页 ================= -->
-      <button type="button" class="immersive-return" id="btnLeaveImmersive">退出沉浸</button>
       <section class="view-layer portal-layer is-active" id="viewPortal" aria-label="双掌门户">
 
         <!-- V1 无界星仪天圆弧线装饰（彻底去四方线框） -->
@@ -228,17 +230,14 @@
           <div class="workspace-scroll">
             <div class="ws-stage" id="qimenWorkspaceMount"></div>
           </div>
-          <nav class="ws-arc-dock ws-arc-dock--qimen" id="leftWsNav" aria-label="左掌四器切换">
+          <nav class="ws-arc-dock ws-arc-dock--qimen" id="leftWsNav" aria-label="左掌三器切换">
             <button class="ws-arc-tab is-active" data-left-tab="ziwei" data-folio-index="01" aria-pressed="true">
               <span class="arc-name">紫微经折</span>
             </button>
             <button class="ws-arc-tab" data-left-tab="liuyao" data-folio-index="02" aria-pressed="false">
               <span class="arc-name">纸上六爻</span>
             </button>
-            <button class="ws-arc-tab" data-left-tab="xiaoliuren" data-folio-index="03" aria-pressed="false">
-              <span class="arc-name">掌上小六壬</span>
-            </button>
-            <button class="ws-arc-tab" data-left-tab="face" data-folio-index="04" aria-pressed="false">
+            <button class="ws-arc-tab" data-left-tab="face" data-folio-index="03" aria-pressed="false">
               <span class="arc-name">观面相法</span>
             </button>
 
@@ -396,24 +395,24 @@
 
   <!-- 离线 3D 物理引擎（Three.js + cannon-es）与经典脚本按依赖顺序加载 -->
   <script defer src="js/vendor/three-cannon.js?v=107"></script>
-  <script defer src="js/core/state.js?v=107"></script>
+  <script defer src="js/core/state.js?v=20261212b"></script>
   <script defer src="js/core/soundEngine.js?v=107"></script>
   <script defer src="js/core/otaUpdater.js?v=107"></script>
-  <script defer src="js/core/motionController.js?v=107"></script>
+  <script defer src="js/core/motionController.js?v=126"></script>
   <script defer src="js/core/qimen.js?v=107"></script>
   <script defer src="js/core/liuyao.js?v=107"></script>
   <script defer src="js/core/liuyao3d.js?v=107"></script>
   <script defer src="js/core/maoEngine.js?v=107"></script>
   <script defer src="js/core/apiClient.js?v=107"></script>
-  <script defer src="js/core/facePanel.js?v=119"></script>
+  <script defer src="js/core/facePanel.js?v=20261212b"></script>
   <script defer src="js/core/tarotOrb3d.js?v=122"></script>
   <script defer src="js/core/tarotPanel.js?v=124"></script>
-  <script defer src="js/core/clenchController.js?v=20261213release"></script>
+  <script defer src="js/core/clenchController.js?v=20261212b"></script>
   <script defer src="js/v1/fontsV1.js?v=107"></script>
   <script defer src="js/v1/handTrack.js?v=107"></script>
-  <script defer src="js/v1/mobileAsciiCompass.js?v=20261213release"></script>
-  <script defer src="js/v1/handArtV1.js?v=20261213release"></script>
-  <script defer src="js/app.js?v=20261213release"></script>
-  <script defer src="js/v1/compassStyle.js?v=20261213release"></script>
+  <script defer src="js/v1/mobileAsciiCompass.js?v=20261213default"></script>
+  <script defer src="js/v1/handArtV1.js?v=20261213default"></script>
+  <script defer src="js/app.js?v=20261213default"></script>
+  <script defer src="js/v1/compassStyle.js?v=20261213default"></script>
 </body>
 </html>

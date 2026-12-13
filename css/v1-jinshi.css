@@ -262,6 +262,11 @@ body[data-theme="v1"][data-color-mode="day"] .v1-main-title {
   text-shadow: none;
 }
 
+body[data-theme="v1"][data-color-mode="night"] .v1-main-title {
+  color: #F5EFE2 !important;
+  text-shadow: 0 2px 24px rgba(217, 179, 108, 0.34);
+}
+
 .v1-sub-ganzhi {
   margin-top: 5px;
   font-family: var(--font-kai);
@@ -1144,6 +1149,9 @@ body[data-theme="v1"][data-device="mobile"] .v1-orb-glyph {
   height: 36px;
 }
 
+/* ==========================================================================
+   手机竖屏：取消双手，盘心天池双仪入口 + 底部沉浸式横屏按钮（延用原版素宣金石样式）
+   ========================================================================== */
 .mobile-compass-hub,
 .mobile-immersive-dock,
 .landscape-exit-btn {
@@ -1398,8 +1406,29 @@ body[data-theme="v1"].is-mobile-landscape .charge-badge {
 }
 
 /* 六卷 · 古籍眉栏与双掌题签。印记落定只响应连续相位抵达端点。 */
+body.is-tarot-view #btnImmersiveToggle {display:none}
 #btnPortalCelestial {touch-action:none;user-select:none;cursor:grab}
 #btnPortalCelestial:active {cursor:grabbing}
+body[data-theme="v1"]:where(:not(.is-tarot-view)) .global-topbar :is(.segmented-group,.ctrl-btn--outline,.ctrl-btn.is-active) {
+  background:none; box-shadow:none; border-color:transparent; border-radius:0; backdrop-filter:none;
+}
+body[data-theme="v1"]:where(:not(.is-tarot-view)) .global-topbar .segmented-group {
+  border-bottom:1px solid color-mix(in srgb,var(--v1-ink) 15%,transparent);
+}
+body[data-theme="v1"]:where(:not(.is-tarot-view)) .global-topbar .ctrl-btn.is-active {
+  color:var(--v1-mao); box-shadow:inset 0 -1px currentColor;
+}
+body[data-theme="v1"]:where(:not(.is-tarot-view)) #btnImmersiveToggle {
+  font:12px var(--font-serif); padding:0 7px; min-height:40px; min-width:40px; color:var(--v1-ink-muted);
+}
+body[data-viewport="mobile"]:is(:not([data-section]),[data-section="portal"]) #btnImmersiveToggle {display:none}
+@media (max-width:760px) {
+  body[data-theme="v1"]:where(:not(.is-tarot-view)) .global-topbar {padding-inline:max(var(--safe-left),8px) max(var(--safe-right),8px)}
+  body[data-theme="v1"]:where(:not(.is-tarot-view)) .global-topbar .topbar-brand {display:none}
+  body[data-theme="v1"]:where(:not(.is-tarot-view)) .global-topbar .topbar-controls {width:100%; flex-wrap:nowrap; justify-content:space-between; gap:2px}
+  body[data-theme="v1"]:where(:not(.is-tarot-view)) .global-topbar :is(.topbar-utility-group,.segmented-group) {gap:0; white-space:nowrap}
+  body[data-theme="v1"]:where(:not(.is-tarot-view)) .global-topbar .ctrl-btn {padding-inline:5px; font-size:11px}
+}
 body[data-theme="v1"] .v1-side-plaque {border:0; padding:0; gap:4px}
 .v1-side-plaque--left {--ink-sign:var(--v1-qimen)}
 .v1-side-plaque--right {--ink-sign:var(--v1-mao)}
