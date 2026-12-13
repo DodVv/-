@@ -3052,6 +3052,7 @@
     if (!ApiClient) return;
     strategyUi.loading = true;
     strategyUi.streaming = true;
+    strategyUi.guideReference = null;
     strategyUi.error = '';
     strategyUi.aiText = '';
     strategyUi.reviewFeedback = '';
@@ -3388,19 +3389,22 @@
 
     var rep = strategyUi.report;
 
+    var reference = strategyUi.guideReference;
+    var bridge = strategyUi.bridge;
+    var ribbon = '';
+    if (reference || bridge) {
+      var description = reference
+        ? '<strong>六爻假说参考</strong> · ' + (reference.source.mode === 'llm' ? '模型解读' : '规则解读') +
+          '<div>' + escHtml(reference.statement) + '</div>'
+        : '<strong>左掌来象：</strong>' + escHtml(bridge.label) +
+          '<div style="font-size:11px;opacity:0.78;margin-top:2px;">已作为象意参考融入本次辩证推演</div>';
+      ribbon = '<div class="ws-bridge-ribbon"><div>' + description + '</div>' +
+        (bridge ? '<button class="ws-ghost-btn" id="btnClearBridge" style="padding:4px 8px;font-size:11px;flex-shrink:0;">清除</button>' : '') +
+        '</div>';
+    }
+
     var leftCol =
-      '<div>' +
-      (strategyUi.guideReference
-        ? '<div class="ws-bridge-ribbon"><div><strong>六爻假说参考</strong> · ' +
-          (strategyUi.guideReference.source.mode === 'llm' ? '模型解读' : '规则解读') +
-          '<div>' + escHtml(strategyUi.guideReference.statement) + '</div></div></div>'
-        : '') +
-      (strategyUi.bridge
-        ? '<div class="ws-bridge-ribbon">' +
-          '  <div><strong>左掌来象：</strong>' + escHtml(strategyUi.bridge.label) + '<div style="font-size:11px;opacity:0.78;margin-top:2px;">已作为象意参考融入本次辩证推演</div></div>' +
-          '  <button class="ws-ghost-btn" id="btnClearBridge" style="padding:4px 8px;font-size:11px;">清除</button>' +
-          '</div>'
-        : '') +
+      '<div>' + ribbon +
       '  <div class="mao-input-strip">' +
       '    <div class="mao-input-row">' +
       '      <textarea class="ws-textarea" id="maoQueryInput" rows="3" placeholder="写下当下最卡顿的具体处境，直指主要矛盾…">' +
@@ -3516,6 +3520,7 @@
     if (btnClearBridge) {
       btnClearBridge.addEventListener('click', function () {
         strategyUi.bridge = null;
+        strategyUi.guideReference = null;
         renderStrategyWorkspace();
       });
     }

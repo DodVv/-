@@ -17,7 +17,6 @@ const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 8080);
 const CHART_UPSTREAM = process.env.CHART_UPSTREAM || 'http://127.0.0.1:8787';
 const DIVINE_UPSTREAM = process.env.DIVINE_UPSTREAM || 'http://127.0.0.1:8788';
-const STATIC_SOURCES = ['index.html', 'css', 'js', 'assets'];
 
 const MIME_MAP = {
   '.html': 'text/html; charset=utf-8',
@@ -35,18 +34,6 @@ const MIME_MAP = {
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
 };
-
-function ensureWebRoot() {
-  if (fs.existsSync(WEB_ROOT)) return;
-
-  fs.mkdirSync(WEB_ROOT, { recursive: true });
-  for (const source of STATIC_SOURCES) {
-    const sourcePath = path.join(ROOT, source);
-    if (fs.existsSync(sourcePath)) {
-      fs.cpSync(sourcePath, path.join(WEB_ROOT, source), { recursive: true });
-    }
-  }
-}
 
 function proxyRequest(req, res, targetOrigin) {
   const targetUrl = new URL(req.url || '/', targetOrigin);
@@ -86,7 +73,8 @@ function reject(res, status, message) {
   res.end(message);
 }
 
-ensureWebRoot();
+// 每次启动都按打包白名单刷新 www，构建失败时不提供旧页面。
+await import('./build_web_dist.mjs');
 
 const server = http.createServer((req, res) => {
   const rawUrl = req.url || '/';
