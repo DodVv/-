@@ -84,6 +84,8 @@ function divinationTerms(hint?: StructuredHint): string[] {
     ...(hint.patterns ?? []),
     hint.wuxingJuName ?? '',
     hint.hexagram ?? '',
+    hint.benGuaName ?? '',
+    hint.bianGuaName ?? '',
   ].filter((s) => s.trim().length > 0);
 }
 

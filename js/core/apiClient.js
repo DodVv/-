@@ -1040,6 +1040,7 @@
               out.aiText = interp.text || '';
               out.model = interp.model || '';
               out.cached = !!interp.cached;
+              out.fallbackReason = interp.fallbackReason || null;
               out.guideSeed = interp.guideSeed || null;
             }
             return out;

@@ -137,8 +137,9 @@ export function GuidePanel({
                   : {}),
                 ...(isDivine && seedDivine
                   ? {
-                      source: { endpoint: '/api/divine/interpret' },
-                      structuredHint: { hexagram: seedDivine.hexagram },
+                      ...(seedDivine.source && hypothesisText.trim() === seedDivine.statement
+                        ? { source: seedDivine.source, structuredHint: seedDivine.structuredHint }
+                        : { structuredHint: { hexagram: seedDivine.structuredHint.hexagram } }),
                     }
                   : chart
                     ? {

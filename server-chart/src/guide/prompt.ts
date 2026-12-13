@@ -83,6 +83,7 @@ function buildUser(req: GuideRequest): string {
     lines.push(`来源分支：${h.branch === 'chart' ? '排盘' : '问卦'}`);
     if (h.topic) lines.push(`主题：${String(h.topic)}`);
     lines.push(`原文：${h.statement}`);
+    if (h.source?.divineHash) lines.push(`六爻来源：${h.source.divineHash}（${h.source.mode}）`);
     if (h.source?.model) lines.push(`（该结论由 ${h.source.model} 生成，promptVersion=${h.source.promptVersion ?? '未知'}）`);
     if (h.structuredHint) {
       const hint = h.structuredHint;

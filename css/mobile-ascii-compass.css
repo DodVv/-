@@ -24,19 +24,12 @@ body[data-compass-style="ascii"][data-viewport="mobile"][data-color-mode="night"
  body[data-compass-style="ascii"][data-viewport="mobile"][data-color-mode]:not(.is-mobile-landscape) #viewPortal.is-active #mobileCompassHub {transform:translate(-50%,-50%) scale(.84)}
 }
 
-/* Compact portrait controls. Keep the entry action available to keyboards. */
+/* Compact portrait controls. */
 body[data-viewport="mobile"]:not(.is-mobile-landscape) #viewPortal #mobileImmersiveDock {
   flex-flow: row nowrap;
   align-items: center;
   gap: 16px;
 }
-#viewPortal #mobileImmersiveDock #btnEnterPreview:not(:focus-visible) {
-  position: absolute;
-  clip-path: inset(50%);
-  pointer-events: none;
-  width: 1px;
-  height: 1px;
-  min-height: 0;
-  padding: 0;
-  overflow: hidden;
+#viewPortal #mobileImmersiveDock #btnEnterPreview {
+  pointer-events: auto;
 }

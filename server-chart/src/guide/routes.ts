@@ -31,6 +31,8 @@ const TOPIC_KEYS = Object.keys(TOPIC_LABEL);
 
 // ---- JSON Schema ----
 
+const yaoPosition = { type: 'integer', minimum: 1, maximum: 6 } as const;
+
 const hypothesisSchema = {
   type: 'object',
   required: ['branch', 'statement'],
@@ -46,6 +48,8 @@ const hypothesisSchema = {
       properties: {
         endpoint: { type: 'string' },
         chartHash: { type: 'string' },
+        divineHash: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+        mode: { type: 'string', enum: ['llm', 'rule-only'] },
         promptVersion: { type: 'string' },
         model: { type: 'string' },
       },
@@ -59,6 +63,11 @@ const hypothesisSchema = {
         mainStars: { type: 'array', items: { type: 'string' }, maxItems: 6 },
         patterns: { type: 'array', items: { type: 'string' }, maxItems: 8 },
         hexagram: { type: 'string' },
+        benGuaName: { type: 'string', minLength: 1, maxLength: 16 },
+        bianGuaName: { type: ['string', 'null'], minLength: 1, maxLength: 16 },
+        shiPosition: yaoPosition,
+        yingPosition: yaoPosition,
+        movingPositions: { type: 'array', maxItems: 6, uniqueItems: true, items: yaoPosition },
       },
     },
   },
