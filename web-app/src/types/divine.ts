@@ -123,8 +123,21 @@ export interface DivineInterpretResponse {
     statement: string;
     structuredHint: {
       hexagram: string;
+      benGuaName?: string;
+      bianGuaName?: string | null;
+      shiPosition?: number;
+      yingPosition?: number;
+      movingPositions?: number[];
+    };
+    source?: {
+      endpoint: '/api/divine/interpret';
+      divineHash: string;
+      promptVersion: string;
+      model: string;
+      mode: 'llm' | 'rule-only';
     };
   };
+  fallbackReason?: 'upstream-error' | 'invalid-json' | 'invalid-schema' | 'chart-mismatch' | 'invalid-commentary';
   cached: boolean;
   model: string;
   promptVersion: string;

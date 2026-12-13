@@ -221,14 +221,17 @@ export function buildRuleOnlyGuide(
     },
   };
 
-  // 规则版不应泄漏命理术语到事实栏；此处 hints 未参与 facts 构造，天然满足 S4。
   return res;
 }
 
 export function requestEvidence(req: GuideRequest): ReturnType<typeof extractFacts> {
   const inputs = [req.userQuestion, ...(req.context.historySummary?.map((item) => item.observation) ?? [])];
   const evidence = inputs.map((input) => extractFacts(input ?? ''));
-  const facts = new Map(evidence.flatMap((entry) => entry.facts).map((fact) => [fact.text, fact]));
+  const hint = req.divinationHypothesis?.structuredHint;
+  const names = [hint?.benGuaName, hint?.bianGuaName].filter((name): name is string => Boolean(name));
+  const facts = new Map(evidence.flatMap((entry) => entry.facts)
+    .filter((fact) => !names.some((name) => fact.text.includes(name)))
+    .map((fact) => [fact.text, fact]));
   return {
     facts: [...facts.values()].slice(0, 6),
     inferred: [...new Set(evidence.flatMap((entry) => entry.inferred))].slice(0, 5),

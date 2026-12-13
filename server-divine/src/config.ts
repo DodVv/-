@@ -53,7 +53,6 @@ export function applyDefaultEnvFiles(targetEnv: NodeJS.ProcessEnv = process.env)
   loadDotEnv(resolve(serviceRoot, '../server-chart/.env'), targetEnv, SHARED_CHART_ENV_KEYS);
 }
 
-applyDefaultEnvFiles();
 
 export interface LlmConfig {
   mode: LlmMode;
@@ -83,7 +82,11 @@ function intFromEnv(value: string | undefined, fallback: number): number {
   return Number.isFinite(n) && n > 0 ? Math.trunc(n) : fallback;
 }
 
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+export function loadConfig(env?: NodeJS.ProcessEnv): AppConfig {
+  if (!env) {
+    applyDefaultEnvFiles();
+    env = process.env;
+  }
   const explicitMode = env.LLM_MODE;
   const mode: LlmMode =
     explicitMode === 'deepseek' || explicitMode === 'mock'

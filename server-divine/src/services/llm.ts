@@ -20,7 +20,7 @@ export interface LlmCompletion {
 export interface LlmClient {
   readonly mode: 'mock' | 'deepseek';
   readonly model: string;
-  complete(messages: LlmMessage[], opts?: { maxTokens?: number; temperature?: number }): Promise<LlmCompletion>;
+  complete(messages: LlmMessage[], opts?: { maxTokens?: number; temperature?: number; json?: boolean }): Promise<LlmCompletion>;
 }
 
 class DeepSeekClient implements LlmClient {
@@ -33,7 +33,7 @@ class DeepSeekClient implements LlmClient {
 
   async complete(
     messages: LlmMessage[],
-    opts: { maxTokens?: number; temperature?: number } = {},
+    opts: { maxTokens?: number; temperature?: number; json?: boolean } = {},
   ): Promise<LlmCompletion> {
     const url = `${this.config.baseUrl.replace(/\/+$/, '')}/chat/completions`;
     let res: Response;
@@ -49,6 +49,7 @@ class DeepSeekClient implements LlmClient {
           messages,
           max_tokens: opts.maxTokens ?? this.config.maxTokens,
           temperature: opts.temperature ?? this.config.temperature,
+          ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
           stream: false,
         }),
         signal: AbortSignal.timeout(this.config.timeoutMs),

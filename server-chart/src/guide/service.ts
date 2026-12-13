@@ -49,8 +49,32 @@ export interface GuideDeps {
   config: AppConfig;
 }
 
+/** 校验新版交接内容的一致性。旧客户端仍可传普通假说。 */
+function checkDivineReference(hypothesis: GuideRequest['divinationHypothesis']): void {
+  const source = hypothesis?.source;
+  const hint = hypothesis?.structuredHint;
+  if (!source?.divineHash && !source?.mode && !hint?.benGuaName && hint?.movingPositions === undefined
+    && hint?.bianGuaName === undefined && hint?.shiPosition === undefined && hint?.yingPosition === undefined) return;
+  if (hypothesis?.branch !== 'divine' || source?.endpoint !== '/api/divine/interpret'
+    || !source.divineHash || !source.promptVersion?.trim() || !source.model?.trim() || !source.mode
+    || !hint?.benGuaName || hint.bianGuaName === undefined || !hint.shiPosition || !hint.yingPosition
+    || !hint.movingPositions || Math.abs(hint.shiPosition - hint.yingPosition) !== 3) {
+    throw new BadRequestError('INVALID_DIVINE_REFERENCE', '六爻交接来源或卦象字段不完整');
+  }
+
+  const { benGuaName, bianGuaName, shiPosition, yingPosition, movingPositions } = hint;
+  const hexagram = bianGuaName ? `${benGuaName}之${bianGuaName}` : benGuaName;
+  const movement = movingPositions.length ? `动爻第${movingPositions.join('、')}爻` : '六爻皆静';
+  const summary = `本卦${benGuaName}，${bianGuaName ? `变卦${bianGuaName}` : '无变卦'}，${movement}，世爻第${shiPosition}爻，应爻第${yingPosition}爻。仅作传统文化假说参考。`;
+  if (hint.hexagram !== hexagram || Boolean(bianGuaName) !== Boolean(movingPositions.length)
+    || bianGuaName === benGuaName || hypothesis.statement !== summary) {
+    throw new BadRequestError('INVALID_DIVINE_REFERENCE', '六爻交接摘要和结构化卦象不一致');
+  }
+}
+
 /** 输入净化与拒绝（步骤 1 的前置） */
 export function screenInput(req: GuideRequest): void {
+  checkDivineReference(req.divinationHypothesis);
   const q = req.userQuestion?.trim() ?? '';
   const h = req.divinationHypothesis?.statement?.trim() ?? '';
 
@@ -230,6 +254,7 @@ export async function guide(
   screenInput(req);
 
   const { res } = await generateWithFallback(req, deps);
+  if (req.divinationHypothesis?.source?.divineHash) res.divinationReference = req.divinationHypothesis;
 
   // 方法论说明：服务端生成而非模型生成，保证可复现且不受模型漂移影响。
   // 只返回 surface === 'explain' 的条目，且每条都带 relevance（05 文档 R2）。

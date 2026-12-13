@@ -31,6 +31,8 @@ export interface HypothesisSource {
   endpoint?: string;
   /** /api/chart/interpret 返回的是 chartHash，不是 chartId */
   chartHash?: string;
+  divineHash?: string;
+  mode?: 'llm' | 'rule-only';
   promptVersion?: string;
   model?: string;
 }
@@ -41,6 +43,11 @@ export interface StructuredHint {
   mainStars?: string[];
   patterns?: string[];
   hexagram?: string;
+  benGuaName?: string;
+  bianGuaName?: string | null;
+  shiPosition?: number;
+  yingPosition?: number;
+  movingPositions?: number[];
 }
 
 export interface DivinationHypothesis {
@@ -197,6 +204,7 @@ export interface GuideResponse {
   /** 未持久化的匿名响应为 null */
   guideId: string | null;
   createdAt: string;
+  divinationReference?: DivinationHypothesis;
   analysis: GuideAnalysis;
   actionPlan: ActionPlan;
   tradeoffs?: Tradeoff[];

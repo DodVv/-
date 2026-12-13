@@ -205,6 +205,7 @@
     aiText: '',
     aiError: '',
     guideSeed: null,
+    fallbackReason: null,
     loadingBackend: false,
     requestSeq: 0,
     stage: null,
@@ -245,6 +246,7 @@
     reviewFeedback: '',
     reviewFollowup: null,
     guideMode: null,
+    guideReference: null,
     todayDate: '',
     todayItems: [],
     loadingToday: false,
@@ -2513,6 +2515,16 @@
     var overlayHexEl = document.getElementById('lyOverlayHex');
     var readoutEl = document.getElementById('lyControlReadout');
     var progressEl = document.getElementById('lyProgressText');
+    var interpretLabels = {
+      'invalid-json': '模型回复不是有效 JSON',
+      'invalid-schema': '模型回复缺少约定字段',
+      'chart-mismatch': '模型回复与装卦结果不一致',
+      'invalid-commentary': '模型正文未通过校验',
+      'upstream-error': '模型服务暂不可用'
+    };
+    var seedMode = liuyaoUi.guideSeed && liuyaoUi.guideSeed.source && liuyaoUi.guideSeed.source.mode;
+    var interpretLabel = seedMode === 'llm' ? '模型解读' : seedMode === 'rule-only' ? '规则解读' : '六爻解读';
+    var fallbackNote = interpretLabels[liuyaoUi.fallbackReason];
     var btnOnce = document.getElementById('btnLiuyaoOnce');
     var btnAuto = document.getElementById('btnLiuyaoAuto');
     var count = liuyaoUi.yaos.length;
@@ -2613,7 +2625,7 @@
             (liuyaoUi.loadingBackend
               ? '<div style="margin-top:8px;font-size:12.5px;color:var(--ws-ink-muted);">正在请求 server-divine 京房装卦与 DeepSeek 文化解读…</div>'
               : liuyaoUi.aiText
-                ? '<div style="margin-top:8px;white-space:pre-wrap;line-height:1.65;"><strong>实时断卦解读：</strong>\n' + escHtml(liuyaoUi.aiText) + '</div>'
+                ? '<div style="margin-top:8px;white-space:pre-wrap;line-height:1.65;"><strong>' + escHtml(interpretLabel) + '</strong>' + (fallbackNote ? '（' + escHtml(fallbackNote) + '）' : '') + '\n' + escHtml(liuyaoUi.aiText) + '</div>'
                 : liuyaoUi.aiError
                   ? '<div style="margin-top:8px;font-size:12px;color:var(--ws-cinnabar);">云端大模型解卦暂未返回（' + escHtml(liuyaoUi.aiError) + '），已展示京房装卦与本卦断语。</div>'
                   : '') +
@@ -2635,13 +2647,15 @@
         btnBridgeLy.addEventListener('click', function () {
           if (Sound) Sound.cinnabarSeal();
           var q = (liuyaoUi.question || '').trim() || ('围绕所卜【' + res.title + '】，请帮我梳理当下主要矛盾与第一步行动');
-          var liveStmt = (liuyaoUi.guideSeed && liuyaoUi.guideSeed.statement) || liuyaoUi.aiText || res.summary;
-          var liveHex = (liuyaoUi.guideSeed && liuyaoUi.guideSeed.structuredHint && liuyaoUi.guideSeed.structuredHint.hexagram) || res.title;
+          var seed = liuyaoUi.guideSeed;
+          var liveStmt = (seed && seed.statement) || res.summary;
+          var liveHex = (seed && seed.structuredHint && seed.structuredHint.hexagram) || res.title;
           strategyUi.bridge = {
             label: '六爻卦象 · ' + liveHex,
             branch: 'divine',
             statement: String(liveStmt || res.summary).slice(0, 1180),
-            structuredHint: { hexagram: liveHex }
+            source: seed && seed.source,
+            structuredHint: (seed && seed.structuredHint) || { hexagram: liveHex }
           };
           strategyUi.tab = 'ask';
           strategyUi.customQuery = q;
@@ -2665,6 +2679,7 @@
     liuyaoUi.aiText = '';
     liuyaoUi.aiError = '';
     liuyaoUi.guideSeed = null;
+    liuyaoUi.fallbackReason = null;
 
     if (ApiClient && ApiClient.divineLiuyao && ApiClient.getConfig().mode === 'live') {
       liuyaoUi.loadingBackend = true;
@@ -2685,6 +2700,7 @@
           liuyaoUi.aiText = r.aiText || '';
           liuyaoUi.aiError = r.aiError || '';
           liuyaoUi.guideSeed = r.guideSeed || null;
+          liuyaoUi.fallbackReason = r.fallbackReason || null;
         } else {
           liuyaoUi.sourceLabel = '本地六十四卦（后端未连通）';
         }
@@ -2838,6 +2854,7 @@
         liuyaoUi.aiText = '';
         liuyaoUi.aiError = '';
         liuyaoUi.guideSeed = null;
+        liuyaoUi.fallbackReason = null;
         liuyaoUi.loadingBackend = false;
         liuyaoUi.sourceLabel = '本地六十四卦';
         if (liuyaoUi.stage) liuyaoUi.stage.setSettled(null);
@@ -3089,6 +3106,7 @@
       strategyUi.aiText = res.aiText || strategyUi.aiText;
       strategyUi.source = res.source || 'mock';
       strategyUi.guideMode = res.meta && res.meta.mode || null;
+      strategyUi.guideReference = res.rawGuide && res.rawGuide.divinationReference || null;
       strategyUi.guideId = res.guideId || null;
       strategyUi.methodologyNotes = Array.isArray(res.methodologyNotes) ? res.methodologyNotes : [];
       strategyUi.loading = false;
@@ -3157,6 +3175,8 @@
       strategyUi.guideId = data.guideId || id;
       strategyUi.source = 'live';
       strategyUi.guideMode = mapped.meta && mapped.meta.mode || null;
+      strategyUi.guideReference = data.divinationReference || null;
+      strategyUi.bridge = null;
       strategyUi.reviewFollowup = null;
       strategyUi.reviewNote = '';
       strategyUi.methodologyNotes = Array.isArray(mapped.methodologyNotes) ? mapped.methodologyNotes : [];
@@ -3370,6 +3390,11 @@
 
     var leftCol =
       '<div>' +
+      (strategyUi.guideReference
+        ? '<div class="ws-bridge-ribbon"><div><strong>六爻假说参考</strong> · ' +
+          (strategyUi.guideReference.source.mode === 'llm' ? '模型解读' : '规则解读') +
+          '<div>' + escHtml(strategyUi.guideReference.statement) + '</div></div></div>'
+        : '') +
       (strategyUi.bridge
         ? '<div class="ws-bridge-ribbon">' +
           '  <div><strong>左掌来象：</strong>' + escHtml(strategyUi.bridge.label) + '<div style="font-size:11px;opacity:0.78;margin-top:2px;">已作为象意参考融入本次辩证推演</div></div>' +
@@ -4122,7 +4147,7 @@
   if (ApiClient && ApiClient.getConfig().mode === 'live') {
     ApiClient.checkHealth().then(function (r) {
       if (apiModeLabel) {
-        apiModeLabel.textContent = r.ok ? '在线 · DeepSeek' : 'Live（离线）';
+        apiModeLabel.textContent = r.ok ? '在线后端' : 'Live（离线）';
       }
       if (apiHealthStatus && r.ok) {
         apiHealthStatus.className = 'api-status-pill is-ok';

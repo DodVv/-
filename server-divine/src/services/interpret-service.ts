@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import type { LiuyaoChart } from '../../lib/liuyao/types';
 import type { AppConfig } from '../config';
 import type { DivineInterpretationRecord, Repo } from '../repo/types';
 import type { LlmClient, LlmUsage } from './llm';
 
-export const DIVINE_PROMPT_VERSION = 'liuyao-interpret-v2';
+export const DIVINE_PROMPT_VERSION = 'liuyao-interpret-v4';
 
 export function divineFingerprint(chart: LiuyaoChart): unknown {
   return {
@@ -48,24 +49,18 @@ function formatLinesText(chart: LiuyaoChart): string {
 
 export function buildDivinePrompt(chart: LiuyaoChart): { system: string; user: string } {
   const system = [
-    '你是一位懂六爻纳甲、但擅长用日常大白话帮普通人看懂卦象的讲解顾问。',
-    '【核心约束】',
-    '1. 事实严谨：所有判断必须严格依据下方给定的「本卦、变卦、六爻装卦与规则骨架」，绝不编造不存在的动爻、世应、伏神或干支，不推翻规则引擎给出的趋势结论。',
-    '2. 说人话、去术语化：',
-    '   - 你的读者不是专业易学研究者，不要直接甩出一串「世应相克」「月破日冲」「旬空化回头克」「进神退神」等黑话。',
-    '   - 挑最关键的 2–3 个卦象信号来讲，每次提到必要术语（如动爻、世爻、用神、旬空）时，必须紧跟一句大白话说明它在眼下这件事里意味着什么（例如：“代表事情本身的爻暂时落空，通俗讲就是这事眼下还没完全落定，先别急着下结论”）。',
-    '3. 去 AI 味、自然真诚：',
-    '   - 像一位稳重懂行的朋友当面聊，多用短句，直奔重点，不要端架子或灌鸡汤。',
-    '   - 严禁使用「综上所述」「总而言之」「值得注意的是」「需要指出的是」「从某种意义上讲」「与此同时」「底层逻辑」「赋能」「抓手」等 AI 套话。',
-    '4. 合规边界：禁用「必然」「一定会」「绝对」「保证」等绝对化断语；不提供医疗诊断、投资买卖、赌博或替用户拍板人生决策。',
-    '5. 统一纯文本格式（严禁输出 ###、**加粗**、--- 分隔线或多余表情符号，总字数控制在 300–500 字）：',
-    '   【先说结论】用 2–3 句大白话直接回答用户问的事整体偏顺还是有阻力、当下该快还是该稳（80 字以内）。',
-    '   【卦象怎么看】分 2–3 点（用 1. 2. 3. 编号），把本卦/变卦及关键动爻翻译成通俗的现实局面。',
-    '   【眼下怎么应对】分 2–3 条（用 1. 2. 3. 编号），给出具体实在的节奏提醒与应对做法。',
+    '你是一位懂六爻纳甲的传统文化讲解者，用普通人听得懂的话解释卦象。',
+    '只输出一个 JSON 对象，且只能有 chartFacts 和 commentary 两个键。不要加 Markdown 围栏或额外文字。',
+    'chartFacts 逐项原样复制下方校验字段，保留 null、数字和数组的原始类型。静卦的 movingPositions 原样保留为 []，不补动爻。',
+    '盘面信息只写在 chartFacts。commentary 不复述卦名、爻位、世应、盘面术语或这些说法的变体。',
+    'commentary 不超过 600 字，用日常短句写一个可以观察的假设和一个核实动作。按「如果……，先核实……，再……」组织，不编造用户的现实情况，也不作确定预测。',
+    'commentary 正例：如果项目刚开始就卡住，先向负责人确认哪一步的交付要求没对齐，再决定改哪一处。只参考写法，根据本次问题另写，不照抄示例情节。',
+    '把卦象作为传统文化参考。禁用「必然」「一定会」「绝对」「保证」等断言，不提供医疗诊断、投资买卖、赌博或替人拍板的建议。',
   ].join('\n');
 
   const user = [
     `所问事项：${chart.question}`,
+    `校验字段（chartFacts）：${JSON.stringify(chartFacts(chart))}`,
     `起卦方式：${chart.method === 'time' ? '时间起卦' : '手摇铜钱起卦'}`,
     `起卦历法：${chart.calendar.solarText}（${chart.calendar.lunarText}）`,
     `四柱与旬空：${chart.calendar.fourPillars.year}年 ${chart.calendar.fourPillars.month}月 ${chart.calendar.fourPillars.day}日 ${chart.calendar.fourPillars.hour}时（日旬空：${chart.calendar.xunKong.join('')}）`,
@@ -100,18 +95,65 @@ export interface DivineInterpretBasis {
   highlights: string[];
 }
 
+function chartFacts(chart: LiuyaoChart) {
+  return {
+    benGuaName: chart.benGua.name,
+    bianGuaName: chart.bianGua?.name ?? null,
+    shiPosition: chart.benGua.shiPosition,
+    yingPosition: chart.benGua.yingPosition,
+    movingPositions: chart.analysis.movingPositions,
+  };
+}
+
+type ChartFacts = ReturnType<typeof chartFacts>;
+type InterpretationMode = 'llm' | 'rule-only';
+
+export type DivineFallbackReason = 'upstream-error' | 'invalid-json' | 'invalid-schema' | 'chart-mismatch' | 'invalid-commentary';
+
+function checkedCommentary(text: string, facts: ChartFacts): { text: string } | { reason: DivineFallbackReason } {
+  const json = text.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1');
+  let result: unknown;
+  try {
+    result = JSON.parse(json);
+  } catch {
+    return { reason: 'invalid-json' };
+  }
+  if (!result || typeof result !== 'object' || !('chartFacts' in result) || !('commentary' in result)
+    || typeof result.commentary !== 'string') return { reason: 'invalid-schema' };
+  const reported = result.chartFacts as Partial<ChartFacts> | null;
+  if (!reported || typeof reported.benGuaName !== 'string'
+    || (reported.bianGuaName !== null && typeof reported.bianGuaName !== 'string')
+    || !Number.isInteger(reported.shiPosition) || !Number.isInteger(reported.yingPosition)
+    || !Array.isArray(reported.movingPositions) || !reported.movingPositions.every(Number.isInteger)) {
+    return { reason: 'invalid-schema' };
+  }
+  if (!isDeepStrictEqual(reported, facts)) return { reason: 'chart-mismatch' };
+  const content = result.commentary.trim();
+  const chartDetails = /本卦|变卦|动爻|世爻|应爻|[初上六九一二三四五1-6]爻|世应|伏神|用神|纳甲|干支|日辰|月建|旬空|必然|一定会|绝对/;
+  if (!content || content.length > 600 || chartDetails.test(content)
+    || content.includes(facts.benGuaName) || (facts.bianGuaName && content.includes(facts.bianGuaName))) {
+    return { reason: 'invalid-commentary' };
+  }
+  return { text: content };
+}
+
 export interface DivineInterpretResult {
   divineHash: string;
   text: string;
   basis: DivineInterpretBasis;
-  /** 可直接传给 server-chart POST /api/guide 的 divinationHypothesis 骨架 */
   guideSeed: {
     branch: 'divine';
     statement: string;
-    structuredHint: {
-      hexagram: string;
+    structuredHint: ChartFacts & { hexagram: string };
+    source: {
+      endpoint: '/api/divine/interpret';
+      divineHash: string;
+      promptVersion: string;
+      model: string;
+      mode: InterpretationMode;
     };
   };
+  fallbackReason?: DivineFallbackReason;
   cached: boolean;
   model: string;
   promptVersion: string;
@@ -126,76 +168,77 @@ async function doInterpretDivine(
   deps: { repo: Repo; llm: LlmClient; config: AppConfig; refresh?: boolean },
 ): Promise<DivineInterpretResult> {
   const hash = divineHash(chart);
+  const facts = chartFacts(chart);
   const basis: DivineInterpretBasis = {
-    benGuaName: chart.benGua.name,
-    bianGuaName: chart.bianGua?.name ?? null,
+    ...facts,
     palace: `${chart.benGua.palaceName}·${chart.benGua.rank}`,
-    shiPosition: chart.benGua.shiPosition,
-    yingPosition: chart.benGua.yingPosition,
     monthBranch: chart.calendar.monthBranch,
     dayGanZhi: `${chart.calendar.dayStem}${chart.calendar.dayBranch}`,
     xunKong: chart.calendar.xunKong,
-    movingPositions: chart.analysis.movingPositions,
     recommendedYongShen: chart.analysis.recommendedYongShen,
     trendTag: chart.analysis.trendTag,
     highlights: chart.analysis.highlights,
   };
-
-  const hexagramSummary = chart.bianGua
-    ? `${chart.benGua.name}之${chart.bianGua.name}`
-    : chart.benGua.name;
-
-  if (deps.config.interpretCache && !deps.refresh) {
-    const cached = await deps.repo.getInterpretation(hash, deps.llm.model, DIVINE_PROMPT_VERSION);
-    if (cached) {
-      return {
-        divineHash: hash,
-        text: cached.text,
-        basis,
-        guideSeed: {
-          branch: 'divine',
-          statement: cached.text,
-          structuredHint: { hexagram: hexagramSummary },
-        },
-        cached: true,
-        model: cached.model,
-        promptVersion: cached.promptVersion,
-        createdAt: cached.createdAt,
-      };
-    }
-  }
-
-  const prompt = buildDivinePrompt(chart);
-  const completion = await deps.llm.complete([
-    { role: 'system', content: prompt.system },
-    { role: 'user', content: prompt.user },
-  ]);
-
-  const record: DivineInterpretationRecord = {
-    id: randomUUID(),
+  const hexagram = facts.bianGuaName ? `${facts.benGuaName}之${facts.bianGuaName}` : facts.benGuaName;
+  const movement = facts.movingPositions.length ? `动爻第${facts.movingPositions.join('、')}爻` : '六爻皆静';
+  const statement = `本卦${facts.benGuaName}，${facts.bianGuaName ? `变卦${facts.bianGuaName}` : '无变卦'}，${movement}，世爻第${facts.shiPosition}爻，应爻第${facts.yingPosition}爻。仅作传统文化假说参考。`;
+  const result = (
+    text: string, mode: InterpretationMode, model: string, cached: boolean, createdAt: string, usage?: LlmUsage,
+    fallbackReason?: DivineFallbackReason,
+  ): DivineInterpretResult => ({
     divineHash: hash,
-    model: deps.llm.model,
-    promptVersion: DIVINE_PROMPT_VERSION,
-    text: completion.text,
-    createdAt: new Date().toISOString(),
-  };
-  await deps.repo.saveInterpretation(record);
-
-  return {
-    divineHash: hash,
-    text: record.text,
+    text,
     basis,
     guideSeed: {
       branch: 'divine',
-      statement: record.text,
-      structuredHint: { hexagram: hexagramSummary },
+      statement,
+      structuredHint: { hexagram, ...facts },
+      source: { endpoint: '/api/divine/interpret', divineHash: hash, promptVersion: DIVINE_PROMPT_VERSION, model, mode },
     },
-    cached: false,
-    model: record.model,
-    promptVersion: record.promptVersion,
-    usage: completion.usage,
-    createdAt: record.createdAt,
-  };
+    cached,
+    model,
+    promptVersion: DIVINE_PROMPT_VERSION,
+    createdAt,
+    usage,
+    fallbackReason,
+  });
+  const mode = deps.llm.mode === 'mock' ? 'rule-only' : 'llm';
+  const cacheModel = mode === 'rule-only' ? 'rule-only' : deps.llm.model;
+  if (deps.config.interpretCache && !deps.refresh) {
+    const cached = await deps.repo.getInterpretation(hash, cacheModel, DIVINE_PROMPT_VERSION);
+    if (cached) return result(cached.text, mode, cached.model, true, cached.createdAt);
+  }
+
+  const createdAt = new Date().toISOString();
+  const ruleText = [statement, ...basis.highlights].join('\n');
+  let text = ruleText;
+  let usage: LlmUsage | undefined;
+  const fallback = (reason: DivineFallbackReason) => result(ruleText, 'rule-only', 'rule-only', false, createdAt, undefined, reason);
+  if (mode === 'llm') {
+    const prompt = buildDivinePrompt(chart);
+    try {
+      const completion = await deps.llm.complete([
+        { role: 'system', content: prompt.system },
+        { role: 'user', content: prompt.user },
+      ], { json: true });
+      const commentary = checkedCommentary(completion.text, facts);
+      if ('reason' in commentary) return fallback(commentary.reason);
+      text = `${statement}\n\n${commentary.text}`;
+      usage = completion.usage;
+    } catch {
+      return fallback('upstream-error');
+    }
+  }
+
+  if (deps.config.interpretCache) {
+    const record: DivineInterpretationRecord = {
+      id: randomUUID(), divineHash: hash, model: cacheModel,
+      promptVersion: DIVINE_PROMPT_VERSION, text, createdAt,
+    };
+    await deps.repo.saveInterpretation(record);
+  }
+  return result(text, mode, cacheModel, false, createdAt, usage);
+
 }
 
 export async function interpretDivine(

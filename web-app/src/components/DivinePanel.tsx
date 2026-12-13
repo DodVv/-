@@ -24,16 +24,19 @@ import type {
   YaoThrowValue,
 } from '../types/divine';
 
-export interface DivineGuidePayload {
-  branch: 'divine';
-  question: string;
-  statement: string;
-  hexagram: string;
-}
+export type DivineGuidePayload = DivineInterpretResponse['guideSeed'] & { question: string };
 
 interface DivinePanelProps {
   onSendToGuide: (payload: DivineGuidePayload) => void;
 }
+
+const FALLBACK_LABELS = {
+  'upstream-error': '模型服务暂不可用',
+  'invalid-json': '模型回复不是有效 JSON',
+  'invalid-schema': '模型回复缺少约定字段',
+  'chart-mismatch': '模型回复与装卦结果不一致',
+  'invalid-commentary': '模型正文未通过校验',
+};
 
 const QUESTION_PRESETS = [
   '近期技术项目推进与协作节奏如何？',
@@ -740,7 +743,9 @@ export function DivinePanel({ onSendToGuide }: DivinePanelProps) {
                   {interpret.basis.bianGuaName ? ` → ${interpret.basis.bianGuaName}` : ''}
                 </span>
                 <span className="meta-pill">
-                  <Database size={14} /> {interpret.model} · {interpret.cached ? '命中缓存' : '实时生成'}
+                  <Database size={14} /> {interpret.guideSeed.source?.mode === 'rule-only' ? '规则解读' : `模型解读 · ${interpret.model}`}
+                  {interpret.fallbackReason && ` · ${FALLBACK_LABELS[interpret.fallbackReason]}`}
+                  {interpret.cached && ' · 命中缓存'}
                 </span>
                 {interpret.usage && (
                   <span className="meta-pill">
@@ -760,10 +765,8 @@ export function DivinePanel({ onSendToGuide }: DivinePanelProps) {
                   className="btn-secondary"
                   onClick={() =>
                     onSendToGuide({
-                      branch: 'divine',
+                      ...interpret.guideSeed,
                       question: chart.question,
-                      statement: interpret.guideSeed.statement,
-                      hexagram: interpret.guideSeed.structuredHint.hexagram,
                     })
                   }
                 >
