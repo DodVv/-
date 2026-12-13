@@ -105,6 +105,8 @@ jobs:
     needs: build-ota
     if: needs.build-ota.outputs.build_native == 'true'
     runs-on: ubuntu-latest
+    outputs:
+      signed: ${{ steps.signing.outputs.signed }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -130,13 +132,63 @@ jobs:
           fi
           npx cap sync android
 
+      # 正式签名材料只从仓库 Secrets 读取，绝不落进 Git 历史。
+      # 缺 Secret 时不构建「伪正式包」：只出调试包留作 CI 冒烟，不随 Release 分发。
+      - name: Prepare release signing material
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+              "$RUNNER_TEMP/release.keystore" "$ANDROID_KEYSTORE_PASSWORD" \
+              "$ANDROID_KEYSTORE_ALIAS" "${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}" \
+              > android/key.properties
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "已加载正式签名密钥，将构建已签名 release APK。"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::未配置 ANDROID_KEYSTORE_BASE64，本次只构建调试包且不随 Release 分发。"
+          fi
+
       - name: Assemble Android APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
           mkdir -p ../release-artifacts
-          cp app/build/outputs/apk/debug/app-debug.apk "../release-artifacts/zhangzhongqiankun-v${{ needs.build-ota.outputs.version }}-android.apk"
+          VER="${{ needs.build-ota.outputs.version }}"
+          if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
+            ./gradlew assembleRelease
+            APK=app/build/outputs/apk/release/app-release.apk
+            OUT="../release-artifacts/zhangzhongqiankun-v${VER}-android.apk"
+          else
+            ./gradlew assembleDebug
+            APK=app/build/outputs/apk/debug/app-debug.apk
+            OUT="../release-artifacts/zhangzhongqiankun-v${VER}-android-debug.apk"
+          fi
+          cp "$APK" "$OUT"
+          echo "built: $OUT"
+
+      - name: Verify Android APK (package / version / signer)
+        run: |
+          set -euo pipefail
+          APK=$(ls release-artifacts/*.apk | head -n 1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)
+          echo "== badging =="
+          "$BT/aapt" dump badging "$APK" | grep -E "^package:|^application-label:" || true
+          echo "== signer =="
+          "$BT/apksigner" verify --print-certs "$APK" | grep -E "Signer #1 certificate (DN|SHA-256)" || true
+          if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
+            if "$BT/apksigner" verify --print-certs "$APK" | grep -q "CN=Android Debug"; then
+              echo "::error::release 包竟然是调试证书签名"
+              exit 1
+            fi
+            echo "签名校验通过：非调试证书。"
+          fi
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
@@ -203,6 +255,21 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/App.app Payload/
           zip -r "../../release-artifacts/zhangzhongqiankun-v${{ needs.build-ota.outputs.version }}-ios-unsigned.ipa" Payload
 
+      - name: Verify iOS build (version / embedded web assets)
+        run: |
+          set -euo pipefail
+          PLIST=ios/App/build/Build/Products/Release-iphoneos/App.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$PLIST"
+          APP_HTML=ios/App/build/Build/Products/Release-iphoneos/App.app/public/index.html
+          WEB_HTML=www/index.html
+          if [ -f "$APP_HTML" ] && [ -f "$WEB_HTML" ]; then
+            echo "bundle index.html: $(shasum -a 256 "$APP_HTML" | cut -d' ' -f1)"
+            echo "www    index.html: $(shasum -a 256 "$WEB_HTML" | cut -d' ' -f1)"
+            cmp -s "$APP_HTML" "$WEB_HTML" && echo "内置前端与源码构建产物一致" || { echo "::error::内置前端与 www 不一致"; exit 1; }
+          fi
+
       - name: Upload iOS IPA artifact
         uses: actions/upload-artifact@v4
         with:
@@ -228,6 +295,29 @@ jobs:
           path: dist-release
           merge-multiple: true
 
+      # 只发布「可正式分发」的资产：有正式签名的 APK、无签名 IPA、前端包与清单。
+      # 调试签名的 APK 一律不挂到 Release 上，避免被当成正式安装包。
+      - name: Compute release assets
+        id: assets
+        run: |
+          APK_READY=0
+          if compgen -G "dist-release/*-android.apk" > /dev/null; then APK_READY=1; fi
+          IPA_READY=0
+          if compgen -G "dist-release/*.ipa" > /dev/null; then IPA_READY=1; fi
+          {
+            echo "files<<RELEASE_ASSETS_EOF"
+            echo "dist-release/*-web.zip"
+            echo "dist-release/www-bundle.zip"
+            echo "dist-release/manifest.json"
+            if [ "$APK_READY" = "1" ]; then echo "dist-release/*-android.apk"; fi
+            if [ "$IPA_READY" = "1" ]; then echo "dist-release/*.ipa"; fi
+            echo "RELEASE_ASSETS_EOF"
+          } >> "$GITHUB_OUTPUT"
+          if [ "$APK_READY" = "0" ]; then
+            echo "::warning::本次没有正式签名的 Android 包，Release 不包含 APK"
+          fi
+          cat "$GITHUB_OUTPUT"
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -239,18 +329,25 @@ jobs:
 
             ### 安装与热更新说明
             - **网页版（浏览器直接体验）**：<https://dodvv.github.io/-/> 已部署，打开即用（纯前端，需在页面内填写后端地址才能排盘/解卦）；也可下载 `zhangzhongqiankun-*-web.zip` 自行部署。
-            - **安卓手机**：直接下载 `zhangzhongqiankun-*-android.apk` 安装。
+            - **安卓手机**：下载 `zhangzhongqiankun-*-android.apk` 安装。**若本页资产中没有 APK**，说明正式签名密钥尚未配置，本次未发布安卓包（调试签名的包不对外分发）。
             - **苹果 iPhone**：下载 `zhangzhongqiankun-*-ios-unsigned.ipa`，通过 **巨魔 TrollStore / AltStore / Sideloadly / 自签证书** 安装。
             - **后续前端样式升级**：无需重装 APK/IPA，在 App 顶栏点击「系统」→「检查并一键热更新」即可秒级热更 `www-bundle.zip`！
-          files: |
-            dist-release/*.apk
-            dist-release/*.ipa
-            dist-release/*-web.zip
-            dist-release/www-bundle.zip
-            dist-release/manifest.json
+          files: ${{ steps.assets.outputs.files }}
 
       - name: Sync ota/manifest.json to main branch
+        id: sync
         run: |
+          NEW_VERSION="${{ needs.build-ota.outputs.version }}"
+          LIVE_VERSION="0.0.0"
+          if [ -f ota/manifest.json ]; then
+            LIVE_VERSION=$(python3 -c "import json;print(json.load(open('ota/manifest.json', encoding='utf-8')).get('version','0.0.0'))" 2>/dev/null || echo "0.0.0")
+          fi
+          NEWEST=$(printf '%s\n%s\n' "$LIVE_VERSION" "$NEW_VERSION" | sort -V | tail -n 1)
+          if [ "$NEWEST" != "$NEW_VERSION" ]; then
+            echo "main 上的 OTA 清单已是 $LIVE_VERSION，比本次 $NEW_VERSION 新；跳过回写，避免覆盖热更新回滚线上版本。"
+            echo "updated=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           mkdir -p ota
           cp dist-release/manifest.json ota/manifest.json
           git config user.name "github-actions[bot]"
@@ -259,12 +356,16 @@ jobs:
           if ! git diff --cached --quiet; then
             git commit -m "chore(ota): publish manifest for ${{ needs.build-ota.outputs.tag }}"
             git push origin HEAD:main
+            echo "updated=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "updated=false" >> "$GITHUB_OUTPUT"
           fi
 
       # 关键：用 GITHUB_TOKEN 推送的提交不会触发新的工作流（GitHub 防递归机制），
       # 因此上面的 manifest 提交无法自动触发 Pages 重建，会导致线上站点落后一个版本。
       # 这里显式 dispatch 一次 Pages 工作流来补齐。
       - name: Trigger Pages rebuild after manifest update
+        if: steps.sync.outputs.updated == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
