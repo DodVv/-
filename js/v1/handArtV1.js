@@ -1961,7 +1961,10 @@
     var accentRgb = isLeft ? pal.ringCyan : pal.ringCinnabar;
     var cinnRgb = pal.ringCinnabar;
 
-    if (state.view === 'portal' && state.viewport === 'wide' && ZQK.MobileAsciiCompass) {
+    // 宽屏与手机沉浸横屏都使用字符罗盘手掌，保持「沉浸模式双手即 ASCII 罗盘」的一致语汇。
+    var asciiPalms = state.view === 'portal' && ZQK.MobileAsciiCompass &&
+      (state.viewport === 'wide' || (state.viewport === 'mobile' && state.mobileLandscape));
+    if (asciiPalms) {
       var focusWeight = isLeft ? 1 - state.domainMorph : state.domainMorph;
       ctx.save();
       ctx.translate(cx, cy);

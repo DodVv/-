@@ -3705,6 +3705,11 @@
   }
 
   // 题签只选预览；显式入局或双击题签才进入工作台。
+  // 注意：触摸设备（iOS WebKit / Android Chrome）合成的 click 事件 detail 恒为 1，
+  // 且 iOS 的 click 存在约 300ms 延迟，双击不能在 click 上计时；改用 pointerup 的
+  // 实际抬手时间判定，鼠标仍沿用原生 detail>=2 语义。
+  var DOMAIN_DOUBLE_TAP_MS = 450;
+  var lastDomainTap = { side: '', at: 0 };
   var domainIdleAt = performance.now();
   var domainPressed = false;
   var domainHover = false;
@@ -3734,9 +3739,23 @@
       if (e.pointerType !== 'touch') { domainHover = true; State.data.mobileCompassHover = side; }
     });
     btn.addEventListener('pointerleave', function() { domainHover = false; State.data.mobileCompassHover = null; touchDomain(); });
+    // 触屏双击：在 pointerup 上计时，绕开 iOS click 延迟。
+    btn.addEventListener('pointerup', function(e) {
+      if (e.pointerType !== 'touch' || (e.button && e.button !== 0)) return;
+      if (State.data.view !== 'portal') return;
+      var now = performance.now();
+      if (lastDomainTap.side === side && now - lastDomainTap.at <= DOMAIN_DOUBLE_TAP_MS) {
+        lastDomainTap.side = '';
+        lastDomainTap.at = 0;
+        enterDomain(side);
+        return;
+      }
+      lastDomainTap.side = side;
+      lastDomainTap.at = now;
+    });
     btn.addEventListener('click', function(e) {
       setDomain(side);
-      if (e.detail === 2) enterDomain(side);
+      if (e.detail >= 2) enterDomain(side);
     });
   });
   entryButton.addEventListener('click', function(){ enterDomain(State.data.previewDomain === 'wence' ? 'right' : 'left'); });
