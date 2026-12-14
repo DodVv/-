@@ -1,0 +1,361 @@
+/* ==========================================================================
+   算了 · 16秒一镜到底文字宇宙启动动画（桌面宽屏展陈优先，全端自适应）
+   - WebGL 高密度文字材质 + 2K 真实双掌雕塑 + 天道之瞳 + 晓日光柱 + 星莲虫洞
+   - 极白高潮无缝化宣/落砚，100% 像素级衔接首页双掌与「算了」
+   ========================================================================== */
+
+.splash-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: auto;
+  overflow: hidden;
+  opacity: 1;
+  background: #050406;
+  transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+.splash-overlay.is-handoff {
+  pointer-events: none;
+  background: transparent;
+}
+
+.splash-overlay.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.splash-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* 播片期间编排首页 DOM 与顶栏的电影级隐退与丝滑回归 */
+body.is-splash-playing .global-topbar,
+body.is-splash-playing #viewPortal .v1-center-crest,
+body.is-splash-playing #viewPortal #mobileCompassHub,
+body.is-splash-playing #viewPortal #mobileImmersiveDock,
+body.is-splash-playing #viewPortal #btnPortalCelestial,
+body.is-splash-playing #viewPortal .v1-side-plaque,
+body.is-splash-playing #viewPortal .v1-bottom-tip {
+  transition: opacity 0.95s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 1.05s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 阶段 intro：全画幅纯净影院态，彻底隐匿顶栏与首页浮层 */
+body.is-splash-playing[data-splash-stage="intro"] .global-topbar {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  transition: none !important;
+}
+
+body.is-splash-playing[data-splash-stage="intro"] #viewPortal .v1-center-crest,
+body.is-splash-playing[data-splash-stage="intro"] #viewPortal #mobileCompassHub,
+body.is-splash-playing[data-splash-stage="intro"] #viewPortal #mobileImmersiveDock,
+body.is-splash-playing[data-splash-stage="intro"] #viewPortal #btnPortalCelestial,
+body.is-splash-playing[data-splash-stage="intro"] #viewPortal .v1-side-plaque,
+body.is-splash-playing[data-splash-stage="intro"] #viewPortal .v1-bottom-tip {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+body.is-splash-playing[data-splash-stage="intro"] #viewPortal .v1-center-crest {
+  transform: translateX(-50%) translateY(-8px) scale(0.98);
+}
+
+/* 阶段 crest（14.0s）：极白化宣瞬间，中轴「算了」率先沉稳落定 */
+body.is-splash-playing[data-splash-stage="crest"] .global-topbar {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+body.is-splash-playing[data-splash-stage="crest"] #viewPortal .v1-center-crest {
+  opacity: 1 !important;
+  transform: translateX(-50%) translateY(0) scale(1);
+}
+
+body.is-splash-playing[data-splash-stage="crest"] #viewPortal #mobileCompassHub,
+body.is-splash-playing[data-splash-stage="crest"] #viewPortal #mobileImmersiveDock,
+body.is-splash-playing[data-splash-stage="crest"] #viewPortal #btnPortalCelestial,
+body.is-splash-playing[data-splash-stage="crest"] #viewPortal .v1-side-plaque,
+body.is-splash-playing[data-splash-stage="crest"] #viewPortal .v1-bottom-tip {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* 阶段 handoff（14.7s）：顶栏、左右题签、日月星仪与双掌完全接棒 */
+body.is-splash-playing[data-splash-stage="handoff"] .global-topbar,
+body.is-splash-playing[data-splash-stage="handoff"] #viewPortal .v1-center-crest,
+body.is-splash-playing[data-splash-stage="handoff"] #viewPortal #mobileCompassHub,
+body.is-splash-playing[data-splash-stage="handoff"] #viewPortal #mobileImmersiveDock,
+body.is-splash-playing[data-splash-stage="handoff"] #viewPortal #btnPortalCelestial,
+body.is-splash-playing[data-splash-stage="handoff"] #viewPortal .v1-side-plaque,
+body.is-splash-playing[data-splash-stage="handoff"] #viewPortal .v1-bottom-tip {
+  opacity: 1 !important;
+  visibility: visible;
+}
+
+/* 电影感极简 HUD：仅右上角声画/跳过按钮 + 底部极细电影字幕 + 2px 进度丝线 */
+.splash-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(22px, calc(var(--safe-top, 0px) + 16px)) max(26px, 2.4vw) max(26px, calc(var(--safe-bottom, 0px) + 18px));
+  transition: opacity 0.5s ease;
+}
+
+.splash-overlay.is-handoff .splash-hud {
+  opacity: 0;
+}
+
+.splash-hud-top {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.splash-ctrl-btn {
+  pointer-events: auto;
+  appearance: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-serif);
+  font-size: 11.5px;
+  letter-spacing: 0.16em;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(250, 246, 238, 0.28);
+  background: rgba(8, 7, 10, 0.48);
+  color: rgba(250, 246, 238, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: opacity 0.22s ease, transform 0.22s ease, color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.splash-ctrl-btn:hover {
+  opacity: 1;
+  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.56);
+  background: rgba(18, 14, 18, 0.68);
+}
+
+.splash-ctrl-btn--sound.is-pending {
+  border-color: rgba(229, 53, 45, 0.62);
+  box-shadow: 0 0 18px rgba(212, 36, 32, 0.28);
+}
+
+.splash-sound-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #E5352D;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.splash-ctrl-btn--sound.is-pending .splash-sound-dot {
+  animation: splashPulseDot 1.4s ease-in-out infinite;
+}
+
+.splash-ctrl-btn--sound.is-active .splash-sound-dot {
+  background: #F4EFE4;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.72);
+}
+
+@keyframes splashPulseDot {
+  0%, 100% { transform: scale(0.85); opacity: 0.55; }
+  50% { transform: scale(1.3); opacity: 1; }
+}
+
+/* 亮底（极白化宣时）自适应反色 */
+.splash-overlay[data-hud-tone="light"] .splash-ctrl-btn {
+  color: #261E19;
+  border-color: rgba(38, 30, 25, 0.24);
+  background: rgba(243, 241, 232, 0.72);
+}
+
+.splash-overlay[data-hud-tone="light"] .splash-ctrl-btn--sound.is-active .splash-sound-dot {
+  background: #B7281F;
+  box-shadow: none;
+}
+
+/* 电影底端极细中文哲思字幕（零边框零底框，克制呼吸感） */
+.splash-hud-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  min-height: 44px;
+}
+
+.splash-subtitle {
+  margin: 0;
+  font-family: "ZQK XiaoWei", var(--font-serif), "Songti SC", "SimSun", serif;
+  font-size: clamp(12.5px, 1.05vw, 15.5px);
+  font-weight: 400;
+  letter-spacing: 0.42em;
+  text-indent: 0.42em;
+  color: rgba(250, 246, 238, 0.90);
+  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.86), 0 0 28px rgba(212, 36, 32, 0.22);
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.75s cubic-bezier(0.22, 1, 0.36, 1),
+              color 0.22s ease;
+  text-align: center;
+  max-width: 82vw;
+  white-space: nowrap;
+}
+
+.splash-subtitle.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.splash-overlay[data-hud-tone="light"] .splash-subtitle {
+  color: rgba(30, 29, 26, 0.88);
+  text-shadow: 0 0 18px rgba(243, 241, 232, 0.92);
+}
+
+/* 贴底 2px 极细朱砂进度丝线 */
+.splash-progress-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.splash-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, rgba(212, 36, 32, 0.55) 0%, #E5352D 72%, #FAF6EE 100%);
+  box-shadow: 0 0 10px rgba(229, 53, 45, 0.65);
+  transition: width 0.06s linear;
+}
+
+.splash-overlay[data-hud-tone="light"] .splash-progress-rail {
+  background: rgba(30, 29, 26, 0.08);
+}
+
+.splash-overlay[data-hud-tone="light"] .splash-progress-fill {
+  background: #B7281F;
+  box-shadow: none;
+}
+
+/* 顶栏「片头」展演下拉菜单 */
+.intro-menu-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.intro-menu-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  left: auto;
+  min-width: 224px;
+  padding: 6px;
+  border-radius: 8px;
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 95;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.24);
+}
+
+@media (max-width: 680px) {
+  .intro-menu-pop {
+    position: fixed;
+    top: calc(var(--safe-top, 0px) + var(--topbar-h, 54px) + 4px);
+    right: 14px;
+    left: auto;
+  }
+  .splash-hud {
+    padding: max(18px, calc(var(--safe-top, 0px) + 12px)) 14px max(22px, calc(var(--safe-bottom, 0px) + 14px));
+  }
+}
+
+.intro-menu-pop.is-open {
+  display: flex;
+}
+
+body[data-theme="v1"] .intro-menu-pop {
+  background: rgba(12, 13, 18, 0.94);
+  border: 1px solid rgba(229, 53, 45, 0.30);
+  color: #EFE7D8;
+}
+
+body[data-theme="v1"][data-color-mode="day"] .intro-menu-pop {
+  background: rgba(250, 247, 239, 0.96);
+  border: 1px solid rgba(30, 29, 26, 0.16);
+  color: #1E1D1A;
+}
+
+.intro-menu-item {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.intro-menu-item strong {
+  font-family: var(--font-serif);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.intro-menu-item span {
+  font-size: 10.5px;
+  opacity: 0.68;
+  letter-spacing: 0.03em;
+}
+
+body[data-theme="v1"] .intro-menu-item:hover {
+  background: rgba(229, 53, 45, 0.14);
+  border-color: rgba(229, 53, 45, 0.34);
+}
+
+body[data-theme="v1"][data-color-mode="day"] .intro-menu-item:hover {
+  background: rgba(183, 40, 31, 0.07);
+  border-color: rgba(183, 40, 31, 0.24);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash-overlay,
+  .splash-hud,
+  .splash-subtitle {
+    transition: opacity 0.2s ease;
+  }
+}

@@ -2700,7 +2700,9 @@
   }
 
   // 手机端中央浑天大星仪（竖屏双仪门户主角 & 内页推进活体底座）
-  var reduceDial = matchMedia('(prefers-reduced-motion: reduce)');
+  var reduceDial = (typeof window !== 'undefined' && window.matchMedia)
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : { matches: false };
   var dial = { visit: 0, elapsed: 0, speed: 1, clock: 0, theme: null };
   var dialData = [RING_MANSIONS_28, RING_MOUNTAINS_24, RING_BAGUA, RING_BRANCHES,
     RING_STRAT_16, RING_STRAT_24, RING_STRAT_10];
@@ -2809,8 +2811,17 @@
     if (fusion) {
       var reveal = !reduceDial.matches ? clamp((dial.elapsed - 0.55) / 1.9, 0, 1) : 1;
       if (reduceDial.matches) dial.elapsed = 2.45;
-      if (ascii.prepare(mode, dialData, reduceDial.matches)) dial.theme = mode;
+      // The standalone opener and the homepage share this canvas and dial clock.
+      var entry = ZQK.InkDawn;
+      var direct = entry && entry.finishWarmup(timeSec);
+      if (ascii.prepare(mode, dialData, reduceDial.matches || direct)) dial.theme = mode;
       else if (!dial.theme) dial.elapsed = Math.min(dial.elapsed, 0.55);
+      if (entry) {
+        if (dial.theme === mode) { dial.elapsed = 2.45; reveal = 1; }
+        if (entry.paint(ctx, cx, cy, baseR, timeSec, mode, phase, function (motion) {
+          if (dial.theme === mode) ascii.render(ctx, cx, cy, baseR, timeSec, pal, state, alpha, phase, motion);
+        })) return { x: cx, y: cy, r: baseR, tianchiR: baseR * 0.415, taijiR: baseR * 0.3735 };
+      }
       if (dial.theme && reveal > 0) {
         if (reveal < 1) {
           mask = revealPath(cx, cy, baseR, reveal, phase);
@@ -3369,6 +3380,14 @@
     hitTest: hitTest,
     triggerAmbientTap: triggerAmbientTap,
     preloadSequence: preloadSequence,
+    getDialData: function () { return dialData; },
+    getDialAngles: function (t) { return dialAngles(t); },
+    syncDial: function (clockVal, elapsedVal, themeMode) {
+      if (typeof clockVal === 'number' && isFinite(clockVal)) dial.clock = clockVal;
+      if (typeof elapsedVal === 'number' && isFinite(elapsedVal)) dial.elapsed = elapsedVal;
+      if (themeMode === 'day' || themeMode === 'night') dial.theme = themeMode;
+      dial.speed = 1;
+    },
     getCacheStats: function () {
       return { mode: bakeKey, ready: bakedFrames.size, total: SEQ_COUNT * 2,
         worker: !workerFailed && !!(root.Worker && root.OffscreenCanvas && root.createImageBitmap),

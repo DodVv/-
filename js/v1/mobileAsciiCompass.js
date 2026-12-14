@@ -156,7 +156,7 @@ function prepare(theme,data,immediate){
  }else warm(theme,data);
  return ready.has(theme);
 }
-function render(g,x,y,r,time,pal,state,alpha,phase){
+function render(g,x,y,r,time,pal,state,alpha,phase,entry){
  const theme=pal.isNight?'night':'day';
  const stack=ready.get(theme);
  if(!stack)return null;
@@ -166,7 +166,12 @@ function render(g,x,y,r,time,pal,state,alpha,phase){
  g.save();g.translate(x,y);g.scale(r/R,r/R);g.imageSmoothingEnabled=true;g.imageSmoothingQuality='low';
  function stamp(tex,a=0,k=1,op=1){
   if(!tex||op<.005)return;
-  g.save();g.globalAlpha=Math.min(1,op*alpha);g.rotate(a);let s=tex.r*k;g.drawImage(tex.c,-s,-s,s*2,s*2);g.restore();
+  if(entry){
+   const {scale,turn,opacity}=entry.layer(tex.r);
+   k*=scale; a+=turn; op*=opacity;
+   if(op<.005)return;
+  }
+  g.save();if(entry)entry.project(g,tex.r);g.globalAlpha=Math.min(1,op*alpha);g.rotate(a);let s=tex.r*k;g.drawImage(tex.c,-s,-s,s*2,s*2);g.restore();
  }
  stamp(field,phase.field,1+.075*pulse);
  stamp(rim,phase.rim,1+pulse*.035);
@@ -180,12 +185,12 @@ function render(g,x,y,r,time,pal,state,alpha,phase){
  }
  book(0,1-m);book(1,m);stamp(fish);
  // Moving red and ivory code fragments flare radially, never over the labels.
- if(!reduce.matches){
+ if(!reduce.matches && (!entry || entry.motes>0)){
   for(let j=0;j<13;j++){
    const a=j*T/13+.19*life+.045*Math.cos(life+j),q=(j*.37+life*.32)%1;
    const v=Math.sin(PI*q)**2,rad=79+q*(118+38*pulse);
    g.font='600 6.8px '+MONO;
-   for(let k=0;k<7;k++)at(g,a,rad+k*4,'01:=>{}'[k],k===6?ink:red,v*alpha*(.045+.096*k)*(.48+.52*pulse),a-PI/2);
+   for(let k=0;k<7;k++)at(g,a,rad+k*4,'01:=>{}'[k],k===6?ink:red,v*alpha*(entry?entry.motes:1)*(.045+.096*k)*(.48+.52*pulse),a-PI/2);
   }
  }
  if(pulse>.02){

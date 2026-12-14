@@ -4,6 +4,34 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>算了 · 双掌玄仪</title>
+  <script>
+    (() => {
+      const url = new URL(location.href), intro = url.searchParams.get('intro');
+      if (url.hash || (intro !== null && !['replay','errata'].includes(intro)) ||
+          matchMedia('(prefers-reduced-motion: reduce)').matches ||
+          [...url.searchParams.keys()].some(k => !['phone','intro'].includes(k)) ||
+          !(innerWidth <= 680 && innerWidth <= innerHeight || url.searchParams.get('phone') === '1')) return;
+      try { if (!['replay','errata'].includes(intro) && sessionStorage.getItem('zqk.register.entered')) return; } catch {}
+      document.documentElement.dataset.inkEntry = 'pending';
+      setTimeout(() => {
+        if (document.documentElement.dataset.inkEntry === 'pending') delete document.documentElement.dataset.inkEntry;
+      }, 3800);
+    })();
+  </script>
+  <style>
+    html[data-ink-entry] .global-topbar,
+    html[data-ink-entry] #viewPortal > :not(#handCanvasWrap) {
+      filter: opacity(var(--ink-entry-ui, 0)) !important;
+      pointer-events: none !important;
+    }
+    html[data-ink-entry="pending"] #handCanvasWrap { visibility: hidden; }
+    #inkEntrySkip {
+      position:absolute; top:calc(11px + env(safe-area-inset-top)); right:13px; z-index:500;
+      font:13px var(--font-kai, serif); letter-spacing:.13em; background:radial-gradient(ellipse, var(--v1-paper) 20%, transparent 73%);
+      border:0; color:var(--v1-ink-muted); padding:0 11px; min-width:56px; min-height:44px;
+      touch-action:manipulation; cursor:pointer;
+    }
+  </style>
   <link rel="stylesheet" href="css/base.css?v=20261212fusion1" />
   <link rel="stylesheet" href="css/v1-jinshi.css?v=20261212b" />
   <link rel="stylesheet" href="css/workspace.css?v=20261213step" />
@@ -11,6 +39,7 @@
   <link rel="stylesheet" href="css/face-atlas.css">
   <link rel="stylesheet" href="css/mobile-ascii-compass.css?v=20261213default" />
   <link rel="stylesheet" href="css/folio-edition.css?v=20261212b" />
+  <link rel="stylesheet" href="css/splash-intro.css?v=20261214desktop1" />
 </head>
 <body data-theme="v1" data-color-mode="day" data-viewport="wide" data-compass-style="ascii">
 
@@ -34,6 +63,21 @@
       </div>
 
       <div class="topbar-utility-group">
+        <div class="intro-menu-wrap">
+          <button type="button" class="ctrl-btn ctrl-btn--outline ctrl-btn--icon" id="btnReplayIntro" title="重播 16 秒一镜到底声画片头" aria-label="片头展演" aria-expanded="false">
+            <span aria-hidden="true">✦</span> <span class="hide-on-mobile">片头</span>
+          </button>
+          <div class="intro-menu-pop" id="introMenuPop" role="menu" aria-label="选择片头播放方式">
+            <button type="button" class="intro-menu-item" role="menuitem" data-play-intro="cinema">
+              <strong>✦ 声画同步重播（16 秒）</strong>
+              <span>一镜到底 · 文字双掌、天道之瞳与星莲破晓</span>
+            </button>
+            <button type="button" class="intro-menu-item" role="menuitem" data-play-intro="fullscreen">
+              <strong>⤢ 全屏声画展演</strong>
+              <span>进入全屏并解锁满血东方电子配乐</span>
+            </button>
+          </div>
+        </div>
         <button type="button" class="ctrl-btn ctrl-btn--outline" id="btnImmersiveToggle" aria-pressed="false">⤢ 沉浸</button>
         <button class="ctrl-btn ctrl-btn--outline ctrl-btn--icon" id="btnSensorToggle" title="开启或静默手机水平仪与摇一摇传感" aria-label="传感开关">
           <span id="sensorIcon">◎</span> <span class="hide-on-mobile">传感</span>
@@ -412,10 +456,12 @@
   <script defer src="js/core/clenchController.js?v=20261212b"></script>
   <script defer src="js/v1/fontsV1.js?v=107"></script>
   <script defer src="js/v1/handTrack.js?v=107"></script>
-  <script defer src="js/v1/mobileAsciiCompass.js?v=20261213default"></script>
-  <script defer src="js/v1/handArtV1.js?v=20261213default"></script>
+  <script defer src="js/v1/mobileAsciiCompass.js?v=20261214semicolon"></script>
+  <script defer src="js/v1/handArtV1.js?v=20261214semicolon"></script>
   <script defer src="js/core/nextStep.js"></script>
   <script defer src="js/app.js?v=20261213step"></script>
   <script defer src="js/v1/compassStyle.js?v=20261213default"></script>
+  <script defer src="js/v1/inkDawn.js?v=20261214semicolon"></script>
+  <script defer src="js/v1/splashIntro.js?v=20261214semicolon"></script>
 </body>
 </html>
