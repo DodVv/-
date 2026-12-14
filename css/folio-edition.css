@@ -166,12 +166,14 @@ body[data-viewport="mobile"]:not(.is-mobile-landscape) #viewPortal:not(.has-floa
   & .mao-opt-row {gap:2px 6px;}
   & .mao-opt-label {font-size:13px; padding-right:6px; color:var(--ws-ink-mid);}
   & .mao-opt-row .ws-pill-btn {min-width:50px;}
-  & .mao-zhubi-headline {color:var(--ws-ink); font-weight:500; font-size:19px; line-height:1.68; letter-spacing:.05em; text-wrap:pretty;}
+  & .mao-aux-block .mao-zhubi-headline {color:var(--ws-ink-mid); font-weight:400; font-size:14px; line-height:1.6; letter-spacing:0; text-wrap:pretty;}
   & .mao-sec-kicker {font-size:14px;}
+  & .mao-focus-kicker {font-size:16px;}
+  & .mao-checklist > li.is-primary .mao-check-item {font-size:17px;}
+  & .mao-checklist > li.is-secondary .mao-check-item {font-size:12.5px;}
   & .mao-quote-sub {font-size:12px; line-height:1.5; color:var(--ws-ink-mid);}
-  & .mao-body-prose {font-size:16px;line-height:1.85;}
-  & .mao-sub-noise {line-height:1.8; font-size:14px; color:var(--ws-ink-mid);}
-  & .mao-check-item {font-size:14px;}
+  & .mao-aux-block .mao-body-prose {font-size:14px;line-height:1.8;}
+  & .mao-aux-block .mao-sub-noise {line-height:1.8; font-size:12.5px; color:var(--ws-ink-muted);}
   & .mao-intel-box {min-width:0; line-height:1.75;}
 }
 @media(min-width:820px) {
@@ -244,5 +246,52 @@ body[data-viewport="mobile"]:not(.is-mobile-landscape) {
   & .ws-arc-tab.is-active .arc-name::before {
     content:""; display:inline-block; width:4px; height:4px; transform:rotate(45deg);
     margin:0 7px 3px -11px; background:currentColor;
+  }
+}
+/* 实事问策按纸面可用宽度排版，避免横屏或窄窗口沿用设备分类。 */
+#viewStrategy.is-active {
+  --folio-inset: clamp(12px, 2.5vw, 24px);
+
+  & .workspace-scroll { container: strategy / inline-size; }
+  & .mao-paper-stage { padding-inline: var(--folio-inset); overflow-wrap: anywhere; }
+  & .mao-wide-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(16px, 3vw, 32px);
+    align-items: start;
+  }
+  & .mao-folio-section { margin-top: 0; }
+  & .mao-intel-pair { grid-template-columns: minmax(0, 1fr); }
+  & .mao-input-row > textarea { flex: 1; }
+  & .ws-bridge-ribbon { flex-wrap: wrap; }
+  & .mao-timeline-node > div { flex-wrap: wrap; }
+  & .mao-timeline-node strong { min-inline-size: 0; }
+  & .next-step textarea { max-inline-size: 100%; }
+  & #maoConfirmation label { display: inline-block; padding-block: 4px; }
+}
+
+@container strategy (min-width: 720px) {
+  #viewStrategy.is-active .mao-wide-grid {
+    grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
+  }
+}
+
+@container strategy (max-width: 360px) {
+  #viewStrategy.is-active {
+    & .mao-input-row { flex-direction: column; }
+    & #maoQueryInput { width: 100%; }
+    & #btnAnalyzeMao { width: 100%; }
+    & .mao-opt-label { flex-basis: 100%; }
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  body #viewStrategy.is-active {
+    & .workspace-header { padding-block: 4px; }
+    & .ws-heading { font-size: 22px; }
+    & .ws-heading-sub { display: none; }
+    & .ws-seal-orb { height: 32px; }
+    & .mao-input-strip { padding: 10px 12px; }
+    & #maoQueryInput { min-height: 76px; }
   }
 }

@@ -312,7 +312,7 @@
   }
 
   // 将队友后端 POST /api/guide 返回的 GuideResponse 适配为右掌「实事问策」报告结构
-  function mapGuideToReport(data, fallbackRep) {
+  function mapGuideToReport(data) {
     var analysis = (data && data.analysis) || {};
     var ledger = analysis.evidenceLedger || {};
     var contra = analysis.contradiction || {};
@@ -323,21 +323,20 @@
     var infs = Array.isArray(ledger.inferences) ? ledger.inferences : [];
     var unknowns = Array.isArray(ledger.unknowns) ? ledger.unknowns : [];
     var deferred = Array.isArray(plan.deferred) ? plan.deferred : [];
+    var tradeoffs = Array.isArray(data && data.tradeoffs) ? data.tradeoffs : [];
 
+    // 「摸清底数」只放待核实项，已核实陈述放到下方的依据栏，避免同一句话出现两遍。
     var research = [];
-    for (var fi = 0; fi < facts.length && research.length < 3; fi++) {
-      if (facts[fi] && facts[fi].text) research.push('用户陈述：' + facts[fi].text);
-    }
     for (var ui = 0; ui < unknowns.length && research.length < 4; ui++) {
       if (unknowns[ui] && unknowns[ui].text) {
-        research.push('待补查未知：' + unknowns[ui].text + (unknowns[ui].whyItMatters ? '（' + unknowns[ui].whyItMatters + '）' : ''));
+        research.push(unknowns[ui].text + (unknowns[ui].whyItMatters ? '（' + unknowns[ui].whyItMatters + '）' : ''));
       }
     }
-    if (!research.length) research.push('本次没有可引用的用户陈述或待核查事项');
+    if (!research.length) research.push('本次没有需要额外核实的事项');
 
     var mainContradiction = principal.statement
       ? principal.statement + (principal.why ? ' —— ' + principal.why : '')
-      : fallbackRep.mainContradiction;
+      : '本次未能给出明确的主要矛盾';
 
     var subParts = [];
     for (var di = 0; di < deferred.length; di++) {
@@ -347,16 +346,6 @@
     }
     var subNoise = subParts.length ? '暂缓与次要干扰：' + subParts.join('；') : '本次没有额外暂缓项';
 
-    var alliesText = facts.length
-      ? '本次引用的用户陈述：' + facts.map(function (x) { return x.text; }).filter(Boolean).slice(0, 2).join('；')
-      : '本次没有可引用的用户陈述';
-    var neutralText = infs.length
-      ? '审慎推演变量：' + infs.map(function (x) { return x.text; }).filter(Boolean).slice(0, 2).join('；')
-      : '本次没有列出额外推断';
-    var resistText = plan.stopCondition
-      ? '边界与止损条件：' + plan.stopCondition
-      : fallbackRep.unitedFront.resistance;
-
     var phases = [];
     if (mainAct.what) {
       phases.push(
@@ -364,14 +353,20 @@
         (mainAct.successCriteria ? '（验收标准：' + mainAct.successCriteria + '）' : '')
       );
     }
-    if (subParts.length) {
-      phases.push('【集中兵力 · 暂缓清噪】先放下：' + subParts.slice(0, 2).join('；'));
-    }
     if (plan.stopCondition) {
       var dueDate = plan.nextReviewAt ? new Date(plan.nextReviewAt).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '';
       phases.push('【止损与复盘】' + plan.stopCondition + (dueDate ? '（建议复盘：' + dueDate + '）' : ''));
     }
-    if (!phases.length) phases = fallbackRep.phases;
+    if (!phases.length) phases.push('本次没有可执行的下一步，先补充一条具体事实再起策');
+
+    var ledgerView = {
+      facts: facts.map(function (x) { return x && x.text; }).filter(Boolean).slice(0, 4),
+      inferences: infs.map(function (x) { return x && x.text; }).filter(Boolean).slice(0, 3),
+      tradeoffs: tradeoffs.slice(0, 2).map(function (t) {
+        if (!t || !t.a) return '';
+        return t.a + ' / ' + (t.b || '') + (t.floor ? '（底线：' + t.floor + '）' : '');
+      }).filter(Boolean)
+    };
 
     var meta = data && data.meta;
     var aiParts = [];
@@ -379,19 +374,20 @@
     if (mainAct.why) aiParts.push('【为何先做此事】' + mainAct.why);
     if (data && data.safety && data.safety.disclaimer) aiParts.push(data.safety.disclaimer);
 
+    // 显式构造，不把本地预设语料当母版合并：在线结果里不应出现预设的引文、出处和战役式步骤。
     return {
-      report: Object.assign({}, fallbackRep, {
-        research: research,
+      report: {
+        id: (data && data.guideId) || 'guide',
+        prompt: '',
+        quote: '',
+        source: '',
         mainContradiction: mainContradiction,
         subNoise: subNoise,
-        unitedFront: {
-          allies: alliesText,
-          neutral: neutralText,
-          resistance: resistText
-        },
         phases: phases,
-        source: '行动引导'
-      }),
+        research: research,
+        ledgerView: ledgerView,
+        online: true
+      },
       aiText: aiParts.join(' '),
       guideId: data && data.guideId ? data.guideId : null,
       meta: meta || null,
@@ -514,7 +510,7 @@
       return postWithStreamFallback('strategy', '/api/guide', guideBody, hooks)
         .then(function (data) {
           if (data && data.actionPlan && data.analysis) {
-            var mapped = mapGuideToReport(data, fallbackRep);
+            var mapped = mapGuideToReport(data);
             if (mapped.aiText && hooks && hooks.onChunk) {
               hooks.onChunk(mapped.aiText, mapped.aiText);
             }

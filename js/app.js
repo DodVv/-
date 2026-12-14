@@ -2932,7 +2932,7 @@
       strategyUi.mainAction = data.actionPlan?.mainAction?.what || '';
       strategyUi.customQuery = typeof data.originalQuestion === 'string' ? data.originalQuestion : '';
       strategyUi.selectedPresetId = '';
-      var mapped = ApiClient.mapGuideToReport(data, MaoEngine.PRESET_TOPICS[0]);
+      var mapped = ApiClient.mapGuideToReport(data);
       strategyUi.report = mapped.report;
       strategyUi.aiText = mapped.aiText;
       strategyUi.guideId = data.guideId || id;
@@ -3006,10 +3006,10 @@
     }
     if (rightWsSub) {
       rightWsSub.textContent = strategyUi.tab === 'today'
-        ? '今日实践 · 到期行动打卡'
+        ? '到期行动打卡'
         : strategyUi.tab === 'history'
-          ? '问策档案 · 实践复盘脉络'
-          : '右掌策论 · 抓主要矛盾';
+          ? '回看行动与复盘'
+          : '写下处境，得出一个可执行的下一步';
     }
     if (rightWsNav) {
       var btns = rightWsNav.querySelectorAll('[data-right-tab]');
@@ -3063,6 +3063,16 @@
 
     return '<div class="methodology-box">' + head + '<ul class="methodology-list">' + items + '</ul></div>';
   }
+
+  // 在线结果用后端的证据台账，避免把同一份事实在多个区块里复述。
+  function buildLedgerHtml(view) {
+    var parts = [];
+    if (view.facts.length) parts.push('<div><em>已核实陈述</em>' + view.facts.map(function (t) { return '<div>• ' + escHtml(t) + '</div>'; }).join('') + '</div>');
+    if (view.inferences.length) parts.push('<div><em>审慎推断</em>' + view.inferences.map(function (t) { return '<div>• ' + escHtml(t) + '</div>'; }).join('') + '</div>');
+    if (view.tradeoffs.length) parts.push('<div><em>取舍与底线</em>' + view.tradeoffs.map(function (t) { return '<div>• ' + escHtml(t) + '</div>'; }).join('') + '</div>');
+    return parts.length ? parts.join('') : '<div>本次没有额外依据可列</div>';
+  }
+
   function guideDisplayMode(meta) {
     if (meta && (meta.actionCheck === 'pause' || meta.actionCheck === 'verify')) return 'check';
     return meta && meta.mode || null;
@@ -3106,129 +3116,13 @@
     };
   }
 
-  function renderStrategyWorkspace() {
-    syncRightHeaderNav();
-
-    if (strategyUi.tab === 'today') {
-      var todayHtml =
-        '<div class="mao-paper-stage mao-record-folio">' +
-        '  <div class="mao-rule-left" aria-hidden="true"></div>' +
-        '  <div class="mao-sec-head">' +
-        '    <span class="mao-sec-kicker"><span>★</span> 今日实践 · 行动清单</span>' +
-        '    <span class="ws-badge ws-badge--mao">' + escHtml(strategyUi.todayDate || '今日') + '</span>' +
-        '  </div>' +
-        (strategyUi.reviewFeedback ? '<div class="ws-bridge-ribbon"><div>' + escHtml(strategyUi.reviewFeedback) + '</div></div>' : '') +
-        (strategyUi.error ? '<div class="ws-error-bar" style="margin:8px 0;"><div>' + escHtml(strategyUi.error) + '</div></div>' : '') +
-        (strategyUi.loadingToday
-          ? '<div style="padding:36px;text-align:center;"><span class="ws-ink-loading"><span class="ws-ink-dot"></span>正在拉取今日待执行行动…</span></div>'
-          : strategyUi.todayItems.length
-            ? '<div class="mao-timeline">' +
-              strategyUi.todayItems.map(function (it) {
-                return '<div class="mao-timeline-node">' +
-                  '  <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;">' +
-                  '    <strong style="font-family:var(--ws-font-serif);font-size:14px;line-height:1.5;">' + escHtml(it.mainAction || '待执行行动') + '</strong>' +
-                  '    <span class="ws-badge ws-badge--mao">截止 ' + escHtml(it.actionDueAt ? new Date(it.actionDueAt).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '今日') + '</span>' +
-                  '  </div>' +
-                  '  <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:4px;">' +
-                  '    <button class="ws-ghost-btn" data-open-guide="' + escHtml(it.id) + '">查看策论</button>' +
-                  '    <button class="ws-ghost-btn" data-quick-review="' + escHtml(it.id) + '" data-rv-val="done">✓ 已完成</button>' +
-                  '    <button class="ws-ghost-btn" data-quick-review="' + escHtml(it.id) + '" data-rv-val="partial">◐ 部分</button>' +
-                  '    <button class="ws-ghost-btn" data-quick-review="' + escHtml(it.id) + '" data-rv-val="not-done">✕ 未成</button>' +
-                  '  </div>' +
-                  '</div>';
-              }).join('') +
-              '</div>'
-            : '<div class="folio-empty mao-empty-folio"><span class="ws-seal-stamp" aria-hidden="true">行</span><h3>今日暂无待复盘行动</h3><p>有新计划时可先起一策，也可回看过去的实践。</p><div class="folio-empty-actions"><button type="button" class="ws-primary-btn ws-primary-btn--mao" data-guide-folio-link="ask">去破局定策</button><button type="button" class="ws-ghost-btn" data-guide-folio-link="history">查看问策档案</button></div></div>') +
-        '</div>';
-
-      strategyMount.innerHTML = todayHtml;
-      bindGuideListActions();
-      return;
-    }
-
-    if (strategyUi.tab === 'history') {
-      var histHtml =
-        '<div class="mao-paper-stage mao-record-folio">' +
-        '  <div class="mao-rule-left" aria-hidden="true"></div>' +
-        '  <div class="mao-sec-head">' +
-        '    <span class="mao-sec-kicker"><span>★</span> 问策档案 · 实践脉络</span>' +
-        '    <span class="ws-badge ws-badge--mao">' + strategyUi.historyItems.length + ' 条记录</span>' +
-        '  </div>' +
-        (strategyUi.reviewFeedback ? '<div class="ws-bridge-ribbon"><div>' + escHtml(strategyUi.reviewFeedback) + '</div></div>' : '') +
-        (strategyUi.error ? '<div class="ws-error-bar" style="margin:8px 0;"><div>' + escHtml(strategyUi.error) + '</div></div>' : '') +
-        (strategyUi.loadingHistory
-          ? '<div style="padding:36px;text-align:center;"><span class="ws-ink-loading"><span class="ws-ink-dot"></span>正在展开历史问策档案…</span></div>'
-          : strategyUi.historyItems.length
-            ? '<div class="mao-timeline">' +
-              strategyUi.historyItems.map(function (it) {
-                var isDone = it.reviewResult === 'done';
-                var rvTag = isDone ? '✓ 已完成' : it.reviewResult === 'partial' ? '◐ 部分完成' : it.reviewResult === 'not-done' ? '✕ 未完成' : '待复盘';
-                var titleText = it.situation || it.mainAction || '（历史问策）';
-                var subAction = (it.situation && it.mainAction && it.mainAction !== it.situation)
-                  ? '<div style="font-size:12px;color:var(--ws-ink-muted);line-height:1.5;">首步行动：' + escHtml(it.mainAction) + '</div>'
-                  : '';
-                return '<div class="mao-timeline-node ' + (isDone ? 'is-done' : '') + '">' +
-                  '  <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;">' +
-                  '    <strong style="font-family:var(--ws-font-serif);font-size:13.8px;line-height:1.5;">' + escHtml(titleText) + '</strong>' +
-                  '    <span class="ws-badge ' + (isDone ? 'ws-badge--mao' : '') + '">' + rvTag + '</span>' +
-                  '  </div>' +
-                  subAction +
-                  '  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;color:var(--ws-ink-muted);margin-top:2px;">' +
-                  '    <span>' + escHtml((it.createdAt || '').replace('T', ' ').slice(0, 16)) + (it.topic ? (' · ' + it.topic) : '') + '</span>' +
-                  '    <div style="display:flex;gap:6px;">' +
-                  '      <button class="ws-ghost-btn" data-open-guide="' + escHtml(it.id) + '">回看</button>' +
-                  '      <button class="ws-del-btn" data-del-guide="' + escHtml(it.id) + '">删除</button>' +
-                  '    </div>' +
-                  '  </div>' +
-                  '</div>';
-              }).join('') +
-              '</div>'
-            : '<div class="folio-empty mao-empty-folio"><span class="ws-seal-stamp" aria-hidden="true">卷</span><h3>还没有问策记录</h3><p>完成一次推演后，可在这里回看行动和复盘。</p><div class="folio-empty-actions"><button type="button" class="ws-primary-btn ws-primary-btn--mao" data-guide-folio-link="ask">开始第一次问策</button></div></div>') +
-        '</div>';
-
-      strategyMount.innerHTML = histHtml;
-      bindGuideListActions();
-      return;
-    }
-
-    if (strategyUi.loading && !strategyUi.streaming) {
-      strategyMount.innerHTML = '<div class="mao-paper-stage" role="status">正在读取原问策…</div>';
-      return;
-    }
-    if (strategyUi.localDetail) {
-      strategyMount.innerHTML = '<div class="mao-paper-stage"><p>暂时无法读取完整问策，已显示本机保存的内容。</p>' +
-        '<strong>原行动建议</strong><p>' + escHtml(strategyUi.mainAction) + '</p>' +
-        '<section class="next-step" hidden></section><button class="ws-ghost-btn" id="retryGuideDetail">重新读取原问策</button></div>';
-      mountNextStep();
-      document.getElementById('retryGuideDetail').onclick = function () { openGuideDetailById(strategyUi.guideId, true); };
-      return;
-    }
-    if (!strategyUi.report) {
-      strategyUi.report = MaoEngine.analyze('', strategyUi.selectedPresetId);
-    }
-
-    var rep = strategyUi.report;
-
-    var reference = strategyUi.guideReference;
-    var bridge = strategyUi.bridge;
-    var ribbon = '';
-    if (reference || bridge) {
-      var description = reference
-        ? '<strong>六爻假说参考</strong> · ' + (reference.source.mode === 'llm' ? '模型解读' : '规则解读') +
-          '<div>' + escHtml(reference.statement) + '</div>'
-        : '<strong>左掌来象：</strong>' + escHtml(bridge.label) +
-          '<div style="font-size:11px;opacity:0.78;margin-top:2px;">已作为象意参考融入本次辩证推演</div>';
-      ribbon = '<div class="ws-bridge-ribbon"><div>' + description + '</div>' +
-        (bridge ? '<button class="ws-ghost-btn" id="btnClearBridge" style="padding:4px 8px;font-size:11px;flex-shrink:0;">清除</button>' : '') +
-        '</div>';
-    }
-
-    var leftCol =
-      '<div>' + ribbon +
+  // 左栏输入区单独抽出来，空状态下也能起策。
+  function renderAskInput(presetPrompt) {
+    return '' +
       '  <div class="mao-input-strip">' +
       '    <div class="mao-input-row">' +
-      '      <textarea class="ws-textarea" id="maoQueryInput" aria-label="问策的具体处境" rows="3" placeholder="写下当下最卡顿的具体处境，直指主要矛盾…">' +
-      escHtml(strategyUi.guideId ? strategyUi.customQuery : (strategyUi.customQuery || rep.prompt)) +
+      '      <textarea class="ws-textarea" id="maoQueryInput" aria-label="问策的具体处境" rows="3" placeholder="写下当下最卡顿的具体处境…">' +
+      escHtml(strategyUi.customQuery || (presetPrompt || '')) +
       '</textarea>' +
       '      <button class="mao-submit-seal" id="btnAnalyzeMao" ' + (strategyUi.loading || strategyUi.streaming ? 'disabled' : '') + '>' +
       (strategyUi.loading || strategyUi.streaming ? '研墨' : '起策') + '</button>' +
@@ -3254,101 +3148,11 @@
       '  </div>' +
       (strategyUi.error
         ? '<div class="ws-error-bar" style="margin:10px 0 0;"><div><strong>接口提示：</strong>' + escHtml(strategyUi.error) + '</div><div><button class="ws-ghost-btn" id="btnRetryMao">重试</button> <button class="ws-ghost-btn" id="btnFallbackMao">切本地</button></div></div>'
-        : '') +
-      (strategyUi.aiText || strategyUi.loading
-        ? '<div style="margin-top:14px;">' +
-          '  <div class="mao-sec-head"><span class="mao-sec-kicker"><span>★</span> 朱批原稿</span><span class="ws-badge ws-badge--mao">' + (strategyUi.source !== 'live' ? '本地辩证' : ({ check: '行动确认提示', llm: 'DeepSeek 实时', 'rule-only': '在线规则模式', 'llm-degraded': '在线降级模式' }[strategyUi.guideMode] || '在线结果')) + '</span></div>' +
-          '  <div class="zw-scroll-readout" id="strategyStreamText">' +
-          (strategyUi.loading
-            ? '<span class="ws-ink-loading"><span class="ws-ink-dot"></span>正在抓主要矛盾、起草破局朱批…</span>'
-            : escHtml(strategyUi.aiText).replace(/\n/g, '<br/>') + (strategyUi.streaming ? '<span class="ws-stream-cursor"></span>' : '')) +
-          '  </div>' +
-          '</div>'
-        : '') +
-      '</div>';
+        : '');
+  }
 
-    var rightCol =
-      '<div class="mao-folio-section">' +
-      '  <div class="mao-sec-head">' +
-      '    <span class="mao-sec-kicker"><span>★</span> 主要矛盾 · 朱笔定性</span>' +
-      '    <span class="ws-seal-stamp">策</span>' +
-      '  </div>' +
-      '  <div class="mao-zhubi-headline">' + escHtml(String(rep.quote || '').replace(/^[“"]+|[”"]+$/g, '')) + '</div>' +
-      '  <div class="mao-quote-sub">—— ' + escHtml(rep.source) + '</div>' +
-      '  <p class="mao-body-prose"><span class="r-highlight">' + escHtml(rep.mainContradiction) + '</span></p>' +
-      '  <div class="mao-sub-noise"><strong>暂缓次要干扰：</strong>' + escHtml(rep.subNoise) + '</div>' +
-      '  <div class="mao-steps-block">' +
-      '    <div class="mao-sec-head">' +
-      '      <span class="mao-sec-kicker"><span>★</span> 今日实践 · 落地步骤</span>' +
-      '      <span class="ws-badge ws-badge--mao">首步立行</span>' +
-      '    </div>' +
-      '    <ul class="mao-checklist">' +
-      rep.phases.map(function (ph, idx) {
-        var key = rep.id + '_' + idx;
-        var checked = !!strategyUi.checkedPhases[key];
-        return (
-          '<li><label class="mao-check-item">' +
-          '<input type="checkbox" data-phase-key="' + key + '" ' + (checked ? 'checked' : '') + ' />' +
-          '<span style="' + (checked ? 'text-decoration:line-through;opacity:0.54;' : '') + '">' + escHtml(ph) + '</span>' +
-          '</label></li>'
-        );
-      }).join('') +
-      '    </ul>' +
-      (strategyUi.guideId
-        ? '<section class="next-step" hidden></section>' +
-          '<div class="next-step-online">在线复盘 · 下方反馈会提交至后端</div>' +
-          '<div class="mao-inline-review">' +
-          '  <input class="ws-input" id="guideReviewNote" placeholder="写一句执行后的真实反馈…" value="' + escHtml(strategyUi.reviewNote) + '" />' +
-          '  <button class="ws-ghost-btn" data-cur-review="done" ' + (strategyUi.reviewBusy ? 'disabled' : '') + '>✓ 已完成</button>' +
-          '  <button class="ws-ghost-btn" data-cur-review="partial" ' + (strategyUi.reviewBusy ? 'disabled' : '') + '>◐ 部分</button>' +
-          '  <button class="ws-ghost-btn" data-cur-review="not-done" ' + (strategyUi.reviewBusy ? 'disabled' : '') + '>✕ 未成</button>' +
-          '</div>' +
-          (strategyUi.reviewFeedback ? '<div style="margin-top:8px;font-size:12px;color:var(--ws-cinnabar);">' + escHtml(strategyUi.reviewFeedback) + '</div>' : '') +
-          (strategyUi.reviewFollowup ? '<button class="ws-ghost-btn" id="btnGuideFollowup">带入复盘继续分析</button>' : '')
-        : '') +
-      '  </div>' +
-      buildMethodologyNotesHtml() +
-      '  <div class="mao-intel-pair">' +
-      '    <div class="mao-intel-box">' +
-      '      <div class="mao-intel-title">摸清底数 · 事实核实</div>' +
-      '      <ol style="padding-left:16px;">' +
-      rep.research.map(function (q) { return '<li>' + escHtml(q) + '</li>'; }).join('') +
-      '      </ol>' +
-      '    </div>' +
-      '    <div class="mao-intel-box">' +
-      '      <div class="mao-intel-title">统一战线 · 态势剖析</div>' +
-      '      <div>• ' + escHtml(rep.unitedFront.allies) + '</div>' +
-      '      <div>• ' + escHtml(rep.unitedFront.neutral) + '</div>' +
-      '      <div>• ' + escHtml(rep.unitedFront.resistance) + '</div>' +
-      '    </div>' +
-      '  </div>' +
-      '</div>';
-
-    strategyMount.innerHTML =
-      '<div class="mao-paper-stage">' +
-      '  <div class="mao-rule-left" aria-hidden="true"></div>' +
-      '  <div class="mao-wide-grid">' + leftCol + rightCol + '</div>' +
-      '</div>';
-
-    mountNextStep();
-    var btnToggleMethodology = document.getElementById('btnToggleMethodology');
-    if (btnToggleMethodology) {
-      btnToggleMethodology.addEventListener('click', function () {
-        if (Sound) Sound.paperFlip();
-        strategyUi.methodologyOpen = !strategyUi.methodologyOpen;
-        renderStrategyWorkspace();
-      });
-    }
-
-    var btnClearBridge = document.getElementById('btnClearBridge');
-    if (btnClearBridge) {
-      btnClearBridge.addEventListener('click', function () {
-        strategyUi.bridge = null;
-        strategyUi.guideReference = null;
-        renderStrategyWorkspace();
-      });
-    }
-
+  // 输入区事件绑定抽出来，供有结果与空状态两条路径复用。
+  function bindAskInput() {
     var chips = strategyMount.querySelectorAll('[data-topic-id]');
     for (var i = 0; i < chips.length; i++) {
       chips[i].addEventListener('click', function () {
@@ -3404,6 +3208,234 @@
         runStrategyQuery();
       });
     }
+  }
+
+  function renderStrategyWorkspace() {
+    syncRightHeaderNav();
+
+    if (strategyUi.tab === 'today') {
+      var todayHtml =
+        '<div class="mao-paper-stage mao-record-folio">' +
+        '  <div class="mao-rule-left" aria-hidden="true"></div>' +
+        '  <div class="mao-sec-head">' +
+        '    <span class="mao-sec-kicker"><span>★</span> 今日待办</span>' +
+        '    <span class="ws-badge ws-badge--mao">' + escHtml(strategyUi.todayDate || '今日') + '</span>' +
+        '  </div>' +
+        (strategyUi.reviewFeedback ? '<div class="ws-bridge-ribbon"><div>' + escHtml(strategyUi.reviewFeedback) + '</div></div>' : '') +
+        (strategyUi.error ? '<div class="ws-error-bar" style="margin:8px 0;"><div>' + escHtml(strategyUi.error) + '</div></div>' : '') +
+        (strategyUi.loadingToday
+          ? '<div style="padding:36px;text-align:center;"><span class="ws-ink-loading"><span class="ws-ink-dot"></span>正在拉取今日待执行行动…</span></div>'
+          : strategyUi.todayItems.length
+            ? '<div class="mao-timeline">' +
+              strategyUi.todayItems.map(function (it) {
+                return '<div class="mao-timeline-node">' +
+                  '  <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;">' +
+                  '    <strong style="font-family:var(--ws-font-serif);font-size:14px;line-height:1.5;">' + escHtml(it.mainAction || '待执行行动') + '</strong>' +
+                  '    <span class="ws-badge ws-badge--mao">截止 ' + escHtml(it.actionDueAt ? new Date(it.actionDueAt).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '今日') + '</span>' +
+                  '  </div>' +
+                  '  <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:4px;">' +
+                  '    <button class="ws-ghost-btn" data-open-guide="' + escHtml(it.id) + '">查看策论</button>' +
+                  '    <button class="ws-ghost-btn" data-quick-review="' + escHtml(it.id) + '" data-rv-val="done">✓ 已完成</button>' +
+                  '    <button class="ws-ghost-btn" data-quick-review="' + escHtml(it.id) + '" data-rv-val="partial">◐ 部分</button>' +
+                  '    <button class="ws-ghost-btn" data-quick-review="' + escHtml(it.id) + '" data-rv-val="not-done">✕ 未成</button>' +
+                  '  </div>' +
+                  '</div>';
+              }).join('') +
+              '</div>'
+            : '<div class="folio-empty mao-empty-folio"><span class="ws-seal-stamp" aria-hidden="true">行</span><h3>今日暂无待复盘行动</h3><p>有新计划时可先起一策，也可回看过去的实践。</p><div class="folio-empty-actions"><button type="button" class="ws-primary-btn ws-primary-btn--mao" data-guide-folio-link="ask">去破局定策</button><button type="button" class="ws-ghost-btn" data-guide-folio-link="history">查看问策档案</button></div></div>') +
+        '</div>';
+
+      strategyMount.innerHTML = todayHtml;
+      bindGuideListActions();
+      return;
+    }
+
+    if (strategyUi.tab === 'history') {
+      var histHtml =
+        '<div class="mao-paper-stage mao-record-folio">' +
+        '  <div class="mao-rule-left" aria-hidden="true"></div>' +
+        '  <div class="mao-sec-head">' +
+        '    <span class="mao-sec-kicker"><span>★</span> 历史问策</span>' +
+        '    <span class="ws-badge ws-badge--mao">' + strategyUi.historyItems.length + ' 条记录</span>' +
+        '  </div>' +
+        (strategyUi.reviewFeedback ? '<div class="ws-bridge-ribbon"><div>' + escHtml(strategyUi.reviewFeedback) + '</div></div>' : '') +
+        (strategyUi.error ? '<div class="ws-error-bar" style="margin:8px 0;"><div>' + escHtml(strategyUi.error) + '</div></div>' : '') +
+        (strategyUi.loadingHistory
+          ? '<div style="padding:36px;text-align:center;"><span class="ws-ink-loading"><span class="ws-ink-dot"></span>正在展开历史问策档案…</span></div>'
+          : strategyUi.historyItems.length
+            ? '<div class="mao-timeline">' +
+              strategyUi.historyItems.map(function (it) {
+                var isDone = it.reviewResult === 'done';
+                var rvTag = isDone ? '✓ 已完成' : it.reviewResult === 'partial' ? '◐ 部分完成' : it.reviewResult === 'not-done' ? '✕ 未完成' : '待复盘';
+                var titleText = it.situation || it.mainAction || '（历史问策）';
+                var subAction = (it.situation && it.mainAction && it.mainAction !== it.situation)
+                  ? '<div style="font-size:12px;color:var(--ws-ink-muted);line-height:1.5;">首步行动：' + escHtml(it.mainAction) + '</div>'
+                  : '';
+                return '<div class="mao-timeline-node ' + (isDone ? 'is-done' : '') + '">' +
+                  '  <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;">' +
+                  '    <strong style="font-family:var(--ws-font-serif);font-size:13.8px;line-height:1.5;">' + escHtml(titleText) + '</strong>' +
+                  '    <span class="ws-badge ' + (isDone ? 'ws-badge--mao' : '') + '">' + rvTag + '</span>' +
+                  '  </div>' +
+                  subAction +
+                  '  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;color:var(--ws-ink-muted);margin-top:2px;">' +
+                  '    <span>' + escHtml((it.createdAt || '').replace('T', ' ').slice(0, 16)) + (it.topic ? (' · ' + it.topic) : '') + '</span>' +
+                  '    <div style="display:flex;gap:6px;">' +
+                  '      <button class="ws-ghost-btn" data-open-guide="' + escHtml(it.id) + '">回看</button>' +
+                  '      <button class="ws-del-btn" data-del-guide="' + escHtml(it.id) + '">删除</button>' +
+                  '    </div>' +
+                  '  </div>' +
+                  '</div>';
+              }).join('') +
+              '</div>'
+            : '<div class="folio-empty mao-empty-folio"><span class="ws-seal-stamp" aria-hidden="true">卷</span><h3>还没有问策记录</h3><p>完成一次推演后，可在这里回看行动和复盘。</p><div class="folio-empty-actions"><button type="button" class="ws-primary-btn ws-primary-btn--mao" data-guide-folio-link="ask">开始第一次问策</button></div></div>') +
+        '</div>';
+
+      strategyMount.innerHTML = histHtml;
+      bindGuideListActions();
+      return;
+    }
+
+    if (strategyUi.loading && !strategyUi.streaming) {
+      strategyMount.innerHTML = '<div class="mao-paper-stage" role="status">正在读取原问策…</div>';
+      return;
+    }
+    if (strategyUi.localDetail) {
+      strategyMount.innerHTML = '<div class="mao-paper-stage"><p>暂时无法读取完整问策，已显示本机保存的内容。</p>' +
+        '<strong>原行动建议</strong><p>' + escHtml(strategyUi.mainAction) + '</p>' +
+        '<section class="next-step" hidden></section><button class="ws-ghost-btn" id="retryGuideDetail">重新读取原问策</button></div>';
+      mountNextStep();
+      document.getElementById('retryGuideDetail').onclick = function () { openGuideDetailById(strategyUi.guideId, true); };
+      return;
+    }
+    // 没有推演结果时显示空状态，不再拿本地预设语料填满右栏。
+    if (!strategyUi.report) {
+      strategyMount.innerHTML =
+        '<div class="mao-paper-stage"><div class="mao-rule-left" aria-hidden="true"></div><div class="mao-wide-grid">' +
+        '  <div>' + renderAskInput('') + '</div>' +
+        '  <div class="folio-empty mao-empty-folio"><span class="ws-seal-stamp" aria-hidden="true">策</span>' +
+        '    <h3>还没有问策结果</h3><p>在左侧写下具体处境并起策，这里才会显示下一步、判断依据与还需核实的事。</p>' +
+        '  </div>' +
+        '</div></div>';
+      bindAskInput();
+      return;
+    }
+
+    var rep = strategyUi.report;
+
+    var reference = strategyUi.guideReference;
+    var bridge = strategyUi.bridge;
+    var ribbon = '';
+    if (reference || bridge) {
+      var description = reference
+        ? '<strong>六爻假说参考</strong> · ' + (reference.source.mode === 'llm' ? '模型解读' : '规则解读') +
+          '<div>' + escHtml(reference.statement) + '</div>'
+        : '<strong>左掌来象：</strong>' + escHtml(bridge.label) +
+          '<div style="font-size:11px;opacity:0.78;margin-top:2px;">已作为象意参考融入本次辩证推演</div>';
+      ribbon = '<div class="ws-bridge-ribbon"><div>' + description + '</div>' +
+        (bridge ? '<button class="ws-ghost-btn" id="btnClearBridge" style="padding:4px 8px;font-size:11px;flex-shrink:0;">清除</button>' : '') +
+        '</div>';
+    }
+
+    var leftCol =
+      '<div>' + ribbon + renderAskInput(rep.prompt) +
+      (strategyUi.aiText || strategyUi.loading
+        ? '<div style="margin-top:14px;">' +
+          '  <div class="mao-sec-head"><span class="mao-aux-kicker">推演说明</span><span class="ws-badge ws-badge--mao">' + (strategyUi.source !== 'live' ? '本地辩证' : ({ check: '行动确认提示', llm: 'DeepSeek 实时', 'rule-only': '在线规则模式', 'llm-degraded': '在线降级模式' }[strategyUi.guideMode] || '在线结果')) + '</span></div>' +
+          '  <div class="zw-scroll-readout" id="strategyStreamText">' +
+          (strategyUi.loading
+            ? '<span class="ws-ink-loading"><span class="ws-ink-dot"></span>正在整理依据、起草下一步…</span>'
+            : escHtml(strategyUi.aiText).replace(/\n/g, '<br/>') + (strategyUi.streaming ? '<span class="ws-stream-cursor"></span>' : '')) +
+          '  </div>' +
+          '</div>'
+        : '') +
+      '</div>';
+
+    var rightCol =
+      '<div class="mao-folio-section">' +
+      '  <div class="mao-steps-block mao-focus-block">' +
+      '    <div class="mao-sec-head">' +
+      '      <span class="mao-focus-kicker">下一步做什么</span>' +
+      '      <span class="ws-badge ws-badge--mao">先做这一件</span>' +
+      '    </div>' +
+      '    <ul class="mao-checklist">' +
+      rep.phases.map(function (ph, idx) {
+        var key = rep.id + '_' + idx;
+        var checked = !!strategyUi.checkedPhases[key];
+        return (
+          '<li class="' + (idx === 0 ? 'is-primary' : 'is-secondary') + '"><label class="mao-check-item">' +
+          '<input type="checkbox" data-phase-key="' + key + '" ' + (checked ? 'checked' : '') + ' />' +
+          '<span style="' + (checked ? 'text-decoration:line-through;opacity:0.54;' : '') + '">' + escHtml(ph) + '</span>' +
+          '</label></li>'
+        );
+      }).join('') +
+      '    </ul>' +
+      (strategyUi.guideId
+        ? '<section class="next-step" hidden></section>' +
+          '<div class="next-step-online">在线复盘 · 下方反馈会提交至后端</div>' +
+          '<div class="mao-inline-review">' +
+          '  <input class="ws-input" id="guideReviewNote" placeholder="写一句执行后的真实反馈…" value="' + escHtml(strategyUi.reviewNote) + '" />' +
+          '  <button class="ws-ghost-btn" data-cur-review="done" ' + (strategyUi.reviewBusy ? 'disabled' : '') + '>✓ 已完成</button>' +
+          '  <button class="ws-ghost-btn" data-cur-review="partial" ' + (strategyUi.reviewBusy ? 'disabled' : '') + '>◐ 部分</button>' +
+          '  <button class="ws-ghost-btn" data-cur-review="not-done" ' + (strategyUi.reviewBusy ? 'disabled' : '') + '>✕ 未成</button>' +
+          '</div>' +
+          (strategyUi.reviewFeedback ? '<div style="margin-top:8px;font-size:12px;color:var(--ws-cinnabar);">' + escHtml(strategyUi.reviewFeedback) + '</div>' : '') +
+          (strategyUi.reviewFollowup ? '<button class="ws-ghost-btn" id="btnGuideFollowup">带入复盘继续分析</button>' : '')
+        : '') +
+      '  </div>' +
+      '  <div class="mao-aux-block">' +
+      '    <div class="mao-aux-title">问题定性</div>' +
+      (rep.quote && rep.source
+        ? '    <div class="mao-zhubi-headline">' + escHtml(String(rep.quote).replace(/^[“"]+|[”"]+$/g, '')) + '</div>' +
+          '    <div class="mao-quote-sub">—— ' + escHtml(rep.source) + '</div>'
+        : '') +
+      '    <p class="mao-body-prose">' + escHtml(rep.mainContradiction) + '</p>' +
+      (rep.subNoise && !/^本次没有/.test(rep.subNoise) ? '    <div class="mao-sub-noise">' + escHtml(rep.subNoise) + '</div>' : '') +
+      '  </div>' +
+      '  <div class="mao-intel-pair mao-aux-pair">' +
+      '    <div class="mao-intel-box">' +
+      '      <div class="mao-intel-title">还需核实</div>' +
+      '      <ol style="padding-left:16px;">' +
+      rep.research.map(function (q) { return '<li>' + escHtml(q) + '</li>'; }).join('') +
+      '      </ol>' +
+      '    </div>' +
+      '    <div class="mao-intel-box">' +
+      '      <div class="mao-intel-title">判断依据</div>' +
+      (rep.ledgerView
+        ? buildLedgerHtml(rep.ledgerView)
+        : '<div>• ' + escHtml(rep.unitedFront.allies) + '</div>' +
+          '<div>• ' + escHtml(rep.unitedFront.neutral) + '</div>' +
+          '<div>• ' + escHtml(rep.unitedFront.resistance) + '</div>') +
+      '    </div>' +
+      '  </div>' +
+      buildMethodologyNotesHtml() +
+      '</div>';
+
+    strategyMount.innerHTML =
+      '<div class="mao-paper-stage">' +
+      '  <div class="mao-rule-left" aria-hidden="true"></div>' +
+      '  <div class="mao-wide-grid">' + leftCol + rightCol + '</div>' +
+      '</div>';
+
+    mountNextStep();
+    var btnToggleMethodology = document.getElementById('btnToggleMethodology');
+    if (btnToggleMethodology) {
+      btnToggleMethodology.addEventListener('click', function () {
+        if (Sound) Sound.paperFlip();
+        strategyUi.methodologyOpen = !strategyUi.methodologyOpen;
+        renderStrategyWorkspace();
+      });
+    }
+
+    var btnClearBridge = document.getElementById('btnClearBridge');
+    if (btnClearBridge) {
+      btnClearBridge.addEventListener('click', function () {
+        strategyUi.bridge = null;
+        strategyUi.guideReference = null;
+        renderStrategyWorkspace();
+      });
+    }
+
+    bindAskInput();
 
     var rvBtns = strategyMount.querySelectorAll('[data-cur-review]');
     for (var ri = 0; ri < rvBtns.length; ri++) {

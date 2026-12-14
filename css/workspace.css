@@ -2207,12 +2207,42 @@ body[data-color-mode="night"] .qm-luoshu-grid {
   border-top: 0.85px dashed var(--ws-gold-line);
 }
 
+/* 主行动是右栏唯一焦点：无虚线分栏、无印章，靠字重与底色拉开层级 */
+.mao-focus-block {
+  margin-top: 0;
+  padding: 16px 18px 18px;
+  border: 1px solid var(--ws-cinnabar-line);
+  border-radius: 3px;
+  background: var(--ws-cinnabar-soft);
+}
+.mao-focus-kicker {
+  font-family: var(--ws-font-kai);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  color: var(--ws-cinnabar);
+}
+.mao-focus-block .mao-sec-head { margin-bottom: 12px; }
+.mao-checklist > li.is-primary .mao-check-item {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.75;
+  color: var(--ws-ink);
+}
+.mao-checklist > li.is-secondary .mao-check-item {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--ws-ink-muted);
+}
+.mao-checklist > li.is-secondary { margin-top: 2px; }
+
 .mao-checklist {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin-top: 10px;
+  gap: 10px;
+  margin-top: 0;
+  padding: 0;
 }
 
 .mao-check-item {
@@ -2266,6 +2296,41 @@ body[data-color-mode="night"] .qm-luoshu-grid {
   align-items: center;
 }
 .mao-inline-review .ws-input { flex: 1; min-width: 140px; }
+
+/* 辅助信息：小字、灰墨、细线，不与主行动争夺注意力 */
+.mao-aux-block {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 0.8px solid var(--ws-gold-line);
+}
+.mao-aux-title,
+.mao-aux-kicker {
+  font-family: var(--ws-font-kai);
+  font-size: 12px;
+  letter-spacing: .14em;
+  color: var(--ws-ink-muted);
+}
+.mao-aux-block .mao-zhubi-headline {
+  margin-top: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ws-ink-mid);
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.mao-aux-block .mao-body-prose {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--ws-ink-mid);
+}
+.mao-aux-block .mao-sub-noise {
+  font-size: 12px;
+  color: var(--ws-ink-muted);
+}
+.mao-aux-pair { margin-top: 16px; padding-top: 12px; }
+.mao-aux-pair .mao-intel-title { color: var(--ws-ink-muted); }
+.mao-aux-pair .mao-intel-box { font-size: 12px; color: var(--ws-ink-muted); }
 
 .mao-intel-pair {
   margin-top: 18px;
@@ -2356,6 +2421,17 @@ body[data-color-mode="night"] .qm-luoshu-grid {
 body[data-viewport="mobile"] .mao-intel-pair {
   grid-template-columns: 1fr;
 }
+
+/* 在线证据台账：分组名弱化，内容保持可读 */
+.mao-intel-box em {
+  display: block;
+  margin: 6px 0 2px;
+  font-style: normal;
+  font-size: 11px;
+  letter-spacing: .08em;
+  color: var(--ws-ink-muted);
+}
+.mao-intel-box em:first-child { margin-top: 0; }
 
 /* ==================== 11. 抽屉内 OTA 一键热更新与表单素宣统一样式 ==================== */
 .api-drawer {
@@ -2665,6 +2741,8 @@ body:where(:not(.is-tarot-view)).is-mobile-landscape #viewQimen.is-ziwei-v2-full
 }
 .next-step { margin:14px 0; padding:12px; border:1px solid var(--ws-cinnabar-line);
   background:var(--ws-cinnabar-soft); font-size:14px; line-height:1.65; overflow-wrap:anywhere; }
+/* 已在主行动框内，不再叠第二层朱砂边框 */
+.mao-focus-block .next-step { margin:14px 0 8px; padding:0 12px; border:1px solid var(--ws-gold-line); background:none; }
 .next-step-heading { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; }
 .next-step strong, .next-step [role=alert] { color:var(--ws-cinnabar); }
 .next-step small, .next-step-online { color:var(--ws-ink-muted); font-size:12px; }
