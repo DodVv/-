@@ -6,7 +6,7 @@
   <title>算了 · 双掌玄仪</title>
   <link rel="stylesheet" href="css/base.css?v=20261212fusion1" />
   <link rel="stylesheet" href="css/v1-jinshi.css?v=20261212b" />
-  <link rel="stylesheet" href="css/workspace.css?v=20261212fusion1" />
+  <link rel="stylesheet" href="css/workspace.css?v=20261213step" />
   <link rel="stylesheet" href="css/tarot-arcane.css?v=122" />
   <link rel="stylesheet" href="css/face-atlas.css">
   <link rel="stylesheet" href="css/mobile-ascii-compass.css?v=20261213default" />
@@ -58,6 +58,8 @@
 
       <!-- ================= 视图 1：双掌门户首页 ================= -->
       <section class="view-layer portal-layer is-active" id="viewPortal" aria-label="双掌门户">
+
+        <button id="continueStep" type="button" hidden><span></span><strong>继续这件事</strong></button>
 
         <!-- V1 无界星仪天圆弧线装饰（彻底去四方线框） -->
         <div class="v1-only v1-celestial-arcs" aria-hidden="true">
@@ -412,7 +414,8 @@
   <script defer src="js/v1/handTrack.js?v=107"></script>
   <script defer src="js/v1/mobileAsciiCompass.js?v=20261213default"></script>
   <script defer src="js/v1/handArtV1.js?v=20261213default"></script>
-  <script defer src="js/app.js?v=20261213default"></script>
+  <script defer src="js/core/nextStep.js"></script>
+  <script defer src="js/app.js?v=20261213step"></script>
   <script defer src="js/v1/compassStyle.js?v=20261213default"></script>
 </body>
 </html>

@@ -84,7 +84,16 @@ export interface GuideOptions {
   refresh?: boolean;
 }
 
+export const CONFIRMATION_STATES = ['unknown', 'silent', 'denied', 'conflict', 'confirmed'] as const;
+type ConfirmationState = typeof CONFIRMATION_STATES[number];
+
 export interface GuideRequest {
+  /** 用户对本次操作的声明，仅随请求快照保存，不发送给模型。 */
+  actionConfirmation?: {
+    kind: 'photo' | 'podcast' | 'change';
+    permission: ConfirmationState;
+    slot?: ConfirmationState;
+  };
   divinationHypothesis?: DivinationHypothesis;
   userQuestion?: string;
   context: GuideContext;
@@ -192,6 +201,7 @@ export interface MethodologyNote {
 }
 
 export interface GuideMeta {
+  actionCheck?: 'verify' | 'pause' | 'confirmed';
   mode: GuideMode;
   promptVersion: string;
   model: string;
@@ -201,6 +211,8 @@ export interface GuideMeta {
 }
 
 export interface GuideResponse {
+  /** 仅详情返回，来自该记录的输入快照。 */
+  originalQuestion?: string;
   /** 未持久化的匿名响应为 null */
   guideId: string | null;
   createdAt: string;

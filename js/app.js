@@ -229,6 +229,8 @@
     bridge: null, // { label, branch, topic, statement, chartId, source, structuredHint }
     report: null,
     guideId: null,
+    mainAction: '',
+    localDetail: false,
     checkedPhases: {},
     loading: false,
     streaming: false,
@@ -250,6 +252,97 @@
     methodologyNotes: [],
     methodologyOpen: false
   };
+
+  var nextSteps = ZQK.NextStep;
+  var continueStep = document.getElementById('continueStep');
+  var guideRequest = 0;
+
+  function refreshContinue() {
+    var row;
+    try { row = nextSteps.latest(); } catch (_) { /* Storage disabled. */ }
+    continueStep.hidden = !row;
+    continueStep.querySelector('span').textContent = row ? row.step : '';
+    continueStep.onclick = row ? function () {
+      strategyUi.tab = 'ask';
+      switchView('strategy', 'right');
+      openGuideDetailById(row.id, true);
+    } : null;
+  }
+
+  function resetGuide() {
+    guideRequest++;
+    strategyUi.guideId = null;
+    strategyUi.mainAction = '';
+    strategyUi.localDetail = false;
+    strategyUi.loading = strategyUi.streaming = false;
+  }
+
+  function selectStepIdentity() {
+    resetGuide();
+    nextSteps.selectIdentity(ApiClient.getConfig()).then(refreshContinue, refreshContinue);
+    refreshContinue();
+  }
+  selectStepIdentity();
+  State.on('api:config', function () {
+    selectStepIdentity();
+    strategyUi.historyItems = strategyUi.todayItems = [];
+    renderStrategyWorkspace();
+  });
+  window.addEventListener('storage', function (event) {
+    if (nextSteps.isStepKey(event.key)) refreshContinue();
+  });
+  window.addEventListener('pageshow', refreshContinue);
+
+  // Keep local text out of the question, follow-up and online review fields.
+  function mountNextStep() {
+    var panel = strategyMount.querySelector('.next-step');
+    var id = strategyUi.guideId;
+    var original = strategyUi.mainAction;
+    if (!panel || !id || !original) return;
+    panel.hidden = false;
+    var row;
+    try { row = nextSteps.read(id); } catch (_) {
+      panel.textContent = '无法读取本机记录，请检查浏览器存储权限。';
+      return;
+    }
+    function render(editing) {
+      var finished = row && row.result;
+      var editStep = editing || !row;
+      panel.innerHTML = '<div class="next-step-heading"><strong>我的下一步</strong><small>仅保存在此设备</small></div>' +
+        (row && !editing ? '<p data-step-text>' + escHtml(row.step) + '</p>' : '') +
+        (finished ? '<strong>后来怎么样</strong><p data-step-result>' + escHtml(row.result) + '</p>' :
+          (!row && !editing ? '<button type="button" class="ws-ghost-btn" data-edit-step>采用主行动</button>' :
+            (editStep ? '' : '<button type="button" class="ws-ghost-btn" data-edit-step>修改下一步</button>') +
+            '<form><label>' + (editStep ? '可以改成自己的话' : '后来怎么样') +
+            '<textarea class="ws-input" autocomplete="off" required maxlength="1000" rows="2">' +
+            (editStep ? escHtml(row ? row.step : original) : '') + '</textarea></label>' +
+            '<button class="ws-ghost-btn" type="submit">' + (editStep ? '保存下一步' : '保存结果并完成') + '</button> ' +
+            (editStep ? '<button type="button" class="ws-ghost-btn" data-cancel-step>取消</button>' : '') +
+            '<div role="alert"></div></form>'));
+      var edit = panel.querySelector('[data-edit-step]');
+      if (edit) edit.onclick = function () { render(true); panel.querySelector('textarea').focus(); };
+      var cancel = panel.querySelector('[data-cancel-step]');
+      if (cancel) cancel.onclick = function () { render(false); };
+      var form = panel.querySelector('form');
+      if (form) form.onsubmit = function (event) {
+        event.preventDefault();
+        if (!form.isConnected || strategyUi.guideId !== id) return;
+        var text = form.querySelector('textarea').value.trim();
+        var alert = form.querySelector('[role=alert]');
+        if (!text) { alert.textContent = '请先写一句话。'; return; }
+        try {
+          row = nextSteps.save(id, original, editStep ? 'step' : 'result', text);
+        } catch (_) {
+          alert.textContent = '未保存，请检查本机存储权限或剩余空间。';
+          return;
+        }
+        render(false);
+        refreshContinue();
+      };
+    }
+    render(false);
+  }
+
 
   function destroyLiuyaoStage() {
     if (liuyaoUi.autoTimer) {
@@ -513,7 +606,9 @@
     }
     document.body.classList.toggle('is-tarot-view', nextView === 'tarot');
 
+    if (nextView === 'strategy' && strategyUi.source === 'pending') resetGuide();
     if (nextView === 'portal') {
+      refreshContinue();
       if (previousView !== nextView) {
         if (portalReturnFocus && portalReturnFocus.isConnected) portalReturnFocus.focus({ preventScroll: true });
         portalReturnFocus = null;
@@ -616,6 +711,7 @@
       ApiClient.abortChannel('qimen');
       ApiClient.abortChannel('strategy');
     }
+    guideRequest++;
     strategyUi.loading = false;
     strategyUi.streaming = false;
     var fromHand = State.data.activeHand || (State.data.view === 'qimen' ? 'left' : 'right');
@@ -2675,8 +2771,10 @@
   // =========================================================================
   // 右掌工作台：实事问策 / 今日待办 / 历史档案（全量对接 server-chart/src/guide）
   // =========================================================================
-  function runStrategyQuery(followup) {
+  function runStrategyQuery(followup, actionConfirmation) {
     if (!ApiClient) return;
+    resetGuide();
+    var request = guideRequest;
     strategyUi.loading = true;
     strategyUi.streaming = true;
     strategyUi.guideReference = null;
@@ -2714,6 +2812,7 @@
     ApiClient.analyzeStrategy(
       {
         query: strategyUi.customQuery,
+        actionConfirmation: actionConfirmation,
         presetId: strategyUi.selectedPresetId,
         mood: strategyUi.mood,
         horizon: strategyUi.horizon,
@@ -2723,17 +2822,20 @@
       },
       {
         onChunk: function (_delta, fullText) {
+          if (request !== guideRequest) return;
           strategyUi.aiText = fullText;
           strategyUi.loading = false;
           updateStreamNode('strategyStreamText', fullText, true);
         }
       }
     ).then(function (res) {
+      if (request !== guideRequest) return;
+      strategyUi.mainAction = res.rawGuide?.actionPlan?.mainAction?.what || '';
       strategyUi.report = res.report;
       strategyUi.reviewFollowup = null;
       strategyUi.aiText = res.aiText || strategyUi.aiText;
       strategyUi.source = res.source || 'mock';
-      strategyUi.guideMode = res.meta && res.meta.mode || null;
+      strategyUi.guideMode = guideDisplayMode(res.meta);
       strategyUi.guideReference = res.rawGuide && res.rawGuide.divinationReference || null;
       strategyUi.guideId = res.guideId || null;
       strategyUi.methodologyNotes = Array.isArray(res.methodologyNotes) ? res.methodologyNotes : [];
@@ -2742,7 +2844,7 @@
       if (Sound && res && res.source === 'live') Sound.cinnabarSeal();
       renderStrategyWorkspace();
     }).catch(function (err) {
-      if (err && err.isAbort) return;
+      if (request !== guideRequest || (err && err.isAbort)) return;
       strategyUi.loading = false;
       strategyUi.streaming = false;
       strategyUi.error = (err && err.message) || '后端推演接口调用失败';
@@ -2789,33 +2891,67 @@
     });
   }
 
-  function openGuideDetailById(id) {
+  function openGuideDetailById(id, resume) {
     if (!ApiClient || !id) return;
+    resetGuide();
+    var request = guideRequest;
+    function reveal() {
+      renderStrategyWorkspace();
+      if (resume) requestAnimationFrame(function () {
+        if (request === guideRequest) strategyMount.querySelector('.next-step')?.scrollIntoView({block:'center'});
+      });
+    }
+    function unavailable(err) {
+      if (request !== guideRequest) return;
+      strategyUi.loading = false;
+      var saved;
+      try { saved = nextSteps.read(id); } catch (_) {}
+      if (saved) {
+        strategyUi.localDetail = true;
+        strategyUi.guideId = id;
+        strategyUi.mainAction = saved.original;
+      } else {
+        strategyUi.error = (err && err.message) || '读取问策详情失败';
+      }
+      reveal();
+    }
     strategyUi.loading = true;
     strategyUi.error = '';
     strategyUi.tab = 'ask';
+    strategyUi.bridge = null;
+    strategyUi.guideReference = null;
+    strategyUi.customQuery = '';
+    strategyUi.selectedPresetId = '';
+    strategyUi.report = null;
+    strategyUi.aiText = '';
     renderStrategyWorkspace();
+    if (navigator.onLine === false && resume) return unavailable();
     ApiClient.getGuide(id).then(function (data) {
-      var fallback = MaoEngine.analyze('', 'career');
-      var mapped = ApiClient.mapGuideToReport(data, fallback);
+      if (request !== guideRequest) return;
+      if (data.guideId && data.guideId !== id) return unavailable();
+      strategyUi.mainAction = data.actionPlan?.mainAction?.what || '';
+      strategyUi.customQuery = typeof data.originalQuestion === 'string' ? data.originalQuestion : '';
+      strategyUi.selectedPresetId = '';
+      var mapped = ApiClient.mapGuideToReport(data, MaoEngine.PRESET_TOPICS[0]);
       strategyUi.report = mapped.report;
       strategyUi.aiText = mapped.aiText;
       strategyUi.guideId = data.guideId || id;
       strategyUi.source = 'live';
-      strategyUi.guideMode = mapped.meta && mapped.meta.mode || null;
+      strategyUi.guideMode = guideDisplayMode(mapped.meta);
       strategyUi.guideReference = data.divinationReference || null;
-      strategyUi.bridge = null;
+      var reference = strategyUi.guideReference;
+      strategyUi.bridge = reference?.statement ? {
+        ...reference,
+        label: reference.structuredHint?.hexagram || '原解读',
+        chartId: reference.branch === 'chart' ? reference.source?.chartId : undefined
+      } : null;
       strategyUi.reviewFollowup = null;
       strategyUi.reviewNote = '';
       strategyUi.methodologyNotes = Array.isArray(mapped.methodologyNotes) ? mapped.methodologyNotes : [];
       strategyUi.reviewFeedback = '';
       strategyUi.loading = false;
-      renderStrategyWorkspace();
-    }).catch(function (err) {
-      strategyUi.loading = false;
-      strategyUi.error = (err && err.message) || '读取问策详情失败';
-      renderStrategyWorkspace();
-    });
+      reveal();
+    }).catch(unavailable);
   }
 
   function submitGuideReview(guideId, result, note) {
@@ -2850,7 +2986,9 @@
     ApiClient.deleteGuide(id).then(function () {
       strategyUi.historyItems = strategyUi.historyItems.filter(function (x) { return x.id !== id; });
       strategyUi.todayItems = strategyUi.todayItems.filter(function (x) { return x.id !== id; });
-      if (strategyUi.guideId === id) strategyUi.guideId = null;
+      if (strategyUi.guideId === id) resetGuide();
+      try { nextSteps.remove(id); } catch (_) { strategyUi.error = '本机下一步未能删除'; }
+      refreshContinue();
       renderStrategyWorkspace();
     }).catch(function (err) {
       strategyUi.error = (err && err.message) || '删除记录失败';
@@ -2925,6 +3063,49 @@
 
     return '<div class="methodology-box">' + head + '<ul class="methodology-list">' + items + '</ul></div>';
   }
+  function guideDisplayMode(meta) {
+    if (meta && (meta.actionCheck === 'pause' || meta.actionCheck === 'verify')) return 'check';
+    return meta && meta.mode || null;
+  }
+
+  // 只在这次提交读取勾选。编辑、切题或重绘后不沿用之前的许可。
+  function bindActionConfirmation(input, panel) {
+    var kind, question;
+    function update() {
+      question = input.value.trim();
+      kind = '';
+      if (ApiClient.getConfig().mode !== 'live') { panel.hidden = true; return; }
+      var text = question;
+      var publicCut = /终剪|成片|最终剪辑版/.test(text)
+        && /(?:放(?:到|上)|发(?:到|上)|传(?:到|上)|上传(?:到|至)?)(?:公开|视频|音频|播客|外部)?平台|公开(?:发布|上线|上架)/.test(text)
+        && !/内部平台|私有平台|私密平台|团队平台|草稿|仅自己可见/.test(text);
+      var eventUpdate = /沙龙|读书会|讲座|分享会|排练|活动/.test(text)
+        && /发(?:个|一条|一下|出)?(?:场地|地点|时间|日程)?变更(?:消息|通知)|(?:发|群发)(?:换场|改期)(?:消息|通知)/.test(text)
+        && !/(?:问|询问|反馈给|发给)(?:场地)?管理员|草稿|内部讨论/.test(text);
+      if (/照片|合照|相片|相册/.test(question) && /发布|公开|上线|朋友圈|公众号|发到网上/.test(question)) kind = 'photo';
+      else if (publicCut || (/播客/.test(question) && /发布|公开|上架|上线/.test(question))) kind = 'podcast';
+      else if (eventUpdate || (/通知|告知|让大家改|让团员改|告诉大家/.test(question) && /换|改|挪|调整时间|延期|提前到|推迟/.test(question))) kind = 'change';
+      panel.hidden = !kind;
+      panel.innerHTML = '';
+      if (!kind) return;
+      var label = {
+        photo: '我有发布权限，相关人员已明确同意在该渠道公开这些照片',
+        podcast: '我有目标平台的发布权限，参与者已明确同意公开这一版内容',
+        change: '我已获得本次变更及通知许可'
+      }[kind];
+      panel.innerHTML = '<label><input type="checkbox" data-permission> ' + label + '</label>' +
+        (kind === 'change' ? '<br><label><input type="checkbox" data-slot> 已确认场地在目标时段可用</label>' : '');
+    }
+    input.addEventListener('input', update);
+    update();
+    return function () {
+      if (!kind || question !== input.value.trim()) return;
+      var evidence = { kind: kind, permission: panel.querySelector('[data-permission]').checked ? 'confirmed' : 'unknown' };
+      if (kind === 'change') evidence.slot = panel.querySelector('[data-slot]').checked ? 'confirmed' : 'unknown';
+      return evidence;
+    };
+  }
+
   function renderStrategyWorkspace() {
     syncRightHeaderNav();
 
@@ -3010,6 +3191,18 @@
       return;
     }
 
+    if (strategyUi.loading && !strategyUi.streaming) {
+      strategyMount.innerHTML = '<div class="mao-paper-stage" role="status">正在读取原问策…</div>';
+      return;
+    }
+    if (strategyUi.localDetail) {
+      strategyMount.innerHTML = '<div class="mao-paper-stage"><p>暂时无法读取完整问策，已显示本机保存的内容。</p>' +
+        '<strong>原行动建议</strong><p>' + escHtml(strategyUi.mainAction) + '</p>' +
+        '<section class="next-step" hidden></section><button class="ws-ghost-btn" id="retryGuideDetail">重新读取原问策</button></div>';
+      mountNextStep();
+      document.getElementById('retryGuideDetail').onclick = function () { openGuideDetailById(strategyUi.guideId, true); };
+      return;
+    }
     if (!strategyUi.report) {
       strategyUi.report = MaoEngine.analyze('', strategyUi.selectedPresetId);
     }
@@ -3035,11 +3228,12 @@
       '  <div class="mao-input-strip">' +
       '    <div class="mao-input-row">' +
       '      <textarea class="ws-textarea" id="maoQueryInput" aria-label="问策的具体处境" rows="3" placeholder="写下当下最卡顿的具体处境，直指主要矛盾…">' +
-      escHtml(strategyUi.customQuery || rep.prompt) +
+      escHtml(strategyUi.guideId ? strategyUi.customQuery : (strategyUi.customQuery || rep.prompt)) +
       '</textarea>' +
       '      <button class="mao-submit-seal" id="btnAnalyzeMao" ' + (strategyUi.loading || strategyUi.streaming ? 'disabled' : '') + '>' +
       (strategyUi.loading || strategyUi.streaming ? '研墨' : '起策') + '</button>' +
       '    </div>' +
+      '    <div id="maoConfirmation" hidden></div>' +
       '    <div class="mao-preset-strip">' +
       MaoEngine.PRESET_TOPICS.map(function (t) {
         return '<button class="ws-pill-btn ws-pill-btn--mao ' + (strategyUi.selectedPresetId === t.id ? 'is-active' : '') + '" data-topic-id="' + t.id + '">' + t.label + '</button>';
@@ -3063,7 +3257,7 @@
         : '') +
       (strategyUi.aiText || strategyUi.loading
         ? '<div style="margin-top:14px;">' +
-          '  <div class="mao-sec-head"><span class="mao-sec-kicker"><span>★</span> 朱批原稿</span><span class="ws-badge ws-badge--mao">' + (strategyUi.source !== 'live' ? '本地辩证' : ({ llm: 'DeepSeek 实时', 'rule-only': '在线规则模式', 'llm-degraded': '在线降级模式' }[strategyUi.guideMode] || '在线结果')) + '</span></div>' +
+          '  <div class="mao-sec-head"><span class="mao-sec-kicker"><span>★</span> 朱批原稿</span><span class="ws-badge ws-badge--mao">' + (strategyUi.source !== 'live' ? '本地辩证' : ({ check: '行动确认提示', llm: 'DeepSeek 实时', 'rule-only': '在线规则模式', 'llm-degraded': '在线降级模式' }[strategyUi.guideMode] || '在线结果')) + '</span></div>' +
           '  <div class="zw-scroll-readout" id="strategyStreamText">' +
           (strategyUi.loading
             ? '<span class="ws-ink-loading"><span class="ws-ink-dot"></span>正在抓主要矛盾、起草破局朱批…</span>'
@@ -3101,7 +3295,9 @@
       }).join('') +
       '    </ul>' +
       (strategyUi.guideId
-        ? '<div class="mao-inline-review">' +
+        ? '<section class="next-step" hidden></section>' +
+          '<div class="next-step-online">在线复盘 · 下方反馈会提交至后端</div>' +
+          '<div class="mao-inline-review">' +
           '  <input class="ws-input" id="guideReviewNote" placeholder="写一句执行后的真实反馈…" value="' + escHtml(strategyUi.reviewNote) + '" />' +
           '  <button class="ws-ghost-btn" data-cur-review="done" ' + (strategyUi.reviewBusy ? 'disabled' : '') + '>✓ 已完成</button>' +
           '  <button class="ws-ghost-btn" data-cur-review="partial" ' + (strategyUi.reviewBusy ? 'disabled' : '') + '>◐ 部分</button>' +
@@ -3134,6 +3330,7 @@
       '  <div class="mao-wide-grid">' + leftCol + rightCol + '</div>' +
       '</div>';
 
+    mountNextStep();
     var btnToggleMethodology = document.getElementById('btnToggleMethodology');
     if (btnToggleMethodology) {
       btnToggleMethodology.addEventListener('click', function () {
@@ -3157,6 +3354,7 @@
       chips[i].addEventListener('click', function () {
         if (Sound) Sound.paperFlip();
         var id = this.getAttribute('data-topic-id');
+        resetGuide();
         strategyUi.selectedPresetId = id;
         strategyUi.customQuery = '';
         strategyUi.report = MaoEngine.analyze('', id);
@@ -3184,12 +3382,15 @@
 
     var analyzeBtn = document.getElementById('btnAnalyzeMao');
     if (analyzeBtn) {
+      var confirmation = bindActionConfirmation(document.getElementById('maoQueryInput'), document.getElementById('maoConfirmation'));
       analyzeBtn.addEventListener('click', function () {
         if (Sound) Sound.cinnabarSeal();
-        var val = document.getElementById('maoQueryInput').value.trim();
+        var input = document.getElementById('maoQueryInput');
+        var val = input.value.trim();
+        if (strategyUi.guideId && !val) { input.focus(); return; }
         strategyUi.selectedPresetId = '';
         strategyUi.customQuery = val;
-        runStrategyQuery();
+        runStrategyQuery(null, confirmation());
       });
     }
 

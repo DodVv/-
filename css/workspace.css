@@ -2649,3 +2649,25 @@ body:where(:not(.is-tarot-view)).is-immersive .workspace-layer:not(.is-ziwei-v2-
 body:where(:not(.is-tarot-view)).is-mobile-landscape .workspace-layer .ws-arc-dock {margin-block:0 max(5px,var(--safe-bottom)); padding-block:1px}
 body:where(:not(.is-tarot-view)).is-mobile-landscape #viewQimen.is-ziwei-v2-full .ws-arc-dock {bottom:1px}
 body:where(:not(.is-tarot-view)).is-mobile-landscape #viewQimen.is-ziwei-v2-full .workspace-header {top:max(44px,var(--safe-top)); padding-right:15px}
+/* Reuse the folio colors and leave the compass controls untouched. */
+#viewPortal #continueStep {
+  position:absolute; z-index:27; bottom:max(18px, calc(env(safe-area-inset-bottom) + 12px));
+  left:50%; transform:translateX(-50%); width:min(88%, 360px); min-height:48px;
+  padding:10px 14px; display:flex; align-items:center; gap:12px;
+  background:var(--v1-paper-card); border:1px solid var(--v1-line); border-left:2px solid var(--v1-mao);
+  font:14px var(--font-serif); color:var(--v1-ink); pointer-events:auto; cursor:pointer;
+}
+#viewPortal #continueStep[hidden], #viewPortal.has-floating-sheet #continueStep { display:none; }
+#continueStep span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; flex:1; text-align:left; }
+#continueStep strong { color:var(--v1-mao); font-weight:500; }
+@media (min-width: 900px) {
+  body[data-viewport="wide"] #viewPortal #continueStep { bottom:12%; }
+}
+.next-step { margin:14px 0; padding:12px; border:1px solid var(--ws-cinnabar-line);
+  background:var(--ws-cinnabar-soft); font-size:14px; line-height:1.65; overflow-wrap:anywhere; }
+.next-step-heading { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; }
+.next-step strong, .next-step [role=alert] { color:var(--ws-cinnabar); }
+.next-step small, .next-step-online { color:var(--ws-ink-muted); font-size:12px; }
+.next-step p { margin:6px 0; white-space:pre-wrap; }
+.next-step textarea { margin:6px 0; width:100%; min-height:70px; font:inherit; }
+.next-step button { margin-top:6px; min-height:38px; }

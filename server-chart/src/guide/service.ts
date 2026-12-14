@@ -24,6 +24,7 @@ import type {
   ReviewInput,
   ReviewResult_,
 } from './types';
+import { checkAction, checkedRecord, readGuideInput } from './confirmation';
 import { buildRuleOnlyGuide } from './rule';
 import { applyNonBlockingFixes, hasBlocking, validateGuide } from './validate';
 import { buildGuidePrompt } from './prompt';
@@ -31,7 +32,7 @@ import { buildMethodologyNotes } from './methodology';
 import { selectMethodologies, signalsFromRequest } from './knowledge/select';
 import { guideSchedule } from './schedule';
 
-export const GUIDE_PROMPT_VERSION = 'guide-v2';
+export const GUIDE_PROMPT_VERSION = 'guide-v6';
 
 /** 默认免责声明（管理端未配置时兜底） */
 export const DEFAULT_DISCLAIMER =
@@ -253,7 +254,8 @@ export async function guide(
 ): Promise<GuideResponse> {
   screenInput(req);
 
-  const { res } = await generateWithFallback(req, deps);
+  const generated = await generateWithFallback(req, deps);
+  const res = checkAction(req, generated.res);
   if (req.divinationHypothesis?.source?.divineHash) res.divinationReference = req.divinationHypothesis;
 
   // 方法论说明：服务端生成而非模型生成，保证可复现且不受模型漂移影响。
@@ -298,7 +300,11 @@ export async function getGuide(
 ): Promise<GuideResponse | null> {
   const rec = await deps.repo.getGuide(id, userId);
   if (!rec) return null;
-  return JSON.parse(rec.outputJson) as GuideResponse;
+  const response = JSON.parse(checkedRecord(rec).outputJson) as GuideResponse;
+  const original = readGuideInput(rec)?.userQuestion;
+  if (typeof original === 'string' && original.trim()) response.originalQuestion = original;
+  else delete response.originalQuestion;
+  return response;
 }
 
 /** 历史列表 */
@@ -308,7 +314,7 @@ export async function listGuides(
   offset: number,
   deps: Pick<GuideDeps, 'repo'>,
 ): Promise<GuideRecord[]> {
-  return deps.repo.listGuides(userId, limit, offset);
+  return (await deps.repo.listGuides(userId, limit, offset)).map(checkedRecord);
 }
 
 /** 删除 */
@@ -351,8 +357,11 @@ export async function reviewGuide(
     reviewedAt: now,
   });
 
-  const nextSuggestion =
-    input.result === 'done'
+  const checked = checkedRecord(rec);
+  const actionCheck = JSON.parse(checked.outputJson).meta?.actionCheck;
+  const nextSuggestion = actionCheck && actionCheck !== 'confirmed'
+    ? '复盘只记录核实进度，条件未明确前仍需暂停。'
+    : input.result === 'done'
       ? '下一步可以把这个有效做法用到相似场景上，看是否同样奏效'
       : input.result === 'partial'
         ? '下一步先弄清没做到的那部分为什么没做到，再决定是否调整行动'
@@ -362,9 +371,9 @@ export async function reviewGuide(
     ok: true,
     reviewId,
     nextSuggestion,
-    followup: rec.mainAction ? {
+    followup: checked.mainAction ? {
       guideId: rec.id,
-      mainAction: rec.mainAction.slice(0, 500),
+      mainAction: checked.mainAction.slice(0, 500),
       reviewResult: input.result,
       observation: input.note?.trim() || undefined,
     } : undefined,

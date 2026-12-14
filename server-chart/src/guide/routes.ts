@@ -1,3 +1,5 @@
+import { checkedRecord } from './confirmation';
+import { CONFIRMATION_STATES } from './types';
 import { guideDay } from './schedule';
 /**
  * 行动引导 —— 路由接入
@@ -79,6 +81,14 @@ const guideBodySchema = {
   required: ['context'],
   anyOf: [{ required: ['divinationHypothesis'] }, { required: ['userQuestion'] }],
   properties: {
+    actionConfirmation: {
+      type: 'object', additionalProperties: false, required: ['kind', 'permission'],
+      properties: {
+        kind: { type: 'string', enum: ['photo', 'podcast', 'change'] },
+        permission: { type: 'string', enum: CONFIRMATION_STATES },
+        slot: { type: 'string', enum: CONFIRMATION_STATES },
+      },
+    },
     divinationHypothesis: hypothesisSchema,
     userQuestion: { type: 'string', minLength: 2, maxLength: 200 },
     context: {
@@ -233,7 +243,7 @@ export function guideRoutes(app: FastifyInstance, deps: GuideRouteDeps): void {
   app.get('/api/guide/today', async (request) => {
     const userId = userIdOf(request, config.userIdHeader);
     const { date, end } = guideDay(new Date());
-    const items = await repo.listDueGuides(userId, new Date(end).toISOString(), 5);
+    const items = (await repo.listDueGuides(userId, new Date(end).toISOString(), 5)).map(checkedRecord);
     return {
       date,
       items: items.map((r) => ({

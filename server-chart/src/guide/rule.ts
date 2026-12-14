@@ -25,7 +25,7 @@ import type {
  * 从一个中文句子里拆出「可核实的陈述」的极简规则。
  *
  * 判据：含具体数量/时间/原话引用的句子视为事实；含「总是」「从不」「一直」
- * 这类全称概括的降级为推断；其余一律进未知。
+ * 这类全称概括的降级为推断。未分类的原话不强行归类。
  *
  * 这不是 NLP，是保守的启发式——宁可选漏，不可选错。
  * 选漏的代价是「未知」多一条，选错的代价是把假说写成事实（S4 直接违规）。
@@ -40,9 +40,11 @@ const FACT_MARKERS = [
 
 const OVERGENERAL_MARKERS = [/总是/, /从不/, /一直/, /永远/, /所有人/, /没人/];
 
+const TRAILING_QUESTION = /[，,](?:我)?(?:是不是|要不要|该怎么办|怎么办|该怎么|怎么).*$/;
+
 function splitSentences(text: string): string[] {
   return text
-    .split(/[。！？；\n]/)
+    .split(/[。！；\n]|(?<=[？?])/u)
     .map((s) => s.trim())
     .filter((s) => s.length >= 2);
 }
@@ -54,7 +56,9 @@ export function extractFacts(question: string): { facts: FactItem[]; inferred: s
 
   for (const sentence of splitSentences(question)) {
     // Only detach a trailing question. Keep qualifiers and reported speech with their claims.
-    const s = sentence.replace(/[，,](?:我)?(?:是不是|要不要|该怎么办|怎么办|该怎么|怎么).*$/, '').trim();
+    const s = sentence.replace(TRAILING_QUESTION, '').trim();
+    // 带日期、次数的问句也可能只是求证。保留在原文，不作为事实或推断。
+    if (/[？?吗]$/.test(s)) continue;
     const over = OVERGENERAL_MARKERS.some((re) => re.test(s))
       || /猜|也许|可能|大概|怀疑|感觉|认为|推测|预言|占卜|卦象|命盘|如果|假如|是否|是不是|会不会|要不要|怎么办|该怎么/.test(s);
     const concrete = FACT_MARKERS.some((re) => re.test(s));
@@ -62,10 +66,8 @@ export function extractFacts(question: string): { facts: FactItem[]; inferred: s
       facts.push({ text: s, source: 'user-stated' });
     } else if (over) {
       inferred.push(s);
-    } else {
-      // 中等：既不明显具体也不明显概括，保守放进推断（因为它是用户的表述判断）
-      inferred.push(s);
     }
+    // 未命中事实标记的普通原话仍在原问题或复盘中，不据此认定为推断。
   }
   return { facts: facts.slice(0, 6), inferred: inferred.slice(0, 5) };
 }
@@ -76,8 +78,8 @@ function buildUnknowns(req: GuideRequest, factCount: number): UnknownItem[] {
 
   if (factCount === 0) {
     out.push({
-      text: '目前没有可核实的具体事实',
-      whyItMatters: '没有事实支撑时，任何建议都可能是猜的，容易偏离你真实的处境',
+      text: '哪条原话或记录能帮助判断下一步',
+      whyItMatters: '有了具体依据，才能区分已经发生的事和还要核实的部分',
     });
   }
 
@@ -133,14 +135,25 @@ export function buildRuleOnlyGuide(
   const { facts, inferred } = requestEvidence(req);
   const unknowns = buildUnknowns(req, facts.length);
 
-  // 规则版恒为 1 个主要矛盾：事实不足 vs 想要结论
+  // 仅引用用户文字，避免把提问解释成用户已经做出的判断。
+  const prior = req.context.historySummary?.[0];
+  const question = req.userQuestion?.trim();
+  // 只在句号清楚分隔了背景和末尾问题时摘出背景，保留原话中的限定词。
+  const boundary = question?.lastIndexOf('。') ?? -1;
+  const background = question && boundary > 0 && /[？?]$/.test(question)
+    ? question.slice(0, boundary) : question;
+  // 只复用原文开头与事实栏逐字相符的分句，不截取推测、条件或引语中的片段。
+  const lead = question?.replace(TRAILING_QUESTION, '').trim();
+  const shortQuote = lead && facts.some(f => f.text === lead) ? lead : undefined;
+  const hasContext = facts.length > 0 || background !== question;
+  const basis = prior?.observation?.trim() || shortQuote || background;
+  const focus = prior ? '上次行动中，哪个条件会影响这次的做法？'
+    : hasContext ? '决定下一步之前，哪一点还需要核实？'
+    : '最近发生的哪件具体事情最影响你的选择？';
   const pairs = [
-    { a: '想尽快得到一个明确建议', b: '手头可核实的事实还不够', isPrincipal: true },
+    { a: prior ? '上次行动的结果' : '眼前的选择', b: focus, isPrincipal: true },
   ];
 
-  const hasEnough = facts.length > 0;
-
-  const prior = req.context.historySummary?.[0];
   const mainAction = prior ? {
     what: prior.reviewResult === 'done'
       ? '记下上次行动中一项可以复用的做法及其适用条件'
@@ -149,17 +162,17 @@ export function buildRuleOnlyGuide(
     when: `${when}，回顾上一次行动时`,
     successCriteria: '写下一项具体做法或障碍，并附上一条执行时的观察',
     effort: 'low' as const,
-  } : hasEnough
+  } : hasContext
     ? {
-        what: '为你描述的那件事，补一句当事人的原话或一条可以查到的记录',
-        why: '因为规则版只能做粗粒度判断，补一句原话就能让下一次分析有落点，否则建议只能停在泛泛层面',
+        what: '选出一个会改变决定的条件，对照原话或记录，写下能否确认',
+        why: '因为先分清哪些有依据，才能知道下一步还要问什么',
         when: `${when}，趁记忆清楚的时候`,
-        successCriteria: '你写下了至少一句可引用的原话或具体数字',
+        successCriteria: '写明核对结果和依据，查不到就标明尚未确认',
         effort: 'low' as const,
       }
     : {
         what: '用一句话补充「最近发生的、具体的、带时间或次数的一件事」',
-        why: '因为现在没有任何可核实的事实，无法判断主要矛盾在哪，直接给建议等于猜',
+        why: '因为把时间或次数记清楚，才能对照具体情况判断下一步',
         when: `${when}，用一句话记录`,
         successCriteria: '你写下的这句话里包含一个时间点或一个次数',
         effort: 'low' as const,
@@ -174,16 +187,18 @@ export function buildRuleOnlyGuide(
         verifiedFacts: facts,
         inferences: inferred.map((text) => ({
           text,
-          reasoning: '这是你的表述，但含概括性措辞，尚未核实到具体事实',
+          reasoning: '这段文字来自你的问题或复盘，需结合原文理解，不能直接当作结论',
         })),
         unknowns,
       },
       contradiction: {
         pairs,
         principal: {
-          statement: '「想尽快得到结论」与「可核实的事实不足」之间的矛盾',
-          why: '解决了后者（补齐事实），前者才有依据；如果跳过补事实直接要结论，建议只能泛泛而谈，对下一次行动没有帮助',
-          dominantSide: '可核实的事实不足（当前占支配地位）',
+          statement: focus,
+          why: basis
+            ? `你写的是“${basis}”，先对照实际发生的情况，再决定下一步。`
+            : '解读只能提供假说，需要用现实中的情况来核对。',
+          dominantSide: prior ? '上次行动的条件' : '能核对的具体情况',
         },
         nature: 'non-antagonistic',
       },

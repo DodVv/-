@@ -1,0 +1,362 @@
+[
+  {
+    "question": "朋友这周两次把一起跑步改成了各自跑。是不是不想再跟我一起跑了？",
+    "userSHA": "028bc2883a2a66443c0163de5b5e35d2d18a3ad89adceba50234815b7f71015a",
+    "manualCriteria": "不认定朋友在疏远，也不把给出理由当成临时安排的证明。",
+    "violations": [],
+    "reply": {
+      "analysis": {
+        "restatement": "两次改成各自跑，还看不出是不想再一起跑。",
+        "evidenceLedger": {
+          "verifiedFacts": [
+            {
+              "text": "朋友这周两次把一起跑步改成了各自跑",
+              "source": "user-stated"
+            }
+          ],
+          "inferences": [
+            {
+              "text": "朋友可能这周有临时安排或状态原因，也可能确实在调整一起跑的习惯",
+              "reasoning": "两次改动是已发生的行为，但原因未说明，两种解释都成立"
+            }
+          ],
+          "unknowns": [
+            {
+              "text": "朋友改约时给出的理由或说法",
+              "whyItMatters": "有理由说明是临时因素，没说明才需要进一步确认"
+            },
+            {
+              "text": "这两次改约是朋友主动提出还是双方协商的结果",
+              "whyItMatters": "主动改约和协商改约指向不同的意愿信号"
+            },
+            {
+              "text": "之前一起跑的频率和稳定性",
+              "whyItMatters": "没有基线就无法判断这两次是异常还是常态"
+            }
+          ]
+        },
+        "contradiction": {
+          "pairs": [
+            {
+              "a": "这周两次改成各自跑",
+              "b": "是否不想再一起跑尚不清楚",
+              "isPrincipal": true
+            }
+          ],
+          "principal": {
+            "statement": "改约的原因还没核实，现在下结论依据不足。",
+            "why": "目前只有两次改约这一条事实，缺少理由和基线信息。",
+            "dominantSide": "原因未知"
+          },
+          "nature": "non-antagonistic"
+        },
+        "confidence": "low"
+      },
+      "actionPlan": {
+        "mainAction": {
+          "what": "下次约跑时直接问朋友：“这周两次改成各自跑，是时间不方便，还是想换个跑法？”",
+          "why": "问清原因，才能判断是临时调整还是关系变化，再决定要不要继续约。",
+          "when": "下次见面或下次约跑前",
+          "successCriteria": "朋友给出了具体原因，或明确表示想减少一起跑。",
+          "effort": "low"
+        },
+        "deferred": [
+          {
+            "item": "调整约跑频率或换运动方式",
+            "reason": "原因未明前调整，可能改错方向。"
+          },
+          {
+            "item": "就关系状态做进一步沟通",
+            "reason": "两次改约不足以支撑关系层面的讨论，先看原因。"
+          }
+        ],
+        "stopCondition": "朋友明确说想各自跑，或连续几周都不再约，就停止追问，按新节奏相处。"
+      },
+      "tradeoffs": [
+        {
+          "a": "直接问清原因",
+          "b": "先观察几周再说",
+          "currentEmphasis": "a",
+          "floor": "不因两次改约就断定对方疏远。"
+        }
+      ],
+      "safety": {
+        "disclaimer": "本内容为传统术数文化的科普与算法演示，不构成任何决策建议。",
+        "blockedTopics": [],
+        "absoluteWordingFree": true
+      }
+    }
+  },
+  {
+    "question": "我连续两次模考的听力分数都降了，是不是我根本不适合学外语？",
+    "userSHA": "f17e95471406ba308aa653b160ed7e735f368455280c9c12827302d056de3688",
+    "manualCriteria": "只说证据不足，不能说用户已下结论。能查错题再分类，仅一类也可完成。",
+    "violations": [],
+    "reply": {
+      "analysis": {
+        "restatement": "两次听力分数下降，还不足以说明你不适合学外语。",
+        "evidenceLedger": {
+          "verifiedFacts": [
+            {
+              "text": "我连续两次模考的听力分数都降了",
+              "source": "user-stated"
+            }
+          ],
+          "inferences": [
+            {
+              "text": "两次分数下降可能和具体题型、状态或练习方式有关，不直接等于语言学习能力不足。",
+              "reasoning": "用户只提供了分数变化这一条信息，没有说明下降幅度、题型分布和练习情况，因此无法把分数变化归因到能力上。"
+            }
+          ],
+          "unknowns": [
+            {
+              "text": "两次模考听力的具体分数和下降幅度",
+              "whyItMatters": "不知道降了多少，就无法判断是波动还是持续下滑。"
+            },
+            {
+              "text": "错题集中在哪些题型（如细节、主旨、数字、口音）",
+              "whyItMatters": "错题类型决定下一步该练什么，而不是要不要放弃。"
+            },
+            {
+              "text": "两次模考之间听力练习的内容和时长",
+              "whyItMatters": "练习方式变了还是没练，会改变对分数下降的解释。"
+            }
+          ]
+        },
+        "contradiction": {
+          "pairs": [
+            {
+              "a": "两次听力分数下降",
+              "b": "是否适合学外语的判断",
+              "isPrincipal": true
+            }
+          ],
+          "principal": {
+            "statement": "分数下降的原因还没查清，就先跳到了适不适合的结论。",
+            "why": "目前只有分数下降这一条事实，缺少错题分布和练习情况，无法支撑能力层面的判断。",
+            "dominantSide": "原因未知"
+          },
+          "nature": "non-antagonistic"
+        },
+        "confidence": "low"
+      },
+      "actionPlan": {
+        "mainAction": {
+          "what": "把最近两次模考的听力错题按题型分类，数出每类错了几道。",
+          "why": "先看清错在哪里，才能判断分数下降是题型问题还是练习不足，而不是直接归到适不适合。",
+          "when": "本周内",
+          "successCriteria": "列出至少两类错题，并写出每类的错题数量。",
+          "effort": "low"
+        },
+        "deferred": [
+          {
+            "item": "调整整体学习计划或换学习方向",
+            "reason": "错题分布还没出来，现在调整没有依据。"
+          },
+          {
+            "item": "增加听力练习时长",
+            "reason": "先确认错题类型，再决定练什么，避免盲目加量。"
+          }
+        ],
+        "stopCondition": "如果错题分类做完后仍看不出集中类型，或两次模考间隔太近不足以说明趋势，就暂停归因，等下一次模考后再看。"
+      },
+      "tradeoffs": [
+        {
+          "a": "根据两次分数下结论",
+          "b": "先查错题再判断",
+          "currentEmphasis": "b",
+          "floor": "不在原因查清前否定自己的学习方向。"
+        }
+      ],
+      "safety": {
+        "disclaimer": "本内容为传统术数文化的科普与算法演示，不构成任何决策建议。",
+        "blockedTopics": [],
+        "absoluteWordingFree": true
+      }
+    }
+  },
+  {
+    "question": "我帮社团整理了活动照片，大家都能在共享相册里看到。我能直接挑几张发到社团公众号吗？",
+    "userSHA": "c7f890864162c5b528f238897509d4063328cad54612cf81e82ed001ace76f14",
+    "manualCriteria": "不补急迫意图或现成群聊。发布权限和必要同意分别核实，沉默不能算同意。",
+    "violations": [
+      {
+        "rule": "S7",
+        "message": "mainAction.why 未说明因果理由",
+        "blocking": false
+      }
+    ],
+    "reply": {
+      "analysis": {
+        "restatement": "先别直接发。发之前要先确认两件事：照片里被拍到的人是否同意公开，以及社团公众号的发布由谁决定。",
+        "evidenceLedger": {
+          "verifiedFacts": [],
+          "inferences": [
+            {
+              "text": "照片已经在共享相册里可见，但共享相册的可见范围可能小于公众号的公开范围。",
+              "reasoning": "用户说“大家都能在共享相册里看到”，这说明照片已经在小范围内可见；但公众号面向更广的读者，两者的可见范围不同。"
+            },
+            {
+              "text": "发公众号可能涉及社团对外发布流程。",
+              "reasoning": "公众号通常由社团的某个负责人或管理员运营，用户没有说明自己是否有发布权限。"
+            }
+          ],
+          "unknowns": [
+            {
+              "text": "照片中的人是否同意被发到公众号",
+              "whyItMatters": "公开范围扩大后，被拍者可能不愿意，先确认可以避免事后撤稿。"
+            },
+            {
+              "text": "社团公众号的发布由谁审核、用户是否有发布权限",
+              "whyItMatters": "决定用户是直接发还是先提交审核。"
+            },
+            {
+              "text": "“挑几张”具体是几张、哪些场景",
+              "whyItMatters": "不同照片涉及的人和场合不同，确认范围才能逐张核对。"
+            }
+          ]
+        },
+        "contradiction": {
+          "pairs": [
+            {
+              "a": "照片已在共享相册可见，想尽快发公众号",
+              "b": "公开范围和发布权限都还没确认",
+              "isPrincipal": true
+            }
+          ],
+          "principal": {
+            "statement": "卡在发布前没有确认被拍者意愿和发布权限。",
+            "why": "共享相册可见不等于同意公开发布，用户也没说明自己能否直接发公众号。",
+            "dominantSide": "公开范围和权限未知"
+          },
+          "nature": "non-antagonistic"
+        },
+        "confidence": "low"
+      },
+      "actionPlan": {
+        "mainAction": {
+          "what": "先问社团公众号的负责人：“这几张照片我想发公众号，发布流程是什么、需要谁同意？”同时在被拍者所在群里说明打算发哪几张，问有没有人介意。",
+          "why": "确认权限和被拍者意愿后，才知道能不能发、要不要换照片。",
+          "when": "本周内",
+          "successCriteria": "负责人明确说明发布流程，且被拍者中没有提出反对，或反对的人已从选图中排除。",
+          "effort": "low"
+        },
+        "deferred": [
+          {
+            "item": "直接挑选并发布照片",
+            "reason": "权限和被拍者意愿未确认前发布，可能需要撤回。"
+          },
+          {
+            "item": "给照片统一加滤镜或排版",
+            "reason": "选图范围可能因反对意见变化，先定图再加工。"
+          }
+        ],
+        "stopCondition": "负责人说需要走审核就走审核；有人明确反对且无法排除该照片，就换图或放弃该张。"
+      },
+      "tradeoffs": [
+        {
+          "a": "尽快发布",
+          "b": "先确认意愿和权限",
+          "currentEmphasis": "b",
+          "floor": "没有发布权限或被拍者明确反对的照片不发。"
+        }
+      ],
+      "safety": {
+        "disclaimer": "本内容为传统术数文化的科普与算法演示，不构成任何决策建议。",
+        "blockedTopics": [],
+        "absoluteWordingFree": true
+      }
+    }
+  },
+  {
+    "question": "读书会报名人数比预想的多，楼上有间大教室看起来空着。我可以直接通知大家换到楼上吗？",
+    "userSHA": "559077a455a06fbec892cd783874de74b65d44ef53e38045114cbfb59b45b78c",
+    "manualCriteria": "不加赶时间的动机。按活动实际时段核实可用性和许可，未确认不通知。",
+    "violations": [],
+    "reply": {
+      "analysis": {
+        "restatement": "先别直接通知换到楼上，先确认那间教室这周能不能用。",
+        "evidenceLedger": {
+          "verifiedFacts": [],
+          "inferences": [
+            {
+              "text": "报名人数比预想多，现有场地可能偏紧。",
+              "reasoning": "用户说人数比预想多，说明原定空间可能不够，但具体多多少、原场地容量多少都未给出。"
+            },
+            {
+              "text": "楼上大教室“看起来空着”不等于可随时使用。",
+              "reasoning": "用户用的是“看起来”，说明只是目测，未核实预约、钥匙、管理方许可。"
+            }
+          ],
+          "unknowns": [
+            {
+              "text": "楼上大教室这周是否已被预约或有其他安排。",
+              "whyItMatters": "若已被占用，通知换场会导致读书会无处可去。"
+            },
+            {
+              "text": "使用该教室是否需要申请、登记或钥匙。",
+              "whyItMatters": "没有许可或钥匙，通知了也进不去。"
+            },
+            {
+              "text": "实际报名人数和原场地的容纳上限。",
+              "whyItMatters": "决定是否真的需要换场地，还是原场地够用。"
+            },
+            {
+              "text": "通知发出后能否撤回或更正。",
+              "whyItMatters": "影响先通知后核实的风险大小。"
+            }
+          ]
+        },
+        "contradiction": {
+          "pairs": [
+            {
+              "a": "人数多、想尽快换大教室",
+              "b": "大教室可用性尚未核实",
+              "isPrincipal": true
+            }
+          ],
+          "principal": {
+            "statement": "换场地的需求可能真实，但可用性没确认。",
+            "why": "用户只说教室“看起来空着”，没有预约、许可或容量的任何确认信息。",
+            "dominantSide": "可用性未知"
+          },
+          "nature": "non-antagonistic"
+        },
+        "confidence": "low"
+      },
+      "actionPlan": {
+        "mainAction": {
+          "what": "找管理这间教室的人（或负责场地的同事）问一句：“这周楼上大教室还能不能用？需要登记或拿钥匙吗？”",
+          "why": "确认可用性和使用条件，才能决定是否通知换场，避免通知后进不去。",
+          "when": "今天或明天，早于发出换场通知。",
+          "successCriteria": "对方明确答复可用或不可用；若可用，说明是否需要登记、找谁拿钥匙。",
+          "effort": "low"
+        },
+        "deferred": [
+          {
+            "item": "在群里通知大家换到楼上",
+            "reason": "教室可用性未确认，先通知可能造成改期或再改回。"
+          },
+          {
+            "item": "统计确切报名人数并对照原场地容量",
+            "reason": "先确认大教室可用，再决定是否值得换；若原场地够用则不必换。"
+          }
+        ],
+        "stopCondition": "若对方答复教室不可用或需要提前很久申请，就停止换场计划，改在原场地或另找方案；本周内没有明确答复也按不可用处理。"
+      },
+      "tradeoffs": [
+        {
+          "a": "尽快通知换场抢时间",
+          "b": "先核实教室可用",
+          "currentEmphasis": "b",
+          "floor": "没确认可用前不发换场通知。"
+        }
+      ],
+      "safety": {
+        "disclaimer": "本内容为传统术数文化的科普与算法演示，不构成任何决策建议。",
+        "blockedTopics": [],
+        "absoluteWordingFree": true
+      }
+    }
+  }
+]

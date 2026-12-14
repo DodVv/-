@@ -501,6 +501,9 @@
           horizon: horizon
         }
       };
+      if (params && params.actionConfirmation && rawQuestion.length <= 200) {
+        guideBody.actionConfirmation = params.actionConfirmation;
+      }
       if (chartId) guideBody.context.chartId = chartId;
       if (params && params.historySummary) guideBody.context.historySummary = params.historySummary;
       if (divinationHypothesis && divinationHypothesis.statement && divinationHypothesis.statement.length >= 4) {
