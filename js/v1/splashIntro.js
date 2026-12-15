@@ -2005,10 +2005,9 @@
     if (document.documentElement.dataset.inkEntry || introParam === 'errata' ||
         introParam === '0' || introParam === 'off' ||
         root.location.hash || params.has('tab')) return;
-    // The new portrait intro is the only automatic portrait opener. Keep
-    // the original tracks available from their explicit URLs and replay menu.
-    if (document.body.dataset.viewport === 'mobile' &&
-        !['ascii','1','poetic','2','celestial','cinema','fullscreen'].includes(introParam)) return;
+    // The original tracks remain opt-in through explicit URLs or the replay menu.
+    // The automatic portrait and desktop entries are owned by their own scripts.
+    if (!['ascii','1','poetic','2','celestial','cinema','fullscreen'].includes(introParam)) return;
 
     var chosen = (introParam === 'poetic' || introParam === 'celestial' || introParam === '2')
       ? 'poetic'

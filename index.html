@@ -7,6 +7,26 @@
   <script>
     (() => {
       const url = new URL(location.href), intro = url.searchParams.get('intro');
+      const local = ['127.0.0.1','localhost'].includes(url.hostname);
+      if (url.hash || innerWidth < 681 || url.searchParams.get('phone') === '1' ||
+          matchMedia('(prefers-reduced-motion: reduce)').matches ||
+          (intro !== null && !['city-sword','replay'].includes(intro)) ||
+          [...url.searchParams.keys()].some(k => !['phone','intro'].includes(k) &&
+            !(local && ['audit','proof','silent','v'].includes(k)))) return;
+      try {
+        if (!intro && !url.searchParams.has('audit') && !url.searchParams.has('proof') &&
+            sessionStorage.getItem('zqk.city-sword-v18.entered')) return;
+      } catch {}
+      document.documentElement.dataset.csIntro = 'pending';
+      setTimeout(() => {
+        if(document.documentElement.dataset.csIntro === 'pending') delete document.documentElement.dataset.csIntro;
+      }, 4200);
+    })();
+  </script>
+  <link rel="stylesheet" href="css/city-sword-intro.css?v=20261215-v18">
+  <script>
+    (() => {
+      const url = new URL(location.href), intro = url.searchParams.get('intro');
       if (url.hash || (intro !== null && !['replay','errata'].includes(intro)) ||
           matchMedia('(prefers-reduced-motion: reduce)').matches ||
           [...url.searchParams.keys()].some(k => !['phone','intro'].includes(k)) ||
@@ -64,10 +84,14 @@
 
       <div class="topbar-utility-group">
         <div class="intro-menu-wrap">
-          <button type="button" class="ctrl-btn ctrl-btn--outline ctrl-btn--icon" id="btnReplayIntro" title="重播 16 秒一镜到底声画片头" aria-label="片头展演" aria-expanded="false">
+          <button type="button" class="ctrl-btn ctrl-btn--outline ctrl-btn--icon" id="btnReplayIntro" title="选择与重播启动片头" aria-label="片头展演" aria-expanded="false">
             <span aria-hidden="true">✦</span> <span class="hide-on-mobile">片头</span>
           </button>
           <div class="intro-menu-pop" id="introMenuPop" role="menu" aria-label="选择片头播放方式">
+            <button type="button" class="intro-menu-item" role="menuitem" id="btnCitySwordReplay" hidden>
+              <strong>重播《城影化锋》</strong>
+              <span>桌面片头 · 29 秒</span>
+            </button>
             <button type="button" class="intro-menu-item" role="menuitem" data-play-intro="cinema">
               <strong>✦ 声画同步重播（16 秒）</strong>
               <span>一镜到底 · 文字双掌、天道之瞳与星莲破晓</span>
@@ -93,6 +117,11 @@
       </div>
     </div>
   </header>
+
+  <div id="csBar" role="group" aria-label="城影化锋播放控制">
+    <button type="button" id="csAudio">有声重播</button>
+    <button type="button" id="csSkip">跳过</button>
+  </div>
 
   <!-- 外层舞台（手机竖屏模式下居中呈现真机框） -->
   <div class="app-outer">
@@ -463,6 +492,7 @@
   <script defer src="js/app.js?v=20261214focus"></script>
   <script defer src="js/v1/compassStyle.js?v=20261213default"></script>
   <script defer src="js/v1/inkDawn.js?v=20261214semicolon"></script>
-  <script defer src="js/v1/splashIntro.js?v=20261214semicolon"></script>
+  <script defer src="js/v1/splashIntro.js?v=20261215routing"></script>
+  <script defer src="js/v1/citySwordEntry.js?v=20261215-v18"></script>
 </body>
 </html>
