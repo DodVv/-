@@ -69,7 +69,7 @@ body {
   background: var(--zw2-bg-grad);
 }
 
-/* ==================== 全屏 3D 舞台与动态牵引线 ==================== */
+/* ==================== 偏隅弧面 ==================== */
 .zw2-canvas {
   position: absolute;
   inset: 0;
@@ -77,41 +77,16 @@ body {
   height: 100%;
   display: block;
   z-index: 1;
-  cursor: default;
-  pointer-events: none;
+  touch-action: pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.zw2-tether-svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 11;
-}
-
-.zw2-tether-path {
-  fill: none;
-  stroke: var(--zw2-cinnabar);
-  stroke-width: 0.85;
-  stroke-dasharray: 3 4;
-  opacity: 0;
-  transition: opacity 0.25s ease;
-}
-
-.zw2-tether-path.is-visible {
-  opacity: 0.52;
-}
-
-.zw2-tether-dot {
-  fill: var(--zw2-cinnabar);
-  opacity: 0;
-  transition: opacity 0.25s ease;
-}
-
-.zw2-tether-dot.is-visible {
-  opacity: 0.78;
-}
+.zw2-canvas.can-turn { cursor: grab }
+.zw2-canvas.is-turning { cursor: grabbing }
+.zw2-canvas:focus-visible { outline: 2px solid var(--zw2-cinnabar); outline-offset: -4px }
+.zw2-embed .zw2-topbar, .zw2-api-badge:empty { display: none }
 
 /* ==================== 顶部极简题签与控制 ==================== */
 .zw2-topbar {
@@ -251,13 +226,13 @@ body {
 }
 
 .zw2-topbar {
-  animation: zw2IntroSimple 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.35s backwards;
+  animation: zw2IntroSimple 0.28s ease-out backwards;
 }
 
 /* ==================== 正中央：无框东方雅集「天心中枢」（零卡片盒感，羽化融入画卷） ==================== */
 .zw2-console.zw2-hub {
   position: absolute;
-  left: 50%;
+  left: max(40%, 416px);
   top: 51%;
   bottom: auto;
   transform: translate(-50%, -50%);
@@ -272,7 +247,7 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 16px;
-  animation: zw2IntroFade 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.58s backwards;
+  animation: zw2IntroFade 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   transition: opacity 0.32s ease, transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -282,8 +257,7 @@ body.zw2-has-output .zw2-console.zw2-hub {
   transform: translate(-50%, calc(-50% - 14px)) scale(0.97);
 }
 
-body.zw2-has-output .zw2-colophon,
-body.zw2-has-output .zw2-tether-svg {
+body.zw2-has-output .zw2-colophon {
   opacity: 0;
   pointer-events: none;
 }
@@ -295,7 +269,7 @@ body.zw2-has-output .zw2-tether-svg {
   inset: -54px -76px;
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(ellipse 68% 64% at 50% 50%, var(--zw2-mist) 0%, var(--zw2-mist) 38%, transparent 80%);
+  background: radial-gradient(ellipse closest-side, var(--zw2-bg), var(--zw2-mist) 64%, transparent 100%);
 }
 
 .zw2-nameplate {
@@ -505,6 +479,7 @@ body.zw2-has-output .zw2-tether-svg {
 
 .zw2-name-field input {
   width: 96px;
+  text-align: center;
   border: 0;
   border-bottom: 1px dashed var(--zw2-gold-line);
   background: transparent;
@@ -518,16 +493,6 @@ body.zw2-has-output .zw2-tether-svg {
 
 .zw2-name-field input:focus {
   border-bottom-color: var(--zw2-cinnabar);
-}
-
-.zw2-plate-status {
-  margin-left: auto;
-  font-size: 11px;
-  color: var(--zw2-ink-muted);
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* 精细天文刻度滑轨 */
@@ -862,7 +827,7 @@ body.zw2-has-output .zw2-tether-svg {
   align-items: flex-end;
   gap: 14px;
   padding: 0 0 12px 14px;
-  animation: zw2IntroSimple 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.85s backwards;
+  animation: zw2IntroSimple 0.4s ease-out backwards;
   transition: opacity 0.28s ease;
 }
 
@@ -1365,7 +1330,8 @@ body.zw2-has-output .zw2-tether-svg {
 
 /* ==================== 手机端 (<= 899px)：上方偏隅弧轨 + 下方紧凑机关刻度条 ==================== */
 @media (max-width: 899px) {
-  .zw2-tether-svg,
+  .zw2-canvas { mask-image: linear-gradient(#000 14%, rgba(0,0,0,.25) 36%, transparent 65%) }
+
   .zw2-colophon {
     display: none;
   }
@@ -1420,15 +1386,11 @@ body.zw2-has-output .zw2-tether-svg {
 
   .zw2-console.zw2-hub::before {
     inset: -38px -28px;
-    background: radial-gradient(ellipse 76% 68% at 50% 50%, var(--zw2-mist) 0%, var(--zw2-mist) 46%, transparent 84%);
+    background: radial-gradient(ellipse closest-side, var(--zw2-mist) 0%, var(--zw2-mist) 58%, transparent 100%);
   }
 
   .zw2-nameplate {
     padding: 0 0 8px;
-  }
-
-  .zw2-plate-status {
-    display: none;
   }
 
   .zw2-tabs {
@@ -1500,13 +1462,15 @@ body.zw2-has-output .zw2-tether-svg {
   .zw2-actions { grid-template-columns:1fr 1fr auto }
   .zw2-embed .zw2-sheet { bottom:calc(72px + env(safe-area-inset-bottom));height:calc(100dvh - 174px - env(safe-area-inset-bottom)) }
   .zw2-embed .zw2-sheet-body { padding-bottom:18px }
-  .zw2-embed .zw2-console.zw2-hub { top:51%; max-height:calc(100dvh - 202px); overflow-x:hidden;overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin }
+  .zw2-embed .zw2-console.zw2-hub { top:min(55%, calc(50% + 18px)); max-height:calc(100dvh - 202px); overflow-x:hidden;overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin }
   .zw2-embed .zw2-console.zw2-hub::before { inset:0 }
   .zw2-hub>* { flex-shrink:0 }
   .zw2-quick-meta { column-gap:8px }
 }
 @media (max-height:520px) {
-  .zw2-embed .zw2-console.zw2-hub { top:49%; width:min(580px,calc(100vw - 160px)); max-height:calc(100dvh - 134px); gap:6px; padding-block:8px; overscroll-behavior:contain; overflow:auto }
+  .zw2-colophon { display:none }
+  .zw2-canvas { mask-image: linear-gradient(90deg, transparent 42%, rgba(0,0,0,.12) 74%, #000) }
+  .zw2-embed .zw2-console.zw2-hub { left:50%; top:49%; width:min(580px,calc(100vw - 160px)); max-height:calc(100dvh - 134px); gap:6px; padding-block:8px; overscroll-behavior:contain; overflow:auto }
   .zw2-hub>* { flex-shrink:0 }
   .zw2-embed .zw2-console.zw2-hub { overflow-x:hidden;gap:4px }
   .zw2-embed .zw2-console.zw2-hub::before { inset:0 }

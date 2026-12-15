@@ -24,7 +24,7 @@
   const DAY = {
     paper: '#FAF6EC', recess: '#EEE6D5', rim: '#E2D9C6', shell: '#FAF6EC',
     ink: '#26221E', shellInk: '#292520', gold: '#B6893E', red: '#AD4238',
-    ring: 'rgba(176,134,62,0.34)', fine: 'rgba(176,134,62,0.22)',
+    ring: 'rgba(153,111,58,0.49)', fine: 'rgba(153,111,58,0.22)',
     label: '#795E34', shadow: '#483A2C'
   };
   const NIGHT = {
@@ -89,22 +89,33 @@
     ctx.fillStyle = paper;
     ctx.fillRect(0, 0, 1024, 1024);
 
-    for (const radius of [240, 254, 321, 338, 432, 449, 493, 502]) {
-      strokeCircle(ctx, center, center, radius, radius === 493 ? 2.2 : 1.35, palette.ring);
+    for (const radius of [240, 247, 318, 327, 427, 438, 491, 498]) {
+      strokeCircle(ctx, center, center, radius, radius === 491 ? 2.6 : 1.5, palette.ring);
     }
+    // Sixty-four engraved hexagrams, grouped by upper trigram.
+    // Purely a paper border: it never supplies a cast or changes the physics.
+    ctx.save();
+    ctx.translate(center, center);
     for (let i = 0; i < 64; i++) {
-      const angle = i * TAU / 64 - Math.PI / 2;
-      const x = Math.cos(angle);
-      const y = Math.sin(angle);
-      const major = i % 8 === 0;
-      const inner = major ? 460 : 471;
-      ctx.beginPath();
-      ctx.moveTo(center + x * inner, center + y * inner);
-      ctx.lineTo(center + x * 488, center + y * 488);
-      ctx.strokeStyle = major ? palette.ring : palette.fine;
-      ctx.lineWidth = major ? 2.5 : 1.7;
-      ctx.stroke();
+      const bits = TRIGRAMS[i >> 3][1] + TRIGRAMS[i % 8][1];
+      ctx.save();
+      ctx.rotate((i - 3.5) * TAU / 64);
+      if (!(i % 8)) {
+        ctx.rotate(-TAU / 128);
+        ctx.fillStyle = palette.red;
+        ctx.fillRect(-1.2, -489, 2.4, 48);
+        ctx.rotate(TAU / 128);
+      }
+      ctx.fillStyle = palette.label;
+      ctx.globalAlpha = 0.69;
+      for (let line = 0; line < 6; line++) {
+        const y = -481 + line * 6;
+        ctx.fillRect(-12, y, bits[line] === '1' ? 24 : 9, 2.7);
+        if (bits[line] === '0') ctx.fillRect(3, y, 9, 2.7);
+      }
+      ctx.restore();
     }
+    ctx.restore();
 
     ctx.font = '42px ' + KAITI;
     ctx.textAlign = 'center';
@@ -113,8 +124,8 @@
       const angle = i * TAU / 8 - Math.PI / 2;
       const x = Math.cos(angle);
       const y = Math.sin(angle);
-      const dx = center + x * 441;
-      const dy = center + y * 441;
+      const dx = center + x * 432.5;
+      const dy = center + y * 432.5;
       ctx.beginPath();
       ctx.moveTo(dx + 8 * x, dy + 8 * y);
       ctx.lineTo(dx - 4.5 * y, dy + 4.5 * x);
@@ -534,8 +545,8 @@
         rim.ctx.fillRect(0, 56, 128, 4);
         rim.texture.needsUpdate = true;
         holeMaterial.color.set(palette.rim);
-        shellRimMat.color.set(night ? 0x5c5346 : 0xa38964);
-        cavityMat.color.set(night ? 0x252a36 : 0x6a5844);
+        shellRimMat.color.set(night ? 0x3a372f : 0xcdb994);
+        cavityMat.color.set(night ? 0x252a36 : 0x9b815b);
         shadow.material.color.set(palette.shadow);
         shadow.material.opacity = night ? 0.22 : 0.16;
         for (const ripple of ripples) ripple.mesh.material.color.set(ripple.strong ? palette.red : palette.ink);
@@ -561,9 +572,12 @@
       renderer.setPixelRatio(Math.min(root.devicePixelRatio || 1, maxPr));
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
-      const distance = 10.4 * Math.max(1, 1 / camera.aspect);
-      camera.position.set(0, 0.62 + distance * Math.sin(35 * DEG), distance * Math.cos(35 * DEG));
-      camera.lookAt(0, 0.62, 0);
+      const distance = 9.95 * Math.max(1, 1 / camera.aspect);
+      // A steeper sightline reads the engraved shell and all three faces,
+      // leaving room above the lifted shell during the shake.
+      const elevation = 51 * DEG;
+      camera.position.set(0, 0.14 + distance * Math.sin(elevation), distance * Math.cos(elevation));
+      camera.lookAt(0, 0.14, 0);
       camera.updateProjectionMatrix();
       dirty = true;
     }

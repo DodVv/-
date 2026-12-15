@@ -389,8 +389,8 @@
     }
     var isCompact = !State.data.mobileLandscape && (State.data.viewport === 'mobile' || (canvasV1 && canvasV1.clientWidth < 680));
     var pairs = [
-      { hand: 'left', el: hotspotLeft, badge: badgeLeft, box: layout.left, baseLabel: isCompact ? '握左掌 · 术数' : '握左掌 · 紫微与六爻' },
-      { hand: 'right', el: hotspotRight, badge: badgeRight, box: layout.right, baseLabel: isCompact ? '握右掌 · 问策' : '握右掌 · 实事问策' }
+      { hand: 'left', el: hotspotLeft, badge: badgeLeft, box: layout.left, baseLabel: isCompact ? '术数' : '术数入局' },
+      { hand: 'right', el: hotspotRight, badge: badgeRight, box: layout.right, baseLabel: isCompact ? '问策' : '问策入局' }
     ];
 
     var maxCompactW = canvasV1 ? Math.floor(canvasV1.clientWidth * 0.72) : 260;
@@ -422,12 +422,14 @@
       var c = State.data.clench[p.hand];
       var txt = p.badge.querySelector('.badge-text');
       var hz = State.data.hoverZone && State.data.hoverZone.hand === p.hand ? State.data.hoverZone : null;
-      if (Clench.isLocked && Clench.isLocked()) {
+      var busy = Clench.isLocked && Clench.isLocked();
+      p.badge.classList.toggle('badge-context', Boolean(hz || busy));
+      if (busy) {
         var busyLabel = State.data.isCharging[p.hand] ? '收掌凝势…' : (c > 0.04 ? '展掌启卷…' : p.baseLabel);
         if (txt.textContent !== busyLabel) txt.textContent = busyLabel;
         p.badge.style.transform = c > 0.04 ? 'scale(' + (1 + c * 0.05).toFixed(3) + ')' : '';
       } else if (hz) {
-        var zLabel = '轻点入 · ' + hz.label;
+        var zLabel = hz.label;
         if (txt.textContent !== zLabel) txt.textContent = zLabel;
         p.badge.style.transform = 'scale(1.04)';
       } else {
@@ -2312,190 +2314,28 @@
   }
 
   // ----- 六爻玄龟摇钱工作台 -----
-  function renderHexBarsHtml(yaos, useChanged) {
-    var rows = [];
-    for (var i = 5; i >= 0; i--) {
-      var y = yaos[i];
-      var posLabel = LiuYao.YAO_POS_NAMES[i] + '爻';
-      if (!y) {
-        rows.push(
-          '<div class="liuyao-bar-row">' +
-          '  <span class="liuyao-bar-label">' + posLabel + '</span>' +
-          '  <div class="liuyao-bar-empty"></div>' +
-          '  <span class="liuyao-bar-mark"></span>' +
-          '</div>'
-        );
-      } else {
-        var yang = useChanged ? y.changedYang : y.isYang;
-        var mark = useChanged ? (y.isMoving ? '变' : '') : y.mark;
-        rows.push(
-          '<div class="liuyao-bar-row">' +
-          '  <span class="liuyao-bar-label">' + posLabel + '</span>' +
-          (yang
-            ? '<div class="liuyao-bar-yang"></div>'
-            : '<div class="liuyao-bar-yin"><span></span><em></em><span></span></div>') +
-          '  <span class="liuyao-bar-mark">' + mark + '</span>' +
-          '</div>'
-        );
-      }
-    }
-    return '<div class="liuyao-bars">' + rows.join('') + '</div>';
-  }
-
   function updateLiuyaoPanelsInPlace() {
-    var pillsEl = document.getElementById('liuyaoPills');
-    var hexEl = document.getElementById('liuyaoRightPanel');
-    var overlayHexEl = document.getElementById('lyOverlayHex');
-    var readoutEl = document.getElementById('lyControlReadout');
-    var progressEl = document.getElementById('lyProgressText');
-    var interpretLabels = {
-      'invalid-json': '模型回复不是有效 JSON',
-      'invalid-schema': '模型回复缺少约定字段',
-      'chart-mismatch': '模型回复与装卦结果不一致',
-      'invalid-commentary': '模型正文未通过校验',
-      'upstream-error': '模型服务暂不可用'
-    };
-    var seedMode = liuyaoUi.guideSeed && liuyaoUi.guideSeed.source && liuyaoUi.guideSeed.source.mode;
-    var interpretLabel = seedMode === 'llm' ? '模型解读' : seedMode === 'rule-only' ? '规则解读' : '六爻解读';
-    var fallbackNote = interpretLabels[liuyaoUi.fallbackReason];
-    var btnOnce = document.getElementById('btnLiuyaoOnce');
-    var btnAuto = document.getElementById('btnLiuyaoAuto');
-    var count = liuyaoUi.yaos.length;
-    var lastYao = count ? liuyaoUi.yaos[count - 1] : null;
-
-    if (progressEl) {
-      progressEl.textContent = count >= 6 ? '六爻已成' : ('已成 ' + count + ' / 6 爻');
-    }
-    if (readoutEl) {
-      if (lastYao) {
-        readoutEl.innerHTML = escHtml(lastYao.coinDesc) + ' · <span style="color:var(--ws-cinnabar);">' + escHtml(lastYao.typeLabel) + '（' + lastYao.sum + '）</span>';
-      } else {
-        readoutEl.textContent = '轻晃手机或点下方朱印倾甲起爻';
-      }
-    }
-
-    if (overlayHexEl) {
-      var ovRows = '';
-      for (var oi = 5; oi >= 0; oi--) {
-        var oy = liuyaoUi.yaos[oi];
-        if (!oy) {
-          ovRows += '<div class="ly-brush-row"><div class="ly-brush-empty"></div></div>';
-        } else {
-          ovRows += '<div class="ly-brush-row ' + (oy.isMoving ? 'is-moving' : '') + '">' +
-            (oy.isYang ? '<div class="ly-brush-yang"></div>' : '<div class="ly-brush-yin"><span></span><span></span></div>') +
-            '</div>';
-        }
-      }
-      var ovTitle = liuyaoUi.result ? liuyaoUi.result.baseHex.fullName : (count ? (LiuYao.YAO_POS_NAMES[count - 1] + '爻') : '');
-      overlayHexEl.innerHTML =
-        (ovTitle ? '<div class="ly-overlay-hex-title">' + escHtml(ovTitle) + '</div>' : '') +
-        '<div class="ly-overlay-bars">' + ovRows + '</div>';
-    }
-
-    if (pillsEl) {
-      var pHtml = '';
-      for (var i = 0; i < 6; i++) {
-        var y = liuyaoUi.yaos[i];
-        pHtml += '<div class="ly-yao-pill ' + (y ? (y.isMoving ? 'is-done is-moving' : 'is-done') : '') + '">' +
-          '<div>' + LiuYao.YAO_POS_NAMES[i] + '</div>' +
-          '<div style="font-weight:600;margin-top:2px;">' + (y ? (y.typeLabel + y.mark) : '待摇') + '</div>' +
-          '</div>';
-      }
-      pillsEl.innerHTML = pHtml;
-    }
-
-    if (btnOnce) {
-      var busy = liuyaoUi.stage && liuyaoUi.stage.isBusy();
-      btnOnce.disabled = count >= 6 || busy || liuyaoUi.autoRolling;
-      btnOnce.textContent = count >= 6 ? '六爻已成' : ('摇' + LiuYao.YAO_POS_NAMES[count] + '爻');
-    }
-    if (btnAuto) {
-      btnAuto.disabled = count >= 6 || liuyaoUi.autoRolling;
-      btnAuto.textContent = liuyaoUi.autoRolling ? '连摇中…' : (count >= 6 ? '已成卦' : '连摇六爻');
-    }
-
-    if (hexEl) {
-      var res = liuyaoUi.result;
-      var baseName = res ? res.baseHex.fullName : ('本卦（' + count + '/6）');
-      var baseLuck = res ? (res.baseHex.luck + ' · ' + res.baseHex.upper.sym + '上' + res.baseHex.lower.sym + '下') : '自下而上成卦';
-      var chgName = res ? (res.changedHex ? res.changedHex.fullName : '六爻静卦') : '之卦待变';
-      var chgMeta = res && res.changedHex
-        ? (res.changedHex.luck + ' · ' + res.changedHex.upper.sym + '上' + res.changedHex.lower.sym + '下')
-        : '老阳○ · 老阴×';
-
-      hexEl.innerHTML =
-        '<div class="zw-section-kicker">' +
-        '  <span class="zw-section-title">★ 双卦手稿断语</span>' +
-        '  <span class="ws-badge">' + escHtml(liuyaoUi.sourceLabel) + '</span>' +
-        '</div>' +
-        '<div class="ly-stele-pair">' +
-        '  <div class="ly-stele">' +
-        '    <div class="ly-stele-tag"><span>本卦 · 现势</span><span>' + escHtml(baseLuck) + '</span></div>' +
-        '    <div class="ly-stele-name">' + escHtml(baseName) + '</div>' +
-        renderHexBarsHtml(liuyaoUi.yaos, false) +
-        '  </div>' +
-        '  <div class="ly-stele">' +
-        '    <div class="ly-stele-tag"><span>之卦 · 趋向</span><span>' + escHtml(chgMeta) + '</span></div>' +
-        '    <div class="ly-stele-name">' + escHtml(chgName) + '</div>' +
-        renderHexBarsHtml(liuyaoUi.yaos, true) +
-        '  </div>' +
-        '</div>' +
-        (res
-          ? '<div class="ly-oracle-scroll">' +
-            '  <div><strong style="color:var(--ws-cinnabar);">【' + escHtml(res.title) + '】</strong>' +
-            (res.movingLabels.length ? '<span style="margin-left:8px;color:var(--ws-cinnabar);font-size:12px;">动爻：' + escHtml(res.movingLabels.join('、')) + '</span>' : '<span style="margin-left:8px;color:var(--ws-ink-muted);font-size:12px;">六爻静稳</span>') +
-            '  </div>' +
-            (liuyaoUi.serverChart
-              ? '<div style="margin-top:8px;padding:8px 10px;border:1px dashed var(--ws-border-strong);border-radius:6px;background:var(--ws-paper-card);font-size:12px;">' +
-                '  <div><strong>京房装卦：</strong>' + escHtml(liuyaoUi.serverChart.benGua.palaceName + '·' + liuyaoUi.serverChart.benGua.rank) +
-                '（世' + liuyaoUi.serverChart.benGua.shiPosition + '/应' + liuyaoUi.serverChart.benGua.yingPosition + '） · ' +
-                escHtml(liuyaoUi.serverChart.calendar.monthBranch + '月 ' + liuyaoUi.serverChart.calendar.dayStem + liuyaoUi.serverChart.calendar.dayBranch + '日 · 旬空 ' + liuyaoUi.serverChart.calendar.xunKong.join('')) + '</div>' +
-                (liuyaoUi.serverChart.analysis && liuyaoUi.serverChart.analysis.highlights && liuyaoUi.serverChart.analysis.highlights.length
-                  ? '<div style="margin-top:4px;color:var(--ws-ink-muted);">' + escHtml(liuyaoUi.serverChart.analysis.highlights.slice(0, 3).join(' ')) + '</div>'
-                  : '') +
-                '</div>'
-              : '') +
-            (liuyaoUi.loadingBackend
-              ? '<div style="margin-top:8px;font-size:12.5px;color:var(--ws-ink-muted);">正在请求 server-divine 京房装卦与 DeepSeek 文化解读…</div>'
-              : liuyaoUi.aiText
-                ? '<div style="margin-top:8px;white-space:pre-wrap;line-height:1.65;"><strong>' + escHtml(interpretLabel) + '</strong>' + (fallbackNote ? '（' + escHtml(fallbackNote) + '）' : '') + '\n' + escHtml(liuyaoUi.aiText) + '</div>'
-                : liuyaoUi.aiError
-                  ? '<div style="margin-top:8px;font-size:12px;color:var(--ws-cinnabar);">云端大模型解卦暂未返回（' + escHtml(liuyaoUi.aiError) + '），已展示京房装卦与本卦断语。</div>'
-                  : '') +
-            '  <div style="margin-top:7px;"><strong>卦辞：</strong>' + escHtml(res.baseHex.judgement) + '</div>' +
-            '  <div style="margin-top:6px;"><strong>启示：</strong>' + escHtml(res.baseHex.advice) + '</div>' +
-            (res.changedHex
-              ? '<div style="margin-top:6px;"><strong>之卦（' + escHtml(res.changedHex.fullName) + '）：</strong>' + escHtml(res.changedHex.advice) + '</div>'
-              : '') +
-            '</div>' +
-            '<div style="margin-top:12px;">' +
-            '  <button class="ws-primary-btn ws-primary-btn--mao" id="btnLiuyaoToGuide" style="width:100%;">以此六爻卦象 → 右掌「实事问策」定策</button>' +
-            '</div>'
-          : '<div class="ly-oracle-scroll">' +
-            '三枚白描开元通宝按真 3D 物理抛掷落纸：<strong>三背老阳 ○（九）、两字一背少阳（七）、两背一字少阴（八）、三字老阴 ×（六）</strong>。手机倾斜或手指在盘面轻划，三钱将随重力真实滚动。' +
-            '</div>');
-
-      var btnBridgeLy = document.getElementById('btnLiuyaoToGuide');
-      if (btnBridgeLy && res) {
-        btnBridgeLy.addEventListener('click', function () {
-          if (Sound) Sound.cinnabarSeal();
-          var q = (liuyaoUi.question || '').trim() || ('围绕所卜【' + res.title + '】，请帮我梳理当下主要矛盾与第一步行动');
-          var seed = liuyaoUi.guideSeed;
-          var liveStmt = (seed && seed.statement) || res.summary;
-          var liveHex = (seed && seed.structuredHint && seed.structuredHint.hexagram) || res.title;
-          strategyUi.bridge = {
-            label: '六爻卦象 · ' + liveHex,
-            branch: 'divine',
-            statement: String(liveStmt || res.summary).slice(0, 1180),
-            source: seed && seed.source,
-            structuredHint: (seed && seed.structuredHint) || { hexagram: liveHex }
-          };
-          strategyUi.tab = 'ask';
-          strategyUi.customQuery = q;
-          strategyUi.source = 'pending';
-          switchView('strategy', 'right');
-        });
-      }
+    var res = liuyaoUi.result;
+    var btnBridgeLy = ZQK.LiuYaoFolio.update(liuyaoUi);
+    if (btnBridgeLy && res) {
+      btnBridgeLy.addEventListener('click', function () {
+        if (Sound) Sound.cinnabarSeal();
+        var q = (liuyaoUi.question || '').trim() || ('围绕所卜【' + res.title + '】，请帮我梳理当下主要矛盾与第一步行动');
+        var seed = liuyaoUi.guideSeed;
+        var liveStmt = (seed && seed.statement) || res.summary;
+        var liveHex = (seed && seed.structuredHint && seed.structuredHint.hexagram) || res.title;
+        strategyUi.bridge = {
+          label: '六爻卦象 · ' + liveHex,
+          branch: 'divine',
+          statement: String(liveStmt || res.summary).slice(0, 1180),
+          source: seed && seed.source,
+          structuredHint: (seed && seed.structuredHint) || { hexagram: liveHex }
+        };
+        strategyUi.tab = 'ask';
+        strategyUi.customQuery = q;
+        strategyUi.source = 'pending';
+        switchView('strategy', 'right');
+      });
     }
   }
 
@@ -2557,7 +2397,6 @@
     if (qInput) liuyaoUi.question = qInput.value;
 
     var yao = LiuYao.castOneYao();
-    updateLiuyaoPanelsInPlace();
     liuyaoUi.stage.triggerToss(yao, function (doneYao) {
       liuyaoUi.yaos.push(doneYao);
       if (liuyaoUi.yaos.length >= 6) {
@@ -2581,44 +2420,7 @@
   function renderLiuyaoWorkspace() {
     destroyLiuyaoStage();
 
-    var has3D = !!(ZQK.LiuYao3D && ZQK.LiuYao3D.createStage);
-    var leftCol =
-      '<div>' +
-      '  <div class="ly-topbar-status">' +
-      '    <span class="ws-badge" id="lyShakeBadge">◎ ' + (has3D ? '3D 纸上物理 · 倾屏可滚钱' : '宣纸雕版 · 轻晃摇卦') + '</span>' +
-      '    <span id="lyProgressText" style="font-family:var(--ws-font-kai);font-size:11.5px;color:var(--ws-cinnabar);letter-spacing:0.12em;">已成 ' + liuyaoUi.yaos.length + ' / 6 爻</span>' +
-      '  </div>' +
-      '  <div class="ly-q-row">' +
-      '    <span class="ws-seal-stamp">问</span>' +
-      '    <input class="ws-ink-line-input" id="liuyaoQuestion" aria-label="六爻所问之事" placeholder="题写所问之事" value="' + escHtml(liuyaoUi.question) + '" />' +
-      '  </div>' +
-      '  <div class="ly-canvas-stage" id="lyCanvasStage">' +
-      '    <canvas class="liuyao-canvas" id="liuyaoCanvas"></canvas>' +
-      '    <div class="ly-overlay-hex" id="lyOverlayHex"></div>' +
-      '    <div class="ly-tilt-indicator" id="lyTiltIndicator">倾角 0° · 轻划可拨钱</div>' +
-      '  </div>' +
-      '  <div class="ly-control-card">' +
-      '    <div class="ly-control-copy">' +
-      '      <span class="ly-control-hint">倾斜手机可令三钱沿纸面滚动</span>' +
-      '      <span class="ly-control-readout" id="lyControlReadout">轻晃手机或点下方朱印倾甲起爻</span>' +
-      '    </div>' +
-      '    <div class="ly-control-btns">' +
-      '      <button class="ws-primary-btn ws-primary-btn--mao" id="btnLiuyaoOnce">摇初爻</button>' +
-      '      <button class="ws-ghost-btn" id="btnLiuyaoAuto">连摇六爻</button>' +
-      '      <button class="ws-ghost-btn" id="btnLiuyaoReset">清盘</button>' +
-      '    </div>' +
-      '  </div>' +
-      '  <div class="ly-yao-pills" id="liuyaoPills"></div>' +
-      '</div>';
-
-    var rightCol = '<div class="ly-result-folio" id="liuyaoRightPanel"></div>';
-
-    qimenMount.innerHTML =
-      '<div class="ly-paper-stage">' +
-      '  <div class="ly-wide-grid">' + leftCol + rightCol + '</div>' +
-      '</div>';
-
-    var lyCanvas = document.getElementById('liuyaoCanvas');
+    var lyCanvas = ZQK.LiuYaoFolio.mount(qimenMount, liuyaoUi);
     if (lyCanvas) {
       var lastY = liuyaoUi.yaos.length ? liuyaoUi.yaos[liuyaoUi.yaos.length - 1] : null;
       var stage3d = null;
@@ -2631,23 +2433,6 @@
       }
       if (stage3d) {
         liuyaoUi.stage = stage3d;
-        // 桌面端/触屏轻划拨动纸上铜钱
-        var dragPrev = null;
-        lyCanvas.addEventListener('pointerdown', function (e) {
-          dragPrev = { x: e.clientX, y: e.clientY };
-        });
-        lyCanvas.addEventListener('pointermove', function (e) {
-          if (!dragPrev || !liuyaoUi.stage || !liuyaoUi.stage.nudgeCoins) return;
-          var dx = (e.clientX - dragPrev.x) * 0.08;
-          var dz = (e.clientY - dragPrev.y) * 0.08;
-          dragPrev = { x: e.clientX, y: e.clientY };
-          if (Math.abs(dx) + Math.abs(dz) > 0.12) {
-            liuyaoUi.stage.nudgeCoins(dx, dz);
-          }
-        });
-        var clrDrag = function () { dragPrev = null; };
-        lyCanvas.addEventListener('pointerup', clrDrag);
-        lyCanvas.addEventListener('pointercancel', clrDrag);
       } else if (LiuYao && LiuYao.createStage) {
         liuyaoUi.stage = LiuYao.createStage(lyCanvas, { initialYao: lastY });
       }
@@ -3512,9 +3297,14 @@
       var nextM = this.getAttribute('data-set-color-mode');
       if (Sound && nextM !== State.data.colorMode) Sound.themeSwitch(nextM);
       applyColorMode(nextM);
+      try { localStorage.setItem('zqk.portal.color-mode', nextM); } catch (_) {}
     });
   }
-  applyColorMode('day');
+  var launchTheme = new URLSearchParams(window.location.search).get('theme');
+  var rememberedTheme = null;
+  try { rememberedTheme = localStorage.getItem('zqk.portal.color-mode'); } catch (_) {}
+  applyColorMode(launchTheme === 'day' || launchTheme === 'night' ? launchTheme :
+    rememberedTheme === 'night' ? 'night' : 'day');
 
   var vpBtns = document.querySelectorAll('[data-set-viewport]');
   var btnMobileLandscape = document.getElementById('btnMobileLandscape');
@@ -3740,15 +3530,15 @@
     saveReadingPosition(on);
     document.body.classList.toggle('is-immersive', on);
     document.querySelector('.global-topbar').inert = on;
-    immersionButton.setAttribute('aria-pressed', String(on));
+    immersionButton?.setAttribute('aria-pressed', String(on));
     if (on) leaveButton.focus({preventScroll:true});
   }
   function leaveImmersive() {
     if (State.data.mobileLandscape) setMobileLandscape(false);
     else applyImmersive(false);
-    if (State.data.view === 'portal') (State.data.viewport === 'mobile' ? btnMobileLandscape : immersionButton).focus({preventScroll:true});
+    if (State.data.view === 'portal') (State.data.viewport === 'mobile' ? btnMobileLandscape : immersionButton)?.focus({preventScroll:true});
   }
-  immersionButton.addEventListener('click', function(){
+  immersionButton?.addEventListener('click', function(){
     if (State.data.viewport === 'mobile') setMobileLandscape(true);
     else applyImmersive(true);
   });
@@ -3771,6 +3561,16 @@
   var chartDeepLink = false;
   function routeLegacyEntry() {
     var url = new URL(location.href);
+    var tab = url.searchParams.get('tab');
+    if (tab === 'liuyao' || tab === 'face') {
+      chartDeepLink = false;
+      if (State.data.view !== 'qimen' || qimenUi.tab !== tab) {
+        qimenUi.tab = tab;
+        qimenUi.route = null;
+        switchView('qimen', 'left');
+      }
+      return;
+    }
     if (url.searchParams.get('tab') === 'ziwei' || /^#\/?ziwei(?:[/?]|$)/i.test(url.hash) || history.state?.tab === 'ziwei') {
       chartDeepLink = true;
       if (!chartVisible && (State.data.view !== 'qimen' || qimenUi.tab !== 'ziwei')) { qimenUi.tab = 'ziwei'; switchView('qimen','left'); }
@@ -3883,19 +3683,7 @@
   State.on('sensor:shake', function () {
     if (State.data.view !== 'qimen' || qimenUi.tab !== 'liuyao') return;
     if (liuyaoUi.yaos.length >= 6) return;
-    var badge = document.getElementById('lyShakeBadge');
-    if (badge) {
-      badge.classList.add('is-shaking');
-      badge.textContent = '✦ 感应到摇晃 · 正在摇动玄龟洒三钱…';
-      setTimeout(function () {
-        var b2 = document.getElementById('lyShakeBadge');
-        if (b2) {
-          b2.classList.remove('is-shaking');
-          b2.textContent = '✦ 手机轻晃即可物理摇龟洒三钱 · 点击下方亦可起卦';
-        }
-      }, 1100);
-    }
-    liuyaoUi.autoRolling = false;
+    if (liuyaoUi.autoRolling || !liuyaoUi.stage || liuyaoUi.stage.isBusy()) return;
     tossLiuyaoOnce(false);
   });
 
@@ -4324,7 +4112,6 @@
   }
 
   var lastHoverAttr = '';
-  var lastTiltDegText = null;
   function tick(now) {
     var dt = Math.min(0.05, (now - lastFrame) * 0.001);
     lastFrame = now;
@@ -4352,14 +4139,6 @@
       // 同步手机实时重力倾角到 3D 纸上六爻引擎（倾屏滚钱）
       var ms = State.data.mobileSummon;
       liuyaoUi.stage.setTilt(ms.gammaDeg || 0, ms.betaDeg || 0);
-      var gRound = Math.round(ms.gammaDeg || 0);
-      if (gRound !== lastTiltDegText) {
-        lastTiltDegText = gRound;
-        var tiltEl = document.getElementById('lyTiltIndicator');
-        if (tiltEl) {
-          tiltEl.textContent = '倾角 ' + (gRound >= 0 ? '+' : '') + gRound + '° · 轻划可拨钱';
-        }
-      }
     }
 
     requestAnimationFrame(tick);

@@ -11,7 +11,7 @@
       if (url.hash || innerWidth < 681 || url.searchParams.get('phone') === '1' ||
           matchMedia('(prefers-reduced-motion: reduce)').matches ||
           (intro !== null && !['city-sword','replay'].includes(intro)) ||
-          [...url.searchParams.keys()].some(k => !['phone','intro'].includes(k) &&
+          [...url.searchParams.keys()].some(k => !['phone','intro','theme'].includes(k) &&
             !(local && ['audit','proof','silent','v'].includes(k)))) return;
       try {
         if (!intro && !url.searchParams.has('audit') && !url.searchParams.has('proof') &&
@@ -23,7 +23,7 @@
       }, 4200);
     })();
   </script>
-  <link rel="stylesheet" href="css/city-sword-intro.css?v=20261215-v18">
+  <link rel="stylesheet" href="css/city-sword-intro.css?v=20261215-homeclean">
   <script>
     (() => {
       const url = new URL(location.href), intro = url.searchParams.get('intro');
@@ -45,6 +45,10 @@
       pointer-events: none !important;
     }
     html[data-ink-entry="pending"] #handCanvasWrap { visibility: hidden; }
+    /* Navigation labels stay at the entry points instead of repeating at both wrists. */
+    #viewPortal .charge-badge:not(.badge-context) { opacity: 0; }
+    #viewPortal .hand-hotspot:focus-visible .charge-badge { opacity: 1; }
+
     #inkEntrySkip {
       position:absolute; top:calc(11px + env(safe-area-inset-top)); right:13px; z-index:500;
       font:13px var(--font-kai, serif); letter-spacing:.13em; background:radial-gradient(ellipse, var(--v1-paper) 20%, transparent 73%);
@@ -56,9 +60,10 @@
   <link rel="stylesheet" href="css/v1-jinshi.css?v=20261212b" />
   <link rel="stylesheet" href="css/workspace.css?v=20261214focus" />
   <link rel="stylesheet" href="css/tarot-arcane.css?v=122" />
-  <link rel="stylesheet" href="css/face-atlas.css">
+  <link rel="stylesheet" href="css/face-atlas.css?v=20261215-facefolio">
   <link rel="stylesheet" href="css/mobile-ascii-compass.css?v=20261213default" />
   <link rel="stylesheet" href="css/folio-edition.css?v=20261214focus" />
+  <link rel="stylesheet" href="css/liuyao-folio.css?v=20261215-uireview" />
   <link rel="stylesheet" href="css/splash-intro.css?v=20261214desktop1" />
 </head>
 <body data-theme="v1" data-color-mode="day" data-viewport="wide" data-compass-style="ascii">
@@ -83,26 +88,6 @@
       </div>
 
       <div class="topbar-utility-group">
-        <div class="intro-menu-wrap">
-          <button type="button" class="ctrl-btn ctrl-btn--outline ctrl-btn--icon" id="btnReplayIntro" title="选择与重播启动片头" aria-label="片头展演" aria-expanded="false">
-            <span aria-hidden="true">✦</span> <span class="hide-on-mobile">片头</span>
-          </button>
-          <div class="intro-menu-pop" id="introMenuPop" role="menu" aria-label="选择片头播放方式">
-            <button type="button" class="intro-menu-item" role="menuitem" id="btnCitySwordReplay" hidden>
-              <strong>重播《城影化锋》</strong>
-              <span>桌面片头 · 29 秒</span>
-            </button>
-            <button type="button" class="intro-menu-item" role="menuitem" data-play-intro="cinema">
-              <strong>✦ 声画同步重播（16 秒）</strong>
-              <span>一镜到底 · 文字双掌、天道之瞳与星莲破晓</span>
-            </button>
-            <button type="button" class="intro-menu-item" role="menuitem" data-play-intro="fullscreen">
-              <strong>⤢ 全屏声画展演</strong>
-              <span>进入全屏并解锁满血东方电子配乐</span>
-            </button>
-          </div>
-        </div>
-        <button type="button" class="ctrl-btn ctrl-btn--outline" id="btnImmersiveToggle" aria-pressed="false">⤢ 沉浸</button>
         <button class="ctrl-btn ctrl-btn--outline ctrl-btn--icon" id="btnSensorToggle" title="开启或静默手机水平仪与摇一摇传感" aria-label="传感开关">
           <span id="sensorIcon">◎</span> <span class="hide-on-mobile">传感</span>
         </button>
@@ -145,7 +130,6 @@
         </div>
 
         <div class="v1-only v1-center-crest">
-          <div class="v1-seal-stamp">手握乾坤 · 一掌定策</div>
           <h1 class="v1-main-title">算了</h1>
           <div class="v1-sub-ganzhi" id="v1GanzhiClock">推演时辰中…</div>
         </div>
@@ -153,17 +137,10 @@
         <div class="v1-only v1-side-plaque v1-side-plaque--left">
           <div class="plaque-actions"><button class="domain-label domain-label--left" id="previewLeft" type="button" aria-label="预览术数罗盘"><i aria-hidden="true">象</i>术数</button><button type="button" class="domain-enter" data-enter="left" aria-label="术数入局">入局 ↗</button></div>
           <div class="v1-plaque-title">紫微 · 六爻 · 观面</div>
-          <div class="v1-plaque-desc">指节寻术，掌心问象。</div>
         </div>
 
         <div class="v1-only v1-side-plaque v1-side-plaque--right">
           <div class="plaque-actions"><button class="domain-label domain-label--right" id="previewRight" type="button" aria-label="预览问策罗盘"><i aria-hidden="true">策</i>问策</button><button type="button" class="domain-enter" data-enter="right" aria-label="问策入局">入局 ↗</button></div>
-          <div class="v1-plaque-title">实事问策</div>
-          <div class="v1-plaque-desc">由事入理，循策而行。</div>
-        </div>
-
-        <div class="v1-only v1-bottom-tip">
-          点掌上字铭入卷　·　点日月问塔罗
         </div>
 
         <!-- 绕双掌运转的日月星仪入口（昼览显泥金白描太阳，夜观显鎏金银辉弦月，点击进入独立塔罗星盘） -->
@@ -201,8 +178,8 @@
               <path d="M44 18 L45.3 21.2 L48.5 22.5 L45.3 23.8 L44 27 L42.7 23.8 L39.5 22.5 L42.7 21.2 Z" fill="var(--v1-qimen, #77BBD1)" opacity="0.95" />
               <circle cx="48.5" cy="31" r="1.4" fill="currentColor" opacity="0.82" />
             </svg>
-            <span class="v1-orb-tag v1-orb-tag--sun">昼日 · 塔罗</span>
-            <span class="v1-orb-tag v1-orb-tag--moon">夜月 · 塔罗</span>
+            <span class="v1-orb-tag v1-orb-tag--sun">塔罗</span>
+            <span class="v1-orb-tag v1-orb-tag--moon">塔罗</span>
           </button>
         </div>
 
@@ -214,7 +191,6 @@
           </button>
           <button type="button" class="compass-portal compass-portal--right" id="btnCompassRight" data-domain="right" aria-label="预览实事问策（辩证破局）">
             <strong class="compass-portal-title"><i aria-hidden="true">策</i>问策</strong>
-            <em class="compass-portal-sub">实事·破局</em>
           </button>
         </div>
 
@@ -475,11 +451,11 @@
   <script defer src="js/core/otaUpdater.js?v=107"></script>
   <script defer src="js/core/motionController.js?v=126"></script>
   <script defer src="js/core/qimen.js?v=107"></script>
-  <script defer src="js/core/liuyao.js?v=107"></script>
-  <script defer src="js/core/liuyao3d.js?v=107"></script>
+  <script defer src="js/core/liuyao.js?v=20261215-uireview"></script>
+  <script defer src="js/core/liuyao3d.js?v=20261215-uireview"></script>
   <script defer src="js/core/maoEngine.js?v=107"></script>
   <script defer src="js/core/apiClient.js?v=107"></script>
-  <script defer src="js/core/facePanel.js?v=20261212b"></script>
+  <script defer src="js/core/facePanel.js?v=20261215-facefolio"></script>
   <script defer src="js/core/tarotOrb3d.js?v=122"></script>
   <script defer src="js/core/tarotPanel.js?v=124"></script>
   <script defer src="js/core/clenchController.js?v=20261212b"></script>
@@ -487,12 +463,12 @@
   <script defer src="js/v1/handTrack.js?v=107"></script>
 
   <script defer src="js/v1/mobileAsciiCompass.js?v=20261214semicolon"></script>
-  <script defer src="js/v1/handArtV1.js?v=20261214semicolon"></script>
+  <script defer src="js/v1/handArtV1.js?v=20261215-homeclean"></script>
   <script defer src="js/core/nextStep.js"></script>
-  <script defer src="js/app.js?v=20261214focus"></script>
+  <script defer src="js/core/liuyaoFolio.js?v=20261215-uireview"></script>
+  <script defer src="js/app.js?v=20261215-uireview"></script>
   <script defer src="js/v1/compassStyle.js?v=20261213default"></script>
   <script defer src="js/v1/inkDawn.js?v=20261214semicolon"></script>
-  <script defer src="js/v1/splashIntro.js?v=20261215routing"></script>
-  <script defer src="js/v1/citySwordEntry.js?v=20261215-v18"></script>
+  <script defer src="js/v1/citySwordEntry.js?v=20261215-homeclean"></script>
 </body>
 </html>

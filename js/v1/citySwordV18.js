@@ -99,18 +99,7 @@
     bootReadyAt = performance.now() + 260;
   });
 
-  // Enforce night mode so the obsidian palette blends seamlessly into the home portal.
-  function ensureNightMode() {
-    if (document.body.dataset.colorMode !== 'night') {
-      z.State.set({colorMode:'night'});
-      document.body.dataset.colorMode='night';
-      for(const btn of document.querySelectorAll('[data-set-color-mode]')){
-        btn.classList.toggle('is-active',btn.dataset.setColorMode==='night');
-      }
-    }
-  }
-
-    // =========================================================================
+  // =========================================================================
   // 算了 · 城影化锋 V17。六爻凝滴 → 镜湖活字 → 纸上飞白 → 六层墨浪。
   // 所有运动均为画内美术路径；几何均以 1600×900 的纸面空间计。
   const STAGE_W = 1600;
@@ -2749,7 +2738,6 @@ function v16Motion(t,o={}){
       delete doc.dataset.csIntro;
       return;
     }
-    ensureNightMode();
     resetUiCompositor();
     playbackId++;
     lastUi = "";
@@ -2774,7 +2762,9 @@ function v16Motion(t,o={}){
 
     doc.style.setProperty('--cs-ui', '0');
     lastUi = '0.000';
-    doc.dataset.csIntro = 'active';
+    // Shield the selected portal theme only until the first ink frame is drawn.
+    // The tear then opens onto the live portal, with no change to its palette.
+    doc.dataset.csIntro = 'pending';
     for (const node of document.querySelectorAll('.global-topbar, #viewPortal')) {
       if (!node.inert) {
         node.inert = true;
@@ -2851,6 +2841,7 @@ function v16Motion(t,o={}){
             glyphWarm=true;
           }
           paintScene(c,0);
+          doc.dataset.csIntro = 'active';
           if(!proofMode&&!params.has('proof'))startUiCompositor();
           openingPoster=true;
         }

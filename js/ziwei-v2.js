@@ -1,6 +1,4 @@
-/* ==========================================================================
- * 掌中乾坤 · 紫微经折乙版（左下精密机关刻度条 ↔ 右上 3D 六轨实时联动控制器）
- * ========================================================================== */
+/* 紫微经折 · 生辰六轨与右上星盘联动 */
 (function (global) {
   'use strict';
 
@@ -48,7 +46,6 @@
   };
 
   var activeTrack = null;
-  var lastAnchors = {};
   var lastChart = null;
   var activeSheetTab = 'overview';
   var selectedBranch = 0;
@@ -161,7 +158,6 @@
   // DOM 引用
   var canvas = document.getElementById('zw2Canvas');
   var liveReadout = document.getElementById('zw2LiveReadout');
-  var trackStatus = document.getElementById('zw2TrackStatus');
   var province = document.getElementById('zw2Province');
   var leapMonth = document.getElementById('zw2Leap');
   var save = document.getElementById('zw2Save');
@@ -220,10 +216,6 @@
   var gaugeEls = document.querySelectorAll('.zw2-gauge');
   var consoleEl = document.getElementById('zw2Console');
 
-  var tetherPath = document.getElementById('zw2TetherPath');
-  var tetherDotStart = document.getElementById('zw2TetherDotStart');
-  var tetherDotEnd = document.getElementById('zw2TetherDotEnd');
-
   var btnRun = document.getElementById('zw2BtnRun');
   var btnOpenSheet = document.getElementById('zw2BtnOpenSheet');
   var btnCloseSheet = document.getElementById('zw2BtnCloseSheet');
@@ -249,27 +241,17 @@
   customOpt.textContent = '自定义坐标';
   selectCity.appendChild(customOpt);
 
-  // 初始化 3D 引擎（默认昼览素宣）
+  // 先读取宿主主题，避免夜观首帧先画昼盘。
+  var sp = new URLSearchParams(global.location.search || '');
+  var firstTheme = sp.get('theme') === 'night' ? 'night' : 'day';
+  if (sp.get('embed') === '1') document.body.classList.add('zw2-embed');
   var ctrl=null;
   try { ctrl = Astro.create(canvas, {
-    theme: 'day',
-    explode: 0.78,
+    theme: firstTheme,
     form: form,
-    cities: CITIES,
-    onAnchorUpdate: function (anchors) {
-      lastAnchors = anchors;
-      updateTetherLine();
-    }
+    cities: CITIES
   }); } catch (error) {console.warn('罗盘渲染不可用，保留起局与阅卷功能。',error);}
-
-  var TRACK_TIPS = {
-    gender: '01 乾坤轨已锁定 · 切换男女阴阳仪',
-    year: '02 生年轨已锁定 · 拨动年份与六十甲子',
-    month: '03 生月轨已锁定 · 拨动十二月建',
-    day: '04 生日轨已锁定 · 拨动初一至卅一',
-    time: '05 生时轨已锁定 · 拨动十二时辰',
-    city: '06 舆地轨已锁定 · 拨动真太阳时经度'
-  };
+  canvas.inert = !ctrl;
 
   function setActiveTrack(key) {
     activeTrack = key || 'year';
@@ -283,45 +265,7 @@
       tb.classList.toggle('is-active', isCur);
       tb.setAttribute('aria-selected', isCur ? 'true' : 'false');
     }
-    if (trackStatus) {
-      trackStatus.textContent = TRACK_TIPS[activeTrack] || '点选铭签或巨弧 · 驱动对应轨道';
-    }
     if (ctrl) ctrl.setActiveTrack(activeTrack);
-    updateTetherLine();
-  }
-
-  function updateTetherLine() {
-    if (!tetherPath || !tetherDotStart || !tetherDotEnd) return;
-    if (!activeTrack || (global.innerWidth || 1280) < 900) {
-      tetherPath.classList.remove('is-visible');
-      tetherDotStart.classList.remove('is-visible');
-      tetherDotEnd.classList.remove('is-visible');
-      return;
-    }
-    var anchor = lastAnchors[activeTrack];
-    var tabEl = document.querySelector('.zw2-tab[data-track="' + activeTrack + '"]') || consoleEl;
-    if (!anchor || !tabEl) return;
-
-    var rect = tabEl.getBoundingClientRect();
-    var sx = rect.left + rect.width * 0.5;
-    var sy = rect.top - 4;
-    var ex = anchor.x;
-    var ey = anchor.y;
-    var ctrlY = Math.min(sy, ey) - 36;
-
-    var d = 'M ' + sx.toFixed(1) + ' ' + sy.toFixed(1) +
-            ' Q ' + ((sx + ex) * 0.5).toFixed(1) + ' ' + ctrlY.toFixed(1) +
-            ' ' + ex.toFixed(1) + ' ' + ey.toFixed(1);
-
-    tetherPath.setAttribute('d', d);
-    tetherDotStart.setAttribute('cx', sx.toFixed(1));
-    tetherDotStart.setAttribute('cy', sy.toFixed(1));
-    tetherDotEnd.setAttribute('cx', ex.toFixed(1));
-    tetherDotEnd.setAttribute('cy', ey.toFixed(1));
-
-    tetherPath.classList.add('is-visible');
-    tetherDotStart.classList.add('is-visible');
-    tetherDotEnd.classList.add('is-visible');
   }
 
   function syncUI(changedKey) {
@@ -615,25 +559,10 @@
       playRatchet(0.8);
     });
   }
-  try {
-    var sp = new URLSearchParams(global.location.search || '');
-    if (sp.get('embed') === '1') {
-      document.body.classList.add('zw2-embed');
-      var topbar = document.querySelector('.zw2-topbar');
-      if (topbar) topbar.style.display = 'none';
-    }
-    if (sp.get('theme') === 'night') applyColorMode('night');
-  if (location.search.indexOf('debug=1') > -1 && ctrl) { window.__zw2Ctrl = ctrl; }
-  } catch (_) {}
+  applyColorMode(firstTheme);
+  if (sp.get('debug') === '1' && ctrl) window.__zw2Ctrl = ctrl;
   function replayEntry() {
     if (ctrl) ctrl.replayIntro();
-    document.querySelectorAll('.zw2-topbar,.zw2-console.zw2-hub,.zw2-colophon').forEach(function (el) {
-      el.style.animationName = 'none';
-    });
-    void document.body.offsetWidth;
-    document.querySelectorAll('.zw2-topbar,.zw2-console.zw2-hub,.zw2-colophon').forEach(function (el) {
-      el.style.removeProperty('animation-name');
-    });
   }
   global.addEventListener('pageshow', function (ev) { if (ev.persisted) replayEntry(); });
   global.addEventListener('message', function (ev) {
@@ -662,7 +591,7 @@
   function invalidate() {
     ++chartVersion; ++askVersion; lastChart=null;
     btnRun.disabled=false;btnOpenSheet.disabled=false;
-    apiBadge.textContent='待定盘';apiBadge.classList.remove('is-error');
+    apiBadge.textContent='';apiBadge.classList.remove('is-error');
   }
   function fail(err){
     lastChart=null;setSheetOpen(false);
@@ -762,12 +691,11 @@
 
   function setSheetOpen(open) {
     if (!sheetEl) return;
-    sheetEl.inert=!open;consoleEl.inert=!!open;
+    sheetEl.inert=!open;consoleEl.inert=!!open;canvas.inert=!!open || !ctrl;
     if(!open){historyVersion++;chartVersion++;btnRun.disabled=btnOpenSheet.disabled=false;}
     if(open)sheetBody.scrollTop=0;
     sheetEl.classList.toggle('is-open', !!open);
     document.body.classList.toggle('zw2-has-output', !!open);
-    if (!open && ctrl) updateTetherLine();
   }
 
   function openReaderModal(title, html) {
@@ -1048,7 +976,7 @@
   }
 
   function runChart(openAfter) {
-    apiBadge.textContent = '定盘合闸中…';
+    apiBadge.textContent = '正在起局…';
     if (Sound && typeof Sound.chartSettle === 'function' && audioOn) {
       Sound.chartSettle();
     } else {
@@ -1111,12 +1039,12 @@
     else if(embedded)parent.postMessage({type:'zqk-escape'},location.origin);
   });
 
-  // 初始同步与默认高亮 02 生年轨方便首眼识别牵引联动
+  // 首帧同步生年轨，不延时重置用户已切换的字段。
   syncUI();
   route({focus:sp.get('focus'),topic:sp.get('topic')});
   if(embedded&&parent.ZQK?.State?.on) {
     const off=parent.ZQK.State.on('api:config',()=>{closeReaderModal();setSheetOpen(false);invalidate();});
     global.addEventListener('pagehide',ev=>{if(!ev.persisted){off();ctrl?.destroy();}});
   }
-  setTimeout(function () { setActiveTrack('year'); }, 260);
+  setActiveTrack('year');
 })(window);

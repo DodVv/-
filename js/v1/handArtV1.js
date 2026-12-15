@@ -392,7 +392,6 @@
   ];
 
   var RIGHT_PALM_ZONES = {
-    piano: { id: 'right:piano', name: '学会弹钢琴', hint: '问策档案 · 历史与统筹复盘', route: { view: 'strategy', tab: 'history' } },
     shishi: { id: 'right:shishi', name: '实事求是', hint: '实事问策总台 · 唯物辩证推演', route: { view: 'strategy', tab: 'ask', presetId: 'career', horizon: 'week' } }
   };
 
@@ -1845,17 +1844,6 @@
       var activeLabel = hz ? hz.label : (isLeft ? '廿八宿 · 三合天机盘' : '经纬仪 · 唯物辩证盘');
       ctx.fillText(activeLabel, kneeX + dirX * 4, kneeY - 4);
 
-      // 实时周天度数副铭文
-      var degVal = (((rs.aOuter * 180 / Math.PI) % 360) + 360) % 360;
-      var mIdx = Math.floor((degVal / 360) * 28) % 28;
-      var sIdx = Math.floor((degVal / 360) * 24) % 24;
-      var subText = isLeft
-        ? ('周天 ' + degVal.toFixed(1) + '° · ' + RING_MANSIONS_28[mIdx] + '宿 · ' + RING_MOUNTAINS_24[sIdx] + '山')
-        : ('经纬 ' + degVal.toFixed(1) + '° · ' + RING_STRAT_24[sIdx] + '策 · 十纲');
-      ctx.font = '400 9.5px ' + FONT_UI;
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = isNight ? 'rgba(' + accentRgb + ', 0.90)' : 'rgba(' + accentRgb + ', 0.84)';
-      ctx.fillText(subText, kneeX + dirX * 4, kneeY + 4);
       ctx.restore();
     }
 
@@ -2553,8 +2541,7 @@
     ctx.globalAlpha = palmAlpha;
 
     // 2. 指根朱笔连弧
-    var hPiano = hVal(RIGHT_PALM_ZONES.piano.id);
-    var arcBoost = Math.max(hPiano, anyFingerHover * 0.65);
+    var arcBoost = anyFingerHover * 0.65;
     var keys = ['little', 'ring', 'middle', 'index'];
     var basePts = [];
     for (var ki = 0; ki < keys.length; ki++) {
@@ -2613,36 +2600,6 @@
     ctx.restore();
   }
 
-  function drawRightAirOverlay(ctx, trackFrame, clench, isMobile, registerZone, pal) {
-    if (isMobile) return;
-    var a = 1 - smoothstep(10, 22, trackFrame);
-    if (a <= 0.01) return;
-    var fs = GEOM.right.fingers;
-    var lf = fs.little;
-    var hPiano = hVal(RIGHT_PALM_ZONES.piano.id);
-    var w = warpAlong('right', trackFrame, lf, 0.44);
-    var ox = -lf.v[0] * (lf.w + 38);
-    var oy = -lf.v[1] * (lf.w + 38);
-    var px = w.x + ox;
-    var py = w.y + oy;
-    if (clench < 0.08) {
-      registerZone(RIGHT_PALM_ZONES.piano.id, 'right', RIGHT_PALM_ZONES.piano.name, RIGHT_PALM_ZONES.piano.hint, RIGHT_PALM_ZONES.piano.route, px, py, 48);
-    }
-    ctx.save();
-    ctx.globalAlpha = a;
-    ctx.translate(px, py - hPiano * 4);
-    ctx.rotate(w.angle);
-    var psc = 1 + hPiano * 0.12;
-    ctx.scale(psc, psc);
-    ctx.font = '26px ' + FONT_ZHIMANG;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = hPiano > 0.15 ? pal.cinnabar : 'rgba(' + pal.cinnabarRgb + ', 0.84)';
-    var txt = '学会弹钢琴';
-    for (var k = 0; k < txt.length; k++) ctx.fillText(txt.charAt(k), 0, (k - 2) * 27);
-    ctx.restore();
-  }
-
   // 悬停微签浮标
   function drawHoverCallout(ctx, zone, w, h, pal) {
     if (!zone) return;
@@ -2650,7 +2607,7 @@
     if (hv < 0.05) return;
 
     var isLeft = zone.hand === 'left';
-    var text = zone.label + ' · ' + zone.hint;
+    var text = zone.label;
     ctx.save();
     ctx.globalAlpha = smoothstep(0.05, 0.85, hv);
     ctx.font = '500 12px ' + FONT_UI;
@@ -3178,7 +3135,6 @@
     else drawRightSkinInk(ctx, trackFrame, c, timeSec, registerZone, pal);
     ctx.restore();
 
-    if (!isLeft) drawRightAirOverlay(ctx, trackFrame, c, isMobile, registerZone, pal);
 
     ctx.restore();
 

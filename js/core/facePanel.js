@@ -204,7 +204,7 @@
     if (st.offline) return '离线演示中，可查阅图谱。请切换「系统 · 实时后端」后再分析。';
     if (!st.ready) return '暂时连不上视觉服务，请检查接口设置。';
     if (st.mode !== 'openai') return '视觉模型未配置，仅供查阅图谱。';
-    return '已连接 · ' + st.model;
+    return '已连接' + (st.model ? ' · ' + st.model : '');
   }
 
   function updateStatus() {
@@ -271,43 +271,140 @@
       } else {
         state.error = '返回内容不完整，请稍后重试。';
       }
-      if (activeMountEl) render();
+      render();
+      var report = activeMountEl.querySelector('#faceResultBox');
+      if (report) {
+        report.focus({ preventScroll: true });
+        report.scrollIntoView({ block: 'start', behavior: 'instant' });
+      }
     }).catch(function (err) {
       if (!activeMountEl || id !== analysisEpoch) return;
       state.loading = false;
       state.error = (err && err.message) || '面相分析失败';
-      if (activeMountEl) render();
+      render();
     });
   }
 
   // The atlas is a location guide, never an inferred reading of the selected photo.
   var selected = 0;
+  // Position of the feature, then the height of its margin label (560 × 430 folio).
   var parts = [
-    ['上停','天庭','发际至眉间，额部居中。','upper',151,95,18,82],
-    ['中停','眉眼鼻颧','眉间至鼻底，横看两颧。','middle',120,191,18,194],
-    ['下停','人中口颔','鼻底至颏下，含人中与口唇。','lower',169,277,18,290],
-    ['耳','采听官','面颊两侧，循耳轮至耳垂。','',286,180,354,171],
-    ['眉','保寿官','眼眶上缘，分眉头、眉峰与眉尾。','',236,137,354,81],
-    ['眼','监察官','眉下两目，内眦至外眦。','',226,160,354,127],
-    ['鼻','审辨官','双目之间向下，循鼻梁至鼻翼。','',207,211,354,223],
-    ['口','出纳官','人中以下，含唇峰、唇线与两侧口角。','',215,243,354,279]
+    ['上停', '天庭', '发际至眉间，额部居中。', 'upper', 210, 137, 137],
+    ['中停', '眉眼鼻颧', '眉间至鼻底，横看两颧。', 'middle', 193, 217, 217],
+    ['下停', '人中口颔', '鼻底至颏下，含人中与口唇。', 'lower', 219, 297, 297],
+    ['耳', '采听官', '面颊两侧，循耳轮至耳垂。', '', 390, 221, 212],
+    ['眉', '保寿官', '眼眶上缘，分眉头、眉峰与眉尾。', '', 342, 174, 84],
+    ['眼', '监察官', '眉下两目，内眦至外眦。', '', 347, 204, 148],
+    ['鼻', '审辨官', '双目之间向下，循鼻梁至鼻翼。', '', 300, 252, 276],
+    ['口', '出纳官', '人中以下，含唇峰、唇线与两侧口角。', '', 307, 283, 340]
   ];
-  function atlas() {
-    var half = '<path d="M190 31C126 26 98 67 102 136Q102 152 105 169C104 192 109 221 121 245Q137 273 172 293Q180 296 190 296M107 164C89 139 80 156 89 179S93 206 111 210M100 172Q88 151 91 172L98 190Q105 187 100 179M103 195Q98 202 106 203M103 147Q106 83 130 76Q163 72 190 59M114 100Q110 122 109 152M143 269Q146 305 125 316L69 342M138 304L190 342M111 323L155 352"/>' +
-      '<path fill="currentColor" d="M117 140Q137 119 169 139Q172 146 159 141Q137 131 117 140M122 158Q142 146 164 162Q144 151 122 158"/>' +
-      '<path d="M122 158Q140 173 164 162M127 151Q143 143 158 154M128 168Q143 174 152 169M176 154Q179 174 171 193M171 196C161 205 168 216 177 213Q185 215 190 217M172 210Q175 207 181 211M184 222L181 230M158 242Q167 241 180 237Q185 236 190 239M158 242Q172 246 190 244M163 243Q178 255 190 254M181 264Q186 266 190 266"/>' +
-      '<path fill="currentColor" d="M137 154q-1 12 9 10q6-1 5-9z"/><circle cx="141" cy="157" r="1.5" stroke="none" fill="var(--ws-paper)"/>' +
-      '<g opacity=".48" stroke-width=".7"><path d="M106 125C111 56 146 41 188 36M110 133C115 69 140 50 189 45M113 122Q125 61 189 49M114 118Q136 60 190 52M120 89Q142 74 178 62M115 116Q119 85 139 79M147 293L167 310M146 297L159 310M144 301L150 308M125 319L161 345M121 321L160 348M141 310L190 344M99 157Q93 154 93 164M127 167Q132 171 137 171"/></g>'+
-      '<g opacity=".49" stroke-width=".8"><path d="M104 131Q98 59 171 38M110 104Q122 56 183 38M112 89Q142 59 189 42M134 76Q151 65 187 50M122 126Q130 114 146 113M121 185Q133 195 139 198M147 204Q150 215 157 219M163 287L157 305M128 316L179 350"/></g>';
-    // Fine ridges around the hairline and crossed collar evoke a woodcut without obscuring the guide dots.
-    half += '<path fill="currentColor" stroke="none" opacity=".095" d="M102 143C90 48 141 23 190 30V59Q154 73 130 76Q109 80 102 143Z"/>'+
-      '<g stroke-width=".66" opacity=".68"><path d="M103 113C104 53 153 31 187 34M104 109C105 56 151 35 182 36M105 119C110 66 151 42 181 40M110 98Q125 60 185 44M116 97Q133 60 186 47M120 96Q141 64 182 52M136 71Q151 64 177 58M138 73Q159 66 180 60M102 111Q101 131 105 152M103 97Q100 128 104 145M116 108Q113 122 110 157M105 121L106 146M118 137Q138 121 161 133M122 133Q140 120 161 134M123 150Q137 141 156 150M125 162Q130 168 142 169M108 190L112 205M109 206L114 215M112 215L116 222M112 219L118 230M116 230L123 239M120 238L126 246M125 247L134 256M131 256L143 267M143 269L155 277M148 275L161 283M156 281L171 289"/></g>'+
-      '<g stroke-width=".8" opacity=".55"><path d="M144 292L157 306M143 296L152 307M140 300L146 307M139 316L183 347M112 329Q100 332 91 343M105 328Q98 331 90 340M128 333L152 350M123 335L143 350M117 337L133 350"/></g>';
-    var crown = '<g stroke-width="1.1" opacity=".87"><path d="M160 34Q151 18 166 11Q184 2 207 9C223 12 226 25 217 34M163 32Q151 13 188 9Q221 8 216 31M166 31Q162 17 185 12C208 10 216 19 212 29M170 30Q171 18 190 15Q208 14 209 29M174 30Q180 20 191 18Q202 17 205 29M160 32Q182 24 220 31M162 29Q184 22 220 28"/><path stroke="var(--ws-gold)" d="M145 28Q181 24 233 17M145 29Q181 26 233 18"/><path d="M144 28q-4-4-6 0q0 4 6 1"/></g>';
-    return '<figure class="fa-plate"><figcaption>三停五官图 <small>轻点朱印，循线读注</small></figcaption><div class="fa-drawing"><svg viewBox="0 0 380 350" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="190" cy="165" r="132" stroke="var(--ws-gold-line)" stroke-width=".8"/><path stroke="var(--ws-gold-line)" stroke-dasharray="3 5" d="M190 15V311M67 72H313M67 137H313M67 217H313M67 296H313"/>'+crown+half+'<g transform="translate(380 0) scale(-1 1)">'+half+'</g>'+
-      parts.map(function(p,i){var end=i<3?65:315;return '<g data-ink="'+i+'"><path d="M'+p[4]+' '+p[5]+' L'+(i<3?85:296)+' '+p[7]+' H'+end+'"/><circle cx="'+p[4]+'" cy="'+p[5]+'" r="2.4"/></g>';}).join('')+'</svg>'+
-      parts.map(function(p,i){return '<button type="button" class="fa-label" data-part="'+i+'" style="'+(i<3?'left:0':'right:0')+';top:'+p[7]/3.5+'%" aria-label="'+p[0]+' · '+p[1]+'">'+p[0]+'</button><button type="button" tabindex="-1" class="fa-point" data-part="'+i+'" aria-label="'+p[0]+'" style="left:'+p[4]/3.8+'%;top:'+p[5]/3.5+'%"></button>';}).join('')+'</div><div class="fa-plate-note" aria-live="polite"></div></figure>';
+
+  // Painted separately from the guides so marks never enter the camera or photo.
+  function portrait() {
+    return `
+      <defs>
+        <linearGradient id="fa-wash" x2="0" y2="1">
+          <stop stop-color="var(--ws-gold)" stop-opacity=".13"/>
+          <stop offset="1" stop-color="var(--ws-gold)" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="fa-fade" x2="0" y2="1">
+          <stop offset=".86" stop-color="white"/><stop offset="1" stop-color="black"/>
+        </linearGradient>
+        <mask id="fa-crop"><rect width="560" height="430" fill="url(#fa-fade)"/></mask>
+      </defs>
+      <g fill="none" stroke="var(--ws-gold)" stroke-width=".9">
+        <circle cx="274" cy="226" r="177" opacity=".44" fill="url(#fa-wash)"/>
+        <path d="M132 118A179 179 0 0 1 416 118M409 345A179 179 0 0 1 140 345" opacity=".56"/>
+      </g>
+      <g mask="url(#fa-crop)" stroke-linecap="round" stroke-linejoin="round">
+        <!-- The rear knot, silk tie and the long fall of hair. -->
+        <g fill="var(--fa-hair)" stroke="var(--fa-contour)" stroke-width="1.25">
+          <path d="M224 75C200 53 211 26 236 17C248 11 256 13 266 9C287 1 324 15 335 34Q346 63 313 77Z"/>
+          <path d="M165 197C153 157 158 107 189 81C210 64 244 55 273 52C316 52 346 59 372 97C393 127 391 168 382 204C386 249 374 284 391 320C397 334 418 349 431 369L400 384L150 388L123 368C152 349 171 306 163 264Z"/>
+        </g>
+        <g fill="none" stroke="var(--fa-thread)" stroke-width="1.3">
+          <path d="M221 58Q202 28 259 15M226 52C214 29 256 13 278 12M230 48Q228 23 286 12M236 49Q238 22 294 14M243 43Q258 21 299 16M255 38Q305 8 327 40M266 34Q313 16 328 49M273 36Q311 26 325 52M292 38Q313 36 321 59M305 47L314 59"/>
+          <path d="M167 261C170 322 154 346 121 369M174 267C177 306 166 341 142 362M179 258Q188 317 158 360M184 270Q192 330 175 358M378 265C374 329 402 339 421 369M372 266C369 313 388 341 408 359M367 266Q360 310 389 349M361 269Q353 312 377 347"/>
+        </g>
+        <path d="M220 61Q259 28 321 52L326 65Q272 55 222 75Z" fill="var(--ws-paper)" stroke="var(--fa-contour)" stroke-width="1.4"/>
+        <path d="M221 65Q268 35 321 55M218 70Q269 40 326 61" fill="none" stroke="var(--ws-gold)" stroke-width="2"/>
+        <path d="M183 66L375 28L373 31L184 69Z" fill="var(--ws-gold)"/>
+        <path d="M182 68q-5-3-12 2q9 3 12-2Z" fill="var(--ws-cinnabar)" stroke="var(--ws-gold)"/>
+        <!-- Neck and crossed robe: the two folds meet off axis. -->
+        <path d="M219 278Q228 326 205 351L170 371L283 424L383 379L337 348Q319 315 329 277Z" fill="var(--ws-paper)" stroke="currentColor" stroke-width="2"/>
+        <path d="M222 287L325 296Q314 324 333 340Q307 317 264 349Q239 343 222 323Z" fill="currentColor" opacity=".08"/>
+        <path d="M226 308Q232 340 253 359M237 323L247 343M323 313Q315 349 288 370M318 327Q309 349 305 351" fill="none" stroke="currentColor" opacity=".36"/>
+        <path d="M38 428Q74 391 152 363L209 337C219 364 261 380 277 393Q295 376 337 336L387 364C422 382 461 388 507 428" fill="var(--ws-paper)" stroke="currentColor" stroke-width="1.7"/>
+        <path d="M172 363L201 345Q212 370 268 400L255 424Q211 407 172 363M318 416L367 372L395 380L358 423Z" fill="var(--ws-qimen-soft)"/>
+        <path d="M207 343C211 351 244 376 275 393L269 402Q208 365 207 343M335 338Q316 369 240 422C286 395 326 361 335 338Z" fill="currentColor"/>
+        <g stroke="currentColor" fill="none">
+          <path stroke-width="1.6" d="M198 346Q216 377 263 405M172 361Q192 389 235 418M347 344Q314 383 258 422M385 370Q344 400 311 425"/>
+          <path d="M193 348Q207 373 232 387M164 366Q188 396 221 414M354 350Q332 376 303 396M376 363Q334 402 301 422M366 358Q324 402 295 414M152 374L103 405M154 381Q127 394 119 406M390 375Q429 392 445 410M392 387L423 407M118 387L103 398" opacity=".62"/>
+        </g>
+        <!-- Frontispiece, in ink lines of varying weight. -->
+        <g fill="var(--ws-paper)" stroke="var(--fa-contour)" stroke-width="1.65">
+          <path d="M170 203C154 178 140 199 149 217C155 228 153 252 174 248L184 235M379 201C395 180 406 199 400 215C394 228 394 252 374 247L366 234"/>
+          <path d="M173 163C178 119 213 96 257 99Q288 102 308 97C363 102 383 150 377 201Q378 229 369 252C364 274 342 296 313 318Q294 334 275 335C255 335 244 327 229 316C195 289 179 269 175 242Q167 217 173 163Z"/>
+        </g>
+        <g fill="none" stroke="currentColor" stroke-width="1.2">
+          <path d="M167 209C154 189 147 206 156 218M160 204Q153 207 158 214L165 229L168 227M162 233Q164 242 170 240M381 209Q398 185 395 210L389 223M385 204Q395 201 385 221L382 230M380 236Q389 237 391 221" opacity=".8"/>
+          <path d="M192 262Q200 284 229 304M320 305Q351 282 357 261M186 227Q188 237 199 243M365 218Q362 230 354 239" opacity=".27"/>
+        </g>
+        <path fill="currentColor" opacity=".045" d="M171 178Q178 132 208 115C250 97 291 111 316 105Q372 111 377 182Q367 152 350 133Q320 107 257 113Q217 109 187 151L173 209Z"/>
+        <path fill="var(--fa-hair)" stroke="var(--fa-contour)" stroke-width="1.1" d="M174 221C164 192 148 124 182 93C213 60 252 54 290 53Q364 51 386 130L383 172L374 221L371 187C369 171 362 169 368 158Q364 141 347 130Q325 125 303 102C285 104 278 108 249 102C222 94 218 114 199 121Q180 130 180 156Q189 168 176 194Z"/>
+        <g fill="none" stroke="var(--fa-thread)" stroke-width="1.35">
+          <path d="M174 188C136 79 264 93 284 55M169 172C147 88 247 99 276 56M168 145C164 90 239 93 267 57M167 135Q171 104 215 89Q238 79 245 66M171 118Q177 98 204 88M175 156C171 111 240 104 269 79M175 146Q181 119 222 105M175 135Q182 119 204 111M177 163Q180 178 173 191"/>
+          <path d="M177 108C196 85 262 71 267 62M184 97Q205 78 239 71M193 84Q221 66 257 61M243 98Q285 86 294 57M249 98Q284 86 295 65M258 98Q283 91 292 79M269 100Q286 92 298 78M287 98L299 91"/>
+          <path d="M300 56Q307 90 348 107Q380 122 377 187M304 58Q317 86 357 108Q380 120 381 158M304 69Q321 98 345 109Q372 123 374 153M299 79Q309 106 344 116Q359 121 365 131M297 90Q313 111 348 124M310 60Q332 84 356 98Q377 109 379 121M319 62Q337 83 355 92M332 66Q355 90 366 96M376 159Q370 169 375 178"/>
+        </g>
+        <g fill="none" stroke="currentColor" opacity=".58" stroke-width=".95">
+          <path d="M156 168Q148 108 189 81M157 179Q148 144 154 118M379 104Q401 131 391 179M384 105Q407 136 392 186M172 217Q181 185 185 186M368 168Q371 202 375 205M196 127Q207 124 217 114M242 103L260 106M333 125Q349 132 354 138"/>
+        </g>
+        <!-- Brows, eyelids and pupils; no measurement grid crossing the gaze. -->
+        <g fill="currentColor">
+          <path opacity=".81" d="M190 179C209 163 224 169 248 174Q256 178 250 179C231 177 213 169 190 179Z"/>
+          <path opacity=".81" d="M297 176C323 170 343 163 359 179C340 169 320 177 306 179Q294 180 297 176Z"/>
+          <path fill="var(--fa-eye)" d="M199 201Q219 190 247 205Q218 212 199 201M302 205Q329 190 350 201Q332 212 302 205"/>
+          <path d="M195 199Q213 189 235 198L249 206Q218 193 195 199Z"/>
+          <path d="M300 206C318 193 331 190 355 199C330 194 316 200 300 206Z"/>
+          <path fill="var(--fa-pupil)" d="M213 195Q211 207 222 206Q231 206 230 198Q221 194 213 195M319 198Q318 208 328 206Q337 206 336 195Q326 195 319 198"/>
+          <circle cx="218.5" cy="198" r="1.75" fill="var(--fa-white)"/><circle cx="324" cy="199" r="1.75" fill="var(--fa-white)"/>
+        </g>
+        <g fill="none" stroke="currentColor">
+          <path d="M197 199C209 200 210 214 248 205M302 206Q334 212 347 200L354 198" stroke-width="1.2"/>
+          <path d="M194 174Q209 160 235 169M205 166L220 166M300 174Q324 165 338 165M350 171L358 177M202 192Q217 182 244 198M306 197Q333 182 346 191M210 209Q223 215 238 209M313 210Q331 213 338 209" opacity=".63"/>
+          <path d="M254 193C265 202 257 214 259 221M291 192Q285 199 289 217M290 225Q290 230 294 237M254 240C242 248 249 260 261 256Q269 257 273 260Q281 260 285 256C299 259 307 250 295 240" stroke-width="1.3"/>
+          <path d="M269 265L266 274M279 264L282 271M289 263Q292 270 298 272M262 263Q255 271 251 272M250 247L249 251M273 250Q278 251 284 248M260 305Q274 300 288 305" opacity=".49"/>
+        </g>
+        <path d="M254 254Q258 248 268 255Q263 254 254 254M282 255Q291 249 295 254Q288 254 282 255" fill="currentColor"/>
+        <path d="M238 283Q250 284 266 277Q274 280 281 277Q299 283 310 282Q279 311 238 283" fill="var(--ws-cinnabar)" opacity=".10"/>
+        <path d="M237 282C244 285 263 280 274 283Q292 280 312 282C307 283 292 284 282 285Q255 285 237 282Z" fill="currentColor"/>
+        <path d="M242 283C255 283 264 274 273 280C282 275 286 280 298 281M249 288Q273 302 298 288" fill="none" stroke="currentColor" stroke-width="1.05" opacity=".68"/>
+      </g>`;
   }
+
+  function atlas() {
+    var guides = parts.map(function (p, i) {
+      var path = i < 3
+        ? 'M84 ' + p[6] + 'H' + p[4] + 'M93 ' + (p[6]-35) + 'v70'
+        : 'M' + p[4] + ' ' + p[5] + 'L436 ' + p[6] + 'H488';
+      return '<g data-ink="' + i + '"><path d="' + path + '"/><circle cx="' + p[4] +
+        '" cy="' + p[5] + '" r="3.4"/></g>';
+    }).join('');
+    var labels = parts.map(function (p, i) {
+      return '<button type="button" class="fa-label" data-part="' + i + '" style="' +
+        (i < 3 ? 'left:0' : 'right:0') + ';top:' + p[6] / 4.3 + '%" aria-label="' +
+        p[0] + ' · ' + p[1] + '">' + p[0] + '</button>' +
+        '<button type="button" tabindex="-1" class="fa-point" data-part="' + i +
+        '" aria-label="' + p[0] + '" style="left:' + p[4] / 5.6 + '%;top:' + p[5] / 4.3 + '%"></button>';
+    }).join('');
+    return '<figure class="fa-plate"><figcaption>三停五官图</figcaption>' +
+      '<div class="fa-drawing"><svg viewBox="0 0 560 430" fill="none" aria-hidden="true">' +
+      portrait() + '<path d="M84 97H149M84 177H149M84 257H149M84 337H149" stroke="var(--ws-gold)" opacity=".55"/>' +
+      guides + '</svg>' + labels + '</div>' +
+      '<div class="fa-marginalia" aria-live="polite" aria-atomic="true"><strong></strong><span></span></div></figure>';
+  }
+
   function reading(i) {
     var d=state.resultData, r=d && d.result, p=parts[i];
     if (!r || d.fallback || !r.isValidFace) return p[2];
@@ -319,37 +416,78 @@
     selected=i;
     activeMountEl.querySelectorAll('[data-part]').forEach(function(el){el.setAttribute('aria-pressed',String(+el.dataset.part===i));});
     activeMountEl.querySelectorAll('[data-ink]').forEach(function(el){el.classList.toggle('fa-picked',+el.dataset.ink===i);});
-    var detail = parts[i][0] + ' · ' + parts[i][1] + '　' + reading(i);
-    activeMountEl.querySelector('.fa-summary').textContent = detail;
-    activeMountEl.querySelector('.fa-plate-note').textContent = detail;
+    var note = activeMountEl.querySelector('.fa-marginalia');
+    note.querySelector('strong').textContent = parts[i][0] + ' · ' + parts[i][1];
+    note.querySelector('span').textContent = reading(i) || parts[i][2];
   }
   function renderResultHtml() {
-    var d=state.resultData || {}, r=d.result || {}, safe=d.safety || {}, meta=d.imageMeta || {};
-    var valid=r.isValidFace && !d.fallback;
-    function notes(title,list){return list && list.length ? '<h4>'+title+'</h4><ul>'+list.map(function(t){return '<li>'+escHtml(t)+'</li>';}).join('')+'</ul>' : '';}
-    return '<article id="faceResultBox" class="fa-notes"><header><b>相书眉批</b><small>'+ (state.loading?'正在分析…':d.fallback?'未完成识别':valid?'本次观察':d.result?'请重拍':state.imageDataUrl?'待分析':'待采图起相')+'</small></header>'+
-      (d.fallback?'<p role="alert">本次仅返回占位结果，未作为个人结论。'+escHtml(d.fallbackReason)+'</p>':'')+
-      (d.result?'<p>'+escHtml(d.model)+' · '+escHtml(meta.mimeType)+' · '+Math.ceil((meta.bytes||0)/1024)+' KB</p>':'')+
-      (d.result && !d.fallback?'<p'+(valid?'':' role="alert"')+'>'+escHtml(r.qualityNote)+'</p>':'')+
-      (valid?'<h4>整体神气</h4><p>'+escHtml(r.overallImpression)+'</p>':'<p>图中所示为传统部位方位，不是个人相断。</p>')+
-      '<div class="fa-summary" aria-live="polite"></div>'+parts.map(function(p,i){return (i===0?'<h4>三停分论</h4>':i===3?'<h4>五官分察</h4>':'')+'<button type="button" data-part="'+i+'"><strong>'+p[0]+' · '+p[1]+'</strong><span>'+escHtml(reading(i))+'</span></button>';}).join('')+
-      (valid?notes('核心要点',r.highlights)+notes('调适建议',r.suggestions):'')+notes('注意',safe.warnings)+
-      (d.safety?'<p>'+escHtml(safe.disclaimer)+(safe.imageStored===false?' · 服务端不存图':'')+'</p>':'')+
-      (valid?'<footer><button class="ws-ghost-btn" id="btnFaceFullscreen">全屏慢读</button><button class="ws-ghost-btn" id="btnFaceToGuide">结合面相带入右掌问策 →</button></footer>':'')+'</article>';
+    var d = state.resultData;
+    if (!d) return '';
+    var r = d.result || {}, safe = d.safety || {}, meta = d.imageMeta || {};
+    var valid = r.isValidFace && !d.fallback;
+    function notes(title, list) {
+      return list && list.length ? '<h4>' + title + '</h4><ul>' +
+        list.map(function (t) { return '<li>' + escHtml(t) + '</li>'; }).join('') + '</ul>' : '';
+    }
+    var observations = valid ? parts.map(function (p, i) {
+      var title = i === 0 ? '<h4>三停分论</h4>' : i === 3 ? '<h4>五官分察</h4>' : '';
+      return title + '<button type="button" data-part="' + i + '"><strong>' + p[0] +
+        ' · ' + p[1] + '</strong><span>' + escHtml(reading(i)) + '</span></button>';
+    }).join('') : '';
+    return '<article id="faceResultBox" class="fa-notes" tabindex="-1" aria-labelledby="faceNotesTitle">' +
+      '<header><b id="faceNotesTitle">相书眉批</b><small>' +
+      (d.fallback ? '未完成识别' : valid ? '本次观察' : '请重拍') + '</small></header>' +
+      (d.fallback ? '<p role="alert">本次仅返回占位结果，未作为个人结论。' + escHtml(d.fallbackReason) + '</p>' : '') +
+      (!d.fallback ? '<p' + (valid ? '' : ' role="alert"') + '>' + escHtml(r.qualityNote) + '</p>' : '') +
+      (valid ? '<h4>整体神气</h4><p>' + escHtml(r.overallImpression) + '</p>' +
+        observations + notes('核心要点', r.highlights) + notes('调适建议', r.suggestions) : '') +
+      notes('注意', safe.warnings) +
+      (d.safety ? '<p>' + escHtml(safe.disclaimer) + (safe.imageStored === false ? ' · 服务端不存图' : '') + '</p>' : '') +
+      '<small>' + escHtml(d.model) + ' · ' + escHtml(meta.mimeType) + ' · ' + Math.ceil((meta.bytes || 0) / 1024) + ' KB</small>' +
+      (valid ? '<footer><button class="ws-ghost-btn" id="btnFaceFullscreen">全屏慢读</button>' +
+        '<button class="ws-ghost-btn" id="btnFaceToGuide">带入右掌问策 →</button></footer>' : '') + '</article>';
   }
+
+  function captureField(cam, img) {
+    if (!cam) {
+      return '<label class="fa-file' + (img ? ' fa-replace' : '') + '">' +
+        '<input id="faceFileInput" type="file" accept="image/jpeg,image/png,image/webp" aria-label="上传正面照">' +
+        (!img ? '<svg aria-hidden="true" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="1.4">' +
+          '<path d="M3 15V5H14M30 5H41V15M3 29V39H14M30 39H41V29M22 29V13M15 20L22 13L29 20M13 31H31"/></svg>' : '') +
+        (state.decoding ? '<span role="status">正在处理照片…</span>' : img ? '更换照片' : '选择正面照<small>JPG · PNG · WEBP</small>') +
+        '</label>';
+    }
+    if (state.cameraPending) return '<button id="btnFaceStopCam">等待摄像头授权 · 取消</button>';
+    if (!state.cameraActive) return '<button id="btnFaceStartCam">' + (img ? '重新取景' : '开启摄像头') + '</button>';
+    return '<video id="faceLiveVideo" autoplay playsinline muted></video>' +
+      '<div class="fa-pair"><button id="btnFaceSnap" disabled>抓拍定帧</button><button id="btnFaceStopCam">关闭镜头</button></div>';
+  }
+
   function render() {
     if (!activeMountEl) return;
-    var cam=state.captureMethod==='camera', img=state.imageDataUrl, st=state.statusInfo;
-    activeMountEl.innerHTML='<section class="fa-sheet"><div class="fa-left">'+atlas()+
-      '<fieldset class="fa-collect" '+(state.loading?'disabled':'')+'><legend>取像</legend><div class="fa-pair"><button id="btnFaceModeUpload" aria-pressed="'+!cam+'">上传正面照</button><button id="btnFaceModeCamera" aria-pressed="'+cam+'">实时取景</button></div>'+
-      (!cam?'<input aria-label="上传正面照" id="faceFileInput" type="file" accept="image/jpeg,image/png,image/webp">'+(state.decoding?'<small role="status">正在处理照片…</small>':''):state.cameraPending?'<button id="btnFaceStopCam">等待摄像头授权 · 取消</button>':state.cameraActive?'<video id="faceLiveVideo" autoplay playsinline muted></video><div class="fa-pair"><button id="btnFaceSnap" disabled>抓拍定帧</button><button id="btnFaceStopCam">关闭镜头</button></div>':'<button id="btnFaceStartCam">'+(img?'重新取景':'开启摄像头')+'</button>')+
-      (img && !state.cameraActive?'<div class="fa-preview"><img alt="待分析照片" src="'+img+'"><small>'+Math.ceil(state.bytes/1024)+' KB</small><button id="btnFaceClearImg">清除</button></div>':'')+
-      '<div class="fa-pair"><select id="faceGenderHint" aria-label="称谓"><option value="unspecified">称谓不限</option><option value="male">男</option><option value="female">女</option></select><input id="faceQuestionInput" maxlength="200" aria-label="关注点" placeholder="关注点（选填）" value="'+escHtml(state.question)+'"></div>'+
-      '<small><span class="fa-service" role="status">'+escHtml(statusText())+'</span><button type="button" id="btnFaceRetry" '+(!st||st.ready?'hidden':'')+'>重试连接</button>　点击「开始相面」后才发送照片，请先取得授权。</small>'+
-      '<button id="btnFaceAnalyze" '+(!canAnalyze()?'disabled':'')+'>'+(state.loading?'正在分析…':'开始相面')+'</button>'+
-      (state.error||state.cameraError?'<p role="alert">'+escHtml(state.error||state.cameraError)+'</p>':'')+'</fieldset></div>'+renderResultHtml()+'</section>';
-    activeMountEl.querySelector('#faceGenderHint').value=state.genderHint;
-    activeMountEl.querySelectorAll('[data-part]').forEach(function(el){el.addEventListener('click',function(){selectPart(+el.dataset.part);});});
+    var cam = state.captureMethod === 'camera', img = state.imageDataUrl, st = state.statusInfo;
+    activeMountEl.innerHTML = '<section class="fa-sheet">' + atlas() +
+      '<div class="fa-side"><fieldset class="fa-collect" ' + (state.loading ? 'disabled' : '') + '>' +
+      '<legend>取像</legend><div class="fa-pair fa-modes">' +
+      '<button id="btnFaceModeUpload" aria-pressed="' + !cam + '">上传照片</button>' +
+      '<button id="btnFaceModeCamera" aria-pressed="' + cam + '">实时取景</button></div>' +
+      (img && !state.cameraActive ? '<div class="fa-preview"><img alt="待分析照片" src="' + img +
+        '"><small>' + Math.ceil(state.bytes / 1024) + ' KB</small><button id="btnFaceClearImg">清除</button></div>' : '') +
+      captureField(cam, img) +
+      '<div class="fa-pair fa-inputs"><select id="faceGenderHint" aria-label="称谓">' +
+      '<option value="unspecified">称谓不限</option><option value="male">男</option><option value="female">女</option></select>' +
+      '<input id="faceQuestionInput" maxlength="200" aria-label="关注点" placeholder="关注点（选填）" value="' + escHtml(state.question) + '"></div>' +
+      '<small class="fa-privacy" id="facePrivacy">请先取得本人授权。点击「开始相面」后才发送照片。</small>' +
+      '<button id="btnFaceAnalyze" aria-describedby="facePrivacy faceService" ' + (!canAnalyze() ? 'disabled' : '') + '>' +
+      (state.loading ? '正在分析…' : '开始相面') + '</button>' +
+      (state.error || state.cameraError ? '<p role="alert">' + escHtml(state.error || state.cameraError) + '</p>' : '') +
+      '<div class="fa-availability"><small class="fa-service" id="faceService" role="status">' + escHtml(statusText()) + '</small>' +
+      '<button type="button" id="btnFaceRetry" ' + (!st || st.ready ? 'hidden' : '') + '>重试连接</button></div>' +
+      '</fieldset>' + renderResultHtml() + '</div></section>';
+    activeMountEl.querySelector('#faceGenderHint').value = state.genderHint;
+    activeMountEl.querySelectorAll('[data-part]').forEach(function (el) {
+      el.addEventListener('click', function () { selectPart(+el.dataset.part); });
+    });
     selectPart(selected);
     bindEvents();
   }

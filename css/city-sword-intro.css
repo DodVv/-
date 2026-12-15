@@ -12,7 +12,13 @@ html[data-cs-intro] .hand-hotspot,
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
     }
+    /* Keep the light portal from flashing while the opening plate loads. */
+    html[data-cs-intro="pending"],
+    html[data-cs-intro="pending"] #handCanvasWrap { background: #0d0f14; }
     html[data-cs-intro="pending"] #canvasV1 { visibility: hidden; }
+    /* syncHotspots sets inline opacity. Keep labels off the ink plate until
+       the UI fades in, without overriding its compositor animation. */
+    html[data-cs-intro]:not(.cs-compositor) .hand-hotspot { opacity: var(--cs-ui, 0) !important; }
     html[data-cs-intro] .hand-canvas-wrap::after { opacity: var(--cs-ui, 0); }
     html[data-cs-intro].cs-compositor :is(.hand-hotspot,#viewPortal > :not(#handCanvasWrap),.global-topbar),
     html[data-cs-intro].cs-compositor .hand-canvas-wrap::after {
@@ -46,6 +52,3 @@ html[data-cs-intro] .hand-hotspot,
     #csBar button:hover {
       color: #E04B3E;
     }
-
-#btnCitySwordReplay[hidden] { display:none !important; }
-body[data-viewport="mobile"] #btnCitySwordReplay { display:none !important; }

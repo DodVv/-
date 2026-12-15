@@ -746,15 +746,6 @@
       }
       ctx.restore();
 
-      // 落地稳态后标出「背 · 阳」/「字 · 阴」微标签（与铜钱底缘保持清晰间距）
-      if (c.settled && phase === 'settled') {
-        ctx.save();
-        ctx.font = '600 10.5px "PingFang SC", "Microsoft YaHei", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillStyle = c.side === 1 ? pal.cinnabar : pal.textSub;
-        ctx.fillText(c.side === 1 ? '背 · 阳' : '字 · 阴', sx, sy + 35);
-        ctx.restore();
-      }
     }
 
     function launchCoins(yao) {
@@ -837,8 +828,11 @@
       var dt = Math.min(0.04, (now - lastTick) * 0.001);
       lastTick = now;
       var timeSec = now * 0.001;
-      var w = rect.width;
-      var h = rect.height;
+      // Keep the fallback art and coin spacing proportional on full-size sheets.
+      var unit = Math.max(0.70, Math.min(rect.width / 345, rect.height / 300));
+      ctx.scale(unit, unit);
+      var w = rect.width / unit;
+      var h = rect.height / unit;
       var cx = w * 0.5;
       var cy = h * 0.52;
       var pal = getPal();
@@ -985,25 +979,6 @@
         ctx.fill();
       }
 
-      // 顶部状态浮标（带半透明胶囊底衬，与下方龟甲铜钱分层）
-      ctx.save();
-      ctx.font = '11.5px "ZQK XiaoWei", "PingFang SC", sans-serif';
-      ctx.textAlign = 'center';
-      var caption = phase === 'shaking'
-        ? '玄龟纳气 · 三钱相击…'
-        : phase === 'pouring'
-          ? '倾甲落钱 · 定爻成型…'
-          : (settledYao
-            ? ('落盘：' + settledYao.coinDesc + ' → ' + settledYao.typeLabel + (settledYao.mark ? ' ' + settledYao.mark + '（动爻）' : '（静爻）'))
-            : '诚心默念所问之事 · 点击下方摇动玄龟甲壳');
-      var capW = ctx.measureText(caption).width + 24;
-      ctx.fillStyle = pal.isNight ? 'rgba(9, 13, 21, 0.72)' : 'rgba(250, 247, 239, 0.84)';
-      ctx.beginPath();
-      ctx.roundRect(cx - capW * 0.5, 6, capW, 22, 999);
-      ctx.fill();
-      ctx.fillStyle = pal.textSub;
-      ctx.fillText(caption, cx, 21);
-      ctx.restore();
     }
 
     setSettled(options.initialYao || null);

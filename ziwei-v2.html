@@ -3,25 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>掌中乾坤 · 紫微经折（乙版 · 象限巨弧 × 居中聚焦中枢）</title>
-  <link rel="stylesheet" href="css/ziwei-v2.css?v=21" />
+  <title>算了 · 紫微经折</title>
+  <link rel="stylesheet" href="css/ziwei-v2.css?v=23" />
 </head>
 <body data-color-mode="day">
   <main class="zw2-stage" id="zw2Stage">
-    <!-- 全屏 3D 舞台（大比例偏置右上角裁切：浑天三环 + 拆层六轨） -->
-    <canvas class="zw2-canvas" id="zw2Canvas" aria-label="三维偏隅浑天拆层罗盘"></canvas>
+    <!-- 只转背景弧面，不改生辰及命盘。 -->
+    <canvas class="zw2-canvas" id="zw2Canvas" tabindex="0" role="slider"
+      aria-label="转动紫微背景盘，不改变生辰" aria-valuemin="0" aria-valuemax="359"
+      aria-valuenow="0" aria-valuetext="0°" aria-keyshortcuts="ArrowLeft ArrowRight Home"
+      title="拖动旋转 · 方向键微调 · Home 复位"></canvas>
 
-    <!-- SVG 动态牵引焦标虚线：从当前聚焦的左下机关刻度条直连右上 3D 对应轨道 -->
-    <svg class="zw2-tether-svg" id="zw2TetherSvg" aria-hidden="true">
-      <path class="zw2-tether-path" id="zw2TetherPath" d="" />
-      <circle class="zw2-tether-dot" id="zw2TetherDotStart" r="3" cx="-20" cy="-20" />
-      <circle class="zw2-tether-dot zw2-tether-dot--end" id="zw2TetherDotEnd" r="4" cx="-20" cy="-20" />
-    </svg>
-
-    <!-- 顶栏轻悬浮控制：左上版本徽标 + 右上昼夜/拆层/清音/返甲版 -->
     <header class="zw2-topbar">
       <div class="zw2-brand">
-        <span class="zw2-eyebrow">乙版方案 · 左下巨弧 × 天心中枢</span>
         <h1 class="zw2-title">紫微经折</h1>
         <p class="zw2-subtitle" id="zw2LiveReadout">壬午年 · 六月十五 · 巳时 · 北京 116.4°E</p>
       </div>
@@ -33,20 +27,18 @@
         </div>
 
         <button type="button" class="zw2-icon-btn" id="zw2AudioBtn" aria-pressed="true" title="切换器物清音">♪</button>
-        <a class="zw2-back-link" href="./index.html" title="返回原版（甲版）主站">← 甲版原页</a>
+        <a class="zw2-back-link" href="./index.html" title="返回首页">← 首页</a>
       </div>
     </header>
 
     <!-- 画面正中央：无框东方雅集「天心中枢」（去塑料卡片感，与宣纸/墨空浑然一体） -->
-    <section class="zw2-console zw2-hub" id="zw2Console" aria-label="紫微生辰居中聚焦中枢">
+    <section class="zw2-console zw2-hub" id="zw2Console" aria-label="紫微生辰">
       <!-- 顶部极简朱印名讳行 -->
       <div class="zw2-nameplate">
         <span class="zw2-seal-badge" aria-hidden="true">命</span>
         <label class="zw2-name-field">
           <input type="text" id="zw2InputName" maxlength="40" value="演示盘" placeholder="题写名讳" autocomplete="off" aria-label="命主名讳" />
         </label>
-        <span class="zw2-plate-sep" aria-hidden="true">·</span>
-        <div class="zw2-plate-status" id="zw2TrackStatus">择轨定辰</div>
       </div>
 
       <!-- 中央大号书卷碑刻当前轨舞台（一次仅展 1 轨，无框无盒） -->
@@ -231,7 +223,7 @@
           <span class="zw2-btn-seal">卷</span> 展卷观命
         </button>
         <button type="button" class="zw2-quick-pill" id="zw2Old" title="调阅历史命盘">旧卷</button>
-        <span class="zw2-api-badge" id="zw2ApiBadge" role="status">待定盘</span>
+        <span class="zw2-api-badge" id="zw2ApiBadge" role="status"></span>
       </div>
     </section>
 
@@ -252,7 +244,6 @@
     <aside inert class="zw2-sheet" id="zw2Sheet" aria-label="紫微完整命盘输出卷轴">
       <div class="zw2-sheet-head">
         <div class="zw2-sheet-head-left">
-          <span class="zw2-sheet-eyebrow">一卷慢读 · 紫微全盘详输出</span>
           <h2 class="zw2-sheet-title" id="zw2SheetTitle">演示盘 · 命盘总览</h2>
         </div>
         <div class="zw2-sheet-head-actions">
@@ -283,11 +274,10 @@
     </div>
   </main>
 
-  <script defer src="js/vendor/three-cannon.js?v=107"></script>
   <script defer src="js/core/apiClient.js"></script>
   <script defer src="js/core/soundEngine.js?v=107"></script>
   <script defer src="js/core/lunarCalendar.js?v=1"></script>
-  <script defer src="js/core/ziweiV2Astrolabe.js?v=22"></script>
-  <script defer src="js/ziwei-v2.js?v=22"></script>
+  <script defer src="js/core/ziweiV2Astrolabe.js?v=23"></script>
+  <script defer src="js/ziwei-v2.js?v=23"></script>
 </body>
 </html>
