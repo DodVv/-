@@ -54,7 +54,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 final class SuanleNativeCameraPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "SuanleNativeCameraPlugin"
     let jsName = "SuanleNativeCamera"
-    let pluginMethods = [CAPPluginMethod(name: "capabilities", returnType: CAPPluginReturnPromise)]
+    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "capabilities", returnType: CAPPluginReturnPromise)].compactMap { $0 }
 
     @objc func capabilities(_ call: CAPPluginCall) {
         call.resolve(["liveVideo": true, "audio": false])
