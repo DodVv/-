@@ -3138,8 +3138,13 @@
       return;
     }
 
-    if (!strategyUi.report && ZQK.GuideDialogue && ApiClient.getConfig().mode === 'live') {
-      ZQK.GuideDialogue.render(strategyMount, strategyUi.customQuery, adoptDialogue);
+    if (!strategyUi.report && !strategyUi.classicGuide && ZQK.GuideDialogue && ApiClient.getConfig().mode === 'live') {
+      ZQK.GuideDialogue.render(strategyMount, strategyUi.customQuery, adoptDialogue, function (question) {
+        strategyUi.classicGuide = true;
+        strategyUi.customQuery = question;
+        renderStrategyWorkspace();
+        document.getElementById('maoQueryInput')?.focus();
+      });
       return;
     }
 
@@ -3957,6 +3962,7 @@
   document.getElementById('guideNewDialogue').addEventListener('click', function () {
     if (!ZQK.GuideDialogue.reset()) return;
     resetGuide();
+    strategyUi.classicGuide = false;
     strategyUi.tab = 'ask';
     strategyUi.report = null;
     strategyUi.customQuery = '';

@@ -6,11 +6,11 @@
   let archiveId = null;
   let saving = false;
   let failure = '';
-  async function advance(mount, adoptAction) {
+  async function advance(mount, adoptAction, useClassic) {
     if (pending) return;
     pending = true;
     failure = '';
-    render(mount, '', adoptAction);
+    render(mount, '', adoptAction, useClassic);
     try {
       const data = await window.ZQK.ApiClient.sendDialogue(state.messages.map(([speaker, content])=>({
         role:speaker==='user'?'user':'assistant',content
@@ -21,7 +21,7 @@
     } finally {
       pending=false;
       if (mount.querySelector('.guide-dialogue')) {
-        render(mount, '', adoptAction);
+        render(mount, '', adoptAction, useClassic);
         mount.querySelector('.dialogue-log > :last-child, .dialogue-retry')?.scrollIntoView({block:'nearest'});
       }
     }
@@ -45,7 +45,7 @@
     } catch (_) { /* Storage unavailable. */ }
   }
   load();
-  function render(mount, initialTopic, adoptAction) {
+  function render(mount, initialTopic, adoptAction, useClassic) {
     const composer = document.getElementById('guideComposer');
     composer.replaceChildren();
     composer.hidden = true;
@@ -69,9 +69,9 @@
       }
       if (failure) {
         log.append(el('p', failure, 'dialogue-assistant'));
-        const retry=button('重试这一轮',()=>advance(mount,adoptAction));
+        const retry=button('重试这一轮',()=>advance(mount,adoptAction,useClassic));
         retry.classList.add('dialogue-retry');
-        panel.append(retry);
+        panel.append(retry,button('改用原版问策',()=>useClassic(state.topic)));
         return;
       }
       log.append(el('p',question,'dialogue-assistant'));
@@ -81,7 +81,7 @@
         choices.append(button('就做这一步',()=>{
           state.messages.push(['assistant',turn.question+' '+turn.action],['user','就做这一步']);
           state.action=turn.action;
-          render(mount,'',adoptAction);
+          render(mount,'',adoptAction,useClassic);
         }));
       }
       function answer(value) {
@@ -90,7 +90,7 @@
         if (turn) state.messages.push(['assistant',turn.question+(turn.action?' '+turn.action:'')]);
         state.messages.push(['user',text]);
         if (!state.topic) state.topic=text;
-        void advance(mount,adoptAction);
+        void advance(mount,adoptAction,useClassic);
       }
       for (const option of turn?.options || []) choices.append(button(option,()=>answer(option)));
       panel.append(choices);
