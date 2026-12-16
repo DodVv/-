@@ -1,8 +1,8 @@
 {
-  "version": "1.0.21",
-  "tag": "ota-1.0.21",
-  "url": "https://github.com/DodVv/-/releases/download/ota-1.0.21/www-bundle.zip",
-  "checksum": "f917a060c92b75284eac8221d89428f5b9b71e2731c7e1bd9ebc049778ed91e4",
-  "notes": "掌中乾坤 ota-1.0.21 自动发布（支持手机端一键热更新）",
-  "publishedAt": "2026-12-16T06:41:03.001Z"
+  "version": "1.0.22",
+  "tag": "v1.0.22",
+  "url": "https://github.com/DodVv/-/releases/download/v1.0.22/www-bundle.zip",
+  "checksum": "86b36d1bedcf9f455e6b815739f2463c5073009b220c6cab7a3eb94efac7242c",
+  "notes": "修复安卓返回键逐层回退（新原生包才生效）；右掌对话式问策统一素宣白描；新增六爻/面相/塔罗卷内细分返回层级与首页「再按一次返回桌面」提示。",
+  "publishedAt": "2026-12-16T08:28:03.168Z"
 }
