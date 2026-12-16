@@ -1160,6 +1160,8 @@
     interpretChart: interpretChart,
     previewChartPrompt: previewChartPrompt,
     listGuides: listGuides,
+    sendDialogue: function (messages) { return requestJson('guide_dialogue', 'POST', '/api/dialogue', {messages:messages}); },
+    archiveDialogue: function (data) { return requestJson('guide_dialogue_archive', 'POST', '/api/dialogue/archive', data); },
     getGuide: getGuide,
     deleteGuide: deleteGuide,
     reviewGuide: reviewGuide,

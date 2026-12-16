@@ -1,0 +1,130 @@
+.guide-dialogue {max-width:760px;margin:0 auto;display:grid;gap:14px;padding-bottom:28px}
+.guide-dialogue > button {justify-self:start}
+.dialogue-log {display:grid;gap:10px}
+.dialogue-log p,.dialogue-action {margin:0;padding:12px 16px;border:1px solid var(--ws-gold-line);border-radius:12px;background:var(--ws-paper-card);line-height:1.75;overflow-wrap:anywhere}
+.dialogue-log .dialogue-user {justify-self:end;max-width:90%;background:var(--ws-cinnabar-soft)}
+.dialogue-log .dialogue-assistant {justify-self:start;max-width:90%}
+.dialogue-form,.dialogue-choices {display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.dialogue-form textarea {flex:1 1 220px;min-width:0;padding:8px;color:var(--ws-ink);background:var(--ws-paper-card);border:1px solid var(--ws-gold-line);font:inherit;font-size:16px;border-radius:6px}
+.dialogue-form button,.dialogue-choices button {min-height:44px;white-space:normal;text-align:left}
+.dialogue-error {margin:0;color:var(--ws-cinnabar)}
+.dialogue-action > p {margin-block:8px}
+.dialogue-action form {margin-top:12px}
+
+/* Chat chrome stays in place while only the menu and its labels move. */
+#viewStrategy.is-active {
+  --guide-ease: cubic-bezier(.19,.72,.26,1);
+  --guide-menu-width: min(305px, 78%);
+  --guide-menu-inset: calc(var(--safe-top, 0px) + var(--topbar-h, 40px));
+  --guide-surface: #f5f6f8;
+  --guide-card: #fff;
+  --guide-own: #e5edf8;
+  --guide-blue: #2667ae;
+  --guide-line: #dbe0e7;
+  touch-action: pan-y;
+}
+body[data-color-mode="night"] #viewStrategy.is-active {
+  --guide-surface: #191e29;
+  --guide-card: #252d3a;
+  --guide-own: #243c57;
+  --guide-blue: #417dbe;
+  --guide-line: #374153;
+}
+#viewStrategy.is-active .ws-backdrop { background: var(--guide-surface); }
+#viewStrategy.is-active .ws-cosmos-stage--mao { padding-bottom: var(--guide-keyboard,0px); }
+#viewStrategy.is-active .workspace-header { border-bottom: 1px solid var(--guide-line); }
+#viewStrategy.is-active .guide-menu-toggle { min-width: 44px; min-height: 44px; font: 20px/1 system-ui; }
+#viewStrategy.is-active .workspace-scroll { min-height: 0; padding-bottom: 12px; }
+#viewStrategy.is-active .guide-dialogue { font-family: system-ui,sans-serif; padding-block: 12px 22px; }
+#viewStrategy.is-active .dialogue-log p,
+#viewStrategy.is-active .dialogue-action { background: var(--guide-card); border-color: var(--guide-line); }
+#viewStrategy.is-active .dialogue-log .dialogue-user { background: var(--guide-own); border-color: transparent; }
+#viewStrategy.is-active .guide-composer {
+  flex: 0 0 auto;
+  background: var(--guide-card);
+  border-top: 1px solid var(--guide-line);
+  padding: 8px max(12px,var(--safe-right,0px)) max(10px,var(--safe-bottom,0px)) max(12px,var(--safe-left,0px));
+}
+#viewStrategy .guide-composer[hidden] { display: none; }
+#viewStrategy .guide-composer .dialogue-form { max-width: 760px; flex-wrap: nowrap; margin: 0 auto; }
+#viewStrategy .guide-composer textarea {
+  flex: 1 1 auto;
+  max-height: 25vh;
+  min-height: 44px;
+  height: 48px;
+  resize: vertical;
+  border: 1px solid var(--guide-line);
+  font-family: system-ui,sans-serif;
+}
+#viewStrategy .guide-composer .ws-primary-btn { flex: 0 0 auto; border-radius: 6px; background: var(--guide-blue); color: white; }
+#viewStrategy .dialogue-composer-status { margin: 0 auto; min-height: 48px; max-width: 760px; display: flex; align-items: center; }
+#viewStrategy .guide-drawer-layer {
+  position: absolute;
+  inset: var(--guide-menu-inset,40px) 0 var(--guide-keyboard,0px);
+  z-index: 25;
+  overflow: hidden;
+  pointer-events: none;
+}
+#viewStrategy .guide-drawer-scrim {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: color-mix(in srgb,var(--guide-surface) 74%,transparent);
+  opacity: 0;
+  transition: opacity 340ms var(--guide-ease);
+}
+#viewStrategy .guide-drawer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: var(--guide-menu-width, min(305px,78%));
+  height: 100%;
+  padding: 16px 12px max(12px,var(--safe-bottom,0px));
+  overflow-y: auto;
+  background: color-mix(in srgb,var(--guide-card) 92%,transparent);
+  border-right: 1px solid var(--guide-line);
+  transform: translateX(-100%);
+  transition: transform 350ms var(--guide-ease);
+}
+#viewStrategy #rightWsNav {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  opacity: 0;
+  transform: translateX(-16px);
+  filter: blur(3px);
+  transition: opacity 260ms ease, transform 350ms var(--guide-ease), filter 300ms ease;
+}
+#viewStrategy #rightWsNav button, #viewStrategy #guideNewDialogue {
+  border: none;
+  min-height: 46px;
+  border-radius: 8px;
+  padding: 10px 12px;
+  text-align: left;
+  color: var(--ws-ink);
+  background: transparent;
+  font: 15px/1.4 system-ui,sans-serif;
+}
+#viewStrategy #rightWsNav button:is(:hover,.is-active) { background: var(--guide-own); }
+#viewStrategy #guideNewDialogue {
+  margin-top: auto;
+  background: var(--guide-blue);
+  color: white;
+  opacity: 0;
+  transition: opacity 180ms ease 105ms;
+}
+#viewStrategy :is(.workspace-header,.workspace-scroll,.guide-composer) {
+  transition: opacity 280ms var(--guide-ease), filter 320ms var(--guide-ease);
+}
+#viewStrategy.guide-drawer-open :is(.workspace-header,.workspace-scroll,.guide-composer) {
+  opacity: .22;
+  filter: blur(5px);
+}
+#viewStrategy.guide-drawer-open .guide-drawer-layer { pointer-events: auto; }
+#viewStrategy.guide-drawer-open .guide-drawer-scrim { opacity: 1; }
+#viewStrategy.guide-drawer-open .guide-drawer { transform: translateX(0); }
+#viewStrategy.guide-drawer-open #rightWsNav { opacity: 1; transform: none; filter: none; }
+#viewStrategy.guide-drawer-open #guideNewDialogue { opacity: 1; transition-delay: 55ms; }
+@media (prefers-reduced-motion: reduce) {
+  #viewStrategy :is(.workspace-header,.workspace-scroll,.guide-composer,.guide-drawer,.guide-drawer-scrim,#rightWsNav,#guideNewDialogue) { transition: none; }
+}

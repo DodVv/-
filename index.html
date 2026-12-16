@@ -65,6 +65,7 @@
   <link rel="stylesheet" href="css/folio-edition.css?v=20261214focus" />
   <link rel="stylesheet" href="css/liuyao-folio.css?v=20261215-uireview" />
   <link rel="stylesheet" href="css/splash-intro.css?v=20261214desktop1" />
+  <link rel="stylesheet" href="css/guide-dialogue.css?v=drawer1" />
 </head>
 <body data-theme="v1" data-color-mode="day" data-viewport="wide" data-compass-style="ascii">
 
@@ -302,7 +303,7 @@
         <div class="ws-cosmos-stage ws-cosmos-stage--mao">
           <header class="workspace-header">
             <div class="ws-title-group">
-              <span class="ws-seal-orb ws-seal-orb--mao">策论</span>
+              <button type="button" class="guide-menu-toggle ws-ghost-btn" aria-label="打开问策侧栏" aria-expanded="false" aria-controls="guideDrawer">☰</button>
               <div class="ws-title-meta">
                 <h2 class="ws-heading" id="rightWsHeading" tabindex="-1">实事问策</h2>
                 <span class="ws-heading-sub" id="rightWsSub">RIGHT PALM · 辩证破局</span>
@@ -315,17 +316,18 @@
           <div class="workspace-scroll">
             <div class="ws-stage" id="strategyWorkspaceMount"></div>
           </div>
-          <nav class="ws-arc-dock ws-arc-dock--mao" id="rightWsNav" aria-label="右掌三卷切换">
-            <button class="ws-arc-tab is-active" data-right-tab="ask" data-folio-index="01" aria-pressed="true">
-              <span class="arc-name">破局定策</span>
-            </button>
-            <button class="ws-arc-tab" data-right-tab="today" data-folio-index="02" aria-pressed="false">
-              <span class="arc-name">今日实践</span>
-            </button>
-            <button class="ws-arc-tab" data-right-tab="history" data-folio-index="03" aria-pressed="false">
-              <span class="arc-name">问策档案</span>
-            </button>
-          </nav>
+          <div class="guide-composer" id="guideComposer" hidden></div>
+          <div class="guide-drawer-layer" inert>
+            <button type="button" class="guide-drawer-scrim" aria-label="关闭问策侧栏" tabindex="-1"></button>
+            <aside class="guide-drawer" id="guideDrawer" aria-label="问策侧栏">
+              <nav id="rightWsNav" aria-label="问策入口">
+                <button type="button" class="is-active" data-right-tab="ask" aria-pressed="true">破局定策</button>
+                <button type="button" data-right-tab="today" aria-pressed="false">今日实践</button>
+                <button type="button" data-right-tab="history" aria-pressed="false">问策档案</button>
+              </nav>
+              <button type="button" id="guideNewDialogue">＋ 新建问策</button>
+            </aside>
+          </div>
         </div>
       </section>
 
@@ -454,8 +456,8 @@
   <script defer src="js/core/liuyao.js?v=20261215-uireview"></script>
   <script defer src="js/core/liuyao3d.js?v=20261215-uireview"></script>
   <script defer src="js/core/maoEngine.js?v=107"></script>
-  <script defer src="js/core/apiClient.js?v=107"></script>
-  <script defer src="js/core/facePanel.js?v=20261215-facefolio"></script>
+  <script defer src="js/core/apiClient.js?v=20261216-chatdrawer"></script>
+  <script defer src="js/core/facePanel.js?v=20261216-vision"></script>
   <script defer src="js/core/tarotOrb3d.js?v=122"></script>
   <script defer src="js/core/tarotPanel.js?v=124"></script>
   <script defer src="js/core/clenchController.js?v=20261212b"></script>
@@ -466,7 +468,9 @@
   <script defer src="js/v1/handArtV1.js?v=20261215-homeclean"></script>
   <script defer src="js/core/nextStep.js"></script>
   <script defer src="js/core/liuyaoFolio.js?v=20261215-uireview"></script>
-  <script defer src="js/app.js?v=20261215-uireview"></script>
+  <script defer src="js/guide-dialogue.js?v=drawer1"></script>
+  <script defer src="js/guide-drawer.js"></script>
+  <script defer src="js/app.js?v=20261216-chatdrawer"></script>
   <script defer src="js/v1/compassStyle.js?v=20261213default"></script>
   <script defer src="js/v1/inkDawn.js?v=20261214semicolon"></script>
   <script defer src="js/v1/citySwordEntry.js?v=20261215-homeclean"></script>

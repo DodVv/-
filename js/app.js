@@ -272,6 +272,7 @@
   function resetGuide() {
     guideRequest++;
     strategyUi.guideId = null;
+    strategyUi.dialogueMessages = null;
     strategyUi.mainAction = '';
     strategyUi.localDetail = false;
     strategyUi.loading = strategyUi.streaming = false;
@@ -2721,6 +2722,7 @@
       strategyUi.report = mapped.report;
       strategyUi.aiText = mapped.aiText;
       strategyUi.guideId = data.guideId || id;
+      strategyUi.dialogueMessages = Array.isArray(data.dialogueMessages) ? data.dialogueMessages : null;
       strategyUi.source = 'live';
       strategyUi.guideMode = guideDisplayMode(mapped.meta);
       strategyUi.guideReference = data.divinationReference || null;
@@ -2995,7 +2997,29 @@
     }
   }
 
+  async function adoptDialogue(data, review) {
+    var config = ApiClient.getConfig();
+    if (config.mode !== 'live' || !config.userId) {
+      throw new Error('请使用当前试版的在线后端保存档案。');
+    }
+    var request = guideRequest;
+    var saved = await ApiClient.archiveDialogue(data);
+    if (!saved.action || saved.id !== data.id) throw new Error(saved.error || '档案没有保存成功。');
+    if (request !== guideRequest || ApiClient.getConfig().userId !== config.userId) {
+      throw new Error('已保存对话，请在原身份的问策档案里查看。');
+    }
+    var existing = nextSteps.read(saved.id);
+    if (!existing) nextSteps.save(saved.id, saved.action, 'step', saved.action);
+    refreshContinue();
+    if (strategyUi.tab === 'ask' && State.data.view === 'strategy') {
+      openGuideDetailById(saved.id, review);
+    }
+  }
+
   function renderStrategyWorkspace() {
+    var composer = document.getElementById('guideComposer');
+    composer.replaceChildren();
+    composer.hidden = true;
     syncRightHeaderNav();
 
     if (strategyUi.tab === 'today') {
@@ -3092,6 +3116,33 @@
       document.getElementById('retryGuideDetail').onclick = function () { openGuideDetailById(strategyUi.guideId, true); };
       return;
     }
+    if (strategyUi.guideId && strategyUi.dialogueMessages) {
+      strategyMount.innerHTML = '<section class="guide-dialogue mao-paper-stage"><h3>当时的对话</h3>' +
+        '<div class="dialogue-log"></div><section class="dialogue-action"><strong>定下的行动</strong><p>' +
+        escHtml(strategyUi.mainAction) + '</p></section><section class="next-step" hidden></section>' +
+        '<button class="ws-ghost-btn" type="button" data-new-dialogue>开始新问策</button></section>';
+      var conversation = strategyMount.querySelector('.dialogue-log');
+      for (var message of strategyUi.dialogueMessages) {
+        var line = document.createElement('p');
+        line.className = message[0] === 'user' ? 'dialogue-user' : 'dialogue-assistant';
+        line.textContent = message[1];
+        conversation.append(line);
+      }
+      mountNextStep();
+      strategyMount.querySelector('[data-new-dialogue]').onclick = function () {
+        resetGuide();
+        strategyUi.report = null;
+        strategyUi.customQuery = '';
+        renderStrategyWorkspace();
+      };
+      return;
+    }
+
+    if (!strategyUi.report && ZQK.GuideDialogue && ApiClient.getConfig().mode === 'live') {
+      ZQK.GuideDialogue.render(strategyMount, strategyUi.customQuery, adoptDialogue);
+      return;
+    }
+
     // 没有推演结果时显示空状态，不再拿本地预设语料填满右栏。
     if (!strategyUi.report) {
       strategyMount.innerHTML =
@@ -3903,11 +3954,23 @@
       });
     }
   }
+  document.getElementById('guideNewDialogue').addEventListener('click', function () {
+    if (!ZQK.GuideDialogue.reset()) return;
+    resetGuide();
+    strategyUi.tab = 'ask';
+    strategyUi.report = null;
+    strategyUi.customQuery = '';
+    strategyUi.bridge = strategyUi.guideReference = null;
+    renderStrategyWorkspace();
+    ZQK.GuideDrawer.close();
+    document.querySelector('#guideComposer textarea')?.focus();
+  });
   if (rightWsNav) {
     var rNavBtns = rightWsNav.querySelectorAll('[data-right-tab]');
     for (var ri = 0; ri < rNavBtns.length; ri++) {
       rNavBtns[ri].addEventListener('click', function () {
         var next = this.getAttribute('data-right-tab');
+        ZQK.GuideDrawer.close();
         if (next === strategyUi.tab) return;
         if (Sound) Sound.paperFlip();
         strategyUi.tab = next;

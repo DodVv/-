@@ -89,11 +89,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
 
   const llmTemperature = Number.isFinite(Number(env.LLM_TEMPERATURE)) ? Number(env.LLM_TEMPERATURE) : 0.7;
-  const visionApiKey = env.VISION_API_KEY || undefined;
+  const deepseekVision = env.VISION_MODE === 'deepseek';
+  const visionApiKey = (deepseekVision ? env.DEEPSEEK_API_KEY : env.VISION_API_KEY) || undefined;
   const visionMode: VisionMode =
     env.VISION_MODE === 'mock'
       ? 'mock'
-      : env.VISION_MODE === 'openai'
+      : (env.VISION_MODE === 'openai' || deepseekVision)
         ? 'openai'
         : visionApiKey
           ? 'openai'
@@ -121,8 +122,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     vision: {
       mode: visionMode,
       apiKey: visionApiKey,
-      baseUrl: env.VISION_BASE_URL || 'https://api.openai.com/v1',
-      model: env.VISION_MODEL || 'gpt-4o-mini',
+      baseUrl: deepseekVision ? 'https://api.deepseek.com' : env.VISION_BASE_URL || 'https://api.openai.com/v1',
+      model: deepseekVision ? 'deepseek-flash' : env.VISION_MODEL || 'gpt-4o-mini',
       maxTokens: intFromEnv(env.VISION_MAX_TOKENS, 1200),
       temperature: visionTemperature,
       timeoutMs: intFromEnv(env.VISION_TIMEOUT_MS, 60_000),

@@ -477,7 +477,7 @@
       '<div class="fa-pair fa-inputs"><select id="faceGenderHint" aria-label="称谓">' +
       '<option value="unspecified">称谓不限</option><option value="male">男</option><option value="female">女</option></select>' +
       '<input id="faceQuestionInput" maxlength="200" aria-label="关注点" placeholder="关注点（选填）" value="' + escHtml(state.question) + '"></div>' +
-      '<small class="fa-privacy" id="facePrivacy">请先取得本人授权。点击「开始相面」后才发送照片。</small>' +
+      '<small class="fa-privacy" id="facePrivacy">请先取得本人授权。点击「开始相面」后，照片会发送给当前配置的视觉模型分析。</small>' +
       '<button id="btnFaceAnalyze" aria-describedby="facePrivacy faceService" ' + (!canAnalyze() ? 'disabled' : '') + '>' +
       (state.loading ? '正在分析…' : '开始相面') + '</button>' +
       (state.error || state.cameraError ? '<p role="alert">' + escHtml(state.error || state.cameraError) + '</p>' : '') +

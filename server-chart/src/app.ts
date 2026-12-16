@@ -19,6 +19,8 @@ import type { LlmClient } from './services/llm';
 import { guideRoutes } from './guide/routes';
 import { faceRoutes } from './face/routes';
 import { tarotRoutes } from './tarot/routes';
+import { dialogue } from './guide/dialogue';
+import { archiveDialogue } from './guide/dialogue-archive';
 import type { VisionClient } from './face/vision-client';
 
 export interface AppDeps {
@@ -341,6 +343,14 @@ export function buildApp({ config, repo, llm, vision, logger = false }: AppDeps)
     };
   });
 
+  app.post('/api/dialogue', {bodyLimit: 24*1024}, async (request, reply) => {
+    const result = await dialogue(request.body, llm);
+    return reply.code(result.status).send(result.body);
+  });
+  app.post('/api/dialogue/archive', {bodyLimit: 24*1024}, async (request, reply) => {
+    const result = await archiveDialogue(repo, userIdOf(request, config.userIdHeader), request.body);
+    return reply.code(result.status).send(result.body);
+  });
   guideRoutes(app, { config, repo, llm, userIdOf });
   faceRoutes(app, { config, vision });
   tarotRoutes(app, { llm });
