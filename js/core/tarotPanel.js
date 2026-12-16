@@ -641,7 +641,10 @@
       '        <span class="tr-orient-pill ' + (isRev ? 'is-rev' : 'is-up') + '">' + (isRev ? '逆位' : '正位') + '</span>' +
       '      </div>' +
       '      <div class="tr-front-mid">' +
-      suitEmblemSvg(card.suit, style.color, isRev) +
+      '        <div class="tr-art-frame">' +
+      '          <img class="tr-art-img' + (isRev ? ' is-rev' : '') + '" src="assets/tarot/' + escHtml(card.id) + '.webp" data-fallback-jpg="assets/tarot/' + escHtml(card.id) + '.jpg" alt="' + escHtml(card.nameZh) + '" loading="lazy" />' +
+      '          <div class="tr-art-fallback">' + suitEmblemSvg(card.suit, style.color, isRev) + '</div>' +
+      '        </div>' +
       '        <div class="tr-front-name">' + escHtml(card.nameZh) + '</div>' +
       '        <div class="tr-front-en">' + escHtml(card.nameEn) + ' · ' + escHtml(card.element) + '</div>' +
       '      </div>' +
@@ -679,6 +682,7 @@
         '  </div>' +
         '  <div class="tr-board-actions">' +
         (!flippedAll ? '<button class="tr-ghost-btn" id="btnTarotFlipAll">一键全翻</button>' : '') +
+        '    <button class="tr-ghost-btn" id="btnTarotPoster">生成长图</button>' +
         '    <button class="tr-ghost-btn" id="btnTarotReset">收起牌阵</button>' +
         '    <button class="tr-gold-btn" id="btnTarotInterpret" ' + (state.loadingInterpret ? 'disabled' : '') + '>' +
         (state.loadingInterpret ? '解析推演中…' : '查看解析') + '</button>' +
@@ -896,21 +900,107 @@
     }
   }
 
+  function openCardLightbox(item) {
+    if (!item || !item.card) return;
+    var card = item.card;
+    var isRev = item.orientation === 'reversed';
+    var kws = isRev ? card.reversedKeywords : card.uprightKeywords;
+    var meaning = isRev ? card.reversedMeaning : card.uprightMeaning;
+    var old = document.getElementById('trCardLightbox');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+
+    var box = document.createElement('div');
+    box.id = 'trCardLightbox';
+    box.className = 'tr-card-lightbox';
+    box.innerHTML =
+      '<div class="tr-card-lightbox-inner" role="dialog" aria-modal="true">' +
+      '  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
+      '    <span style="font-size:12px;color:#e6c67e;letter-spacing:0.08em;">位 ' + (item.positionIndex + 1) + ' · ' + escHtml(item.positionTitle) + '</span>' +
+      '    <button type="button" class="tr-ghost-btn" id="btnCloseCardLightbox" style="padding:3px 10px;min-height:28px;">✕</button>' +
+      '  </div>' +
+      '  <img class="tr-card-lightbox-img' + (isRev ? ' is-rev' : '') + '" id="trLightboxImg" src="assets/tarot/' + escHtml(card.id) + '.webp" data-fallback-jpg="assets/tarot/' + escHtml(card.id) + '.jpg" alt="' + escHtml(card.nameZh) + '" />' +
+      '  <div style="font-size:18px;font-weight:700;color:#fff2cf;letter-spacing:0.08em;">' + escHtml(card.code) + ' · ' + escHtml(card.nameZh) + '（' + (isRev ? '逆位' : '正位') + '）</div>' +
+      '  <div style="font-size:11.5px;color:rgba(226,208,168,0.72);margin-top:2px;">' + escHtml(card.nameEn) + ' · ' + escHtml(card.suitZh) + ' / ' + escHtml(card.element) + '元素</div>' +
+      '  <div style="margin-top:10px;font-size:12.5px;color:#f0d491;">关键词：' + escHtml((kws || []).join(' · ')) + '</div>' +
+      '  <div style="margin-top:8px;font-size:13px;line-height:1.7;color:#ede2c8;text-align:left;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.05);">' + escHtml(meaning) + '</div>' +
+      '</div>';
+
+    document.body.appendChild(box);
+    var img = document.getElementById('trLightboxImg');
+    if (img) {
+      img.addEventListener('error', function () {
+        var jpg = img.getAttribute('data-fallback-jpg');
+        if (jpg && img.getAttribute('data-tried-jpg') !== '1') {
+          img.setAttribute('data-tried-jpg', '1');
+          img.src = jpg;
+        } else {
+          img.style.display = 'none';
+        }
+      });
+    }
+    var close = function () {
+      if (box.parentNode) box.parentNode.removeChild(box);
+    };
+    box.addEventListener('click', function (ev) { if (ev.target === box) close(); });
+    var btnClose = document.getElementById('btnCloseCardLightbox');
+    if (btnClose) btnClose.addEventListener('click', close);
+  }
+
   function bindBoardEvents() {
     var boardHost = document.getElementById('trBoardHost');
     if (!boardHost) return;
+
+    // 自动加载高清艺术卡面：优先 .webp -> 自动回退 .jpg -> 无图无缝回退 SVG 徽记
+    var artImgs = boardHost.querySelectorAll('.tr-art-img');
+    for (var a = 0; a < artImgs.length; a++) {
+      (function (imgEl) {
+        var frame = imgEl.closest ? imgEl.closest('.tr-art-frame') : imgEl.parentNode;
+        imgEl.addEventListener('load', function () {
+          if (frame) frame.classList.add('has-art');
+        });
+        imgEl.addEventListener('error', function () {
+          var jpg = imgEl.getAttribute('data-fallback-jpg');
+          if (jpg && imgEl.getAttribute('data-tried-jpg') !== '1') {
+            imgEl.setAttribute('data-tried-jpg', '1');
+            imgEl.src = jpg;
+          } else if (frame) {
+            frame.classList.remove('has-art');
+          }
+        });
+        if (imgEl.complete && imgEl.naturalWidth > 0 && frame) {
+          frame.classList.add('has-art');
+        }
+      })(artImgs[a]);
+    }
 
     var flipEls = boardHost.querySelectorAll('[data-tarot-flip]');
     for (var j = 0; j < flipEls.length; j++) {
       flipEls[j].addEventListener('click', function () {
         var idx = Number(this.getAttribute('data-tarot-flip'));
-        if (state.revealed[idx]) return;
+        if (state.revealed[idx]) {
+          if (state.reading && state.reading.cards && state.reading.cards[idx]) {
+            openCardLightbox(state.reading.cards[idx]);
+          }
+          return;
+        }
         state.revealed[idx] = true;
         haptic(10);
         this.classList.add('is-flipped');
         if (allRevealed()) {
           var flipAllBtn = document.getElementById('btnTarotFlipAll');
           if (flipAllBtn) flipAllBtn.style.display = 'none';
+        }
+      });
+    }
+
+    var btnPoster = document.getElementById('btnTarotPoster');
+    if (btnPoster && state.reading) {
+      btnPoster.addEventListener('click', function () {
+        if (ZQK.PosterExporter && typeof ZQK.PosterExporter.openTarotPoster === 'function') {
+          ZQK.PosterExporter.openTarotPoster({
+            reading: state.reading,
+            interpretText: state.interpretResult ? state.interpretResult.text : ''
+          });
         }
       });
     }

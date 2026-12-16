@@ -1,0 +1,443 @@
+/* =========================================================================
+   梅花易数 · 基础排盘与解卦演示页样式（贴合掌中乾坤素宣水墨质感）
+   ========================================================================= */
+
+.mh-wrap {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 6px 4px 28px;
+  color: var(--ink, #231e19);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.mh-card {
+  background: rgba(252, 248, 240, 0.86);
+  border: 1px solid rgba(132, 108, 78, 0.24);
+  border-radius: 14px;
+  padding: 16px 18px;
+  box-shadow: 0 6px 20px rgba(34, 24, 14, 0.06);
+}
+
+html[data-color-mode="dark"] .mh-card {
+  background: rgba(28, 25, 22, 0.88);
+  border-color: rgba(204, 178, 136, 0.22);
+  color: #efe7d8;
+}
+
+.mh-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.mh-section-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.mh-method-tabs {
+  display: inline-flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 10px;
+  background: rgba(132, 108, 78, 0.1);
+}
+
+.mh-method-tab {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 7px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.mh-method-tab.is-active {
+  background: #8c2d25;
+  color: #fff9f0;
+  font-weight: 600;
+}
+
+.mh-form-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mh-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mh-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  opacity: 0.82;
+}
+
+.mh-input,
+.mh-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid rgba(132, 108, 78, 0.34);
+  border-radius: 9px;
+  padding: 9px 12px;
+  font-size: 14px;
+  background: rgba(255, 253, 248, 0.92);
+  color: #1f1a15;
+  font-family: inherit;
+}
+
+html[data-color-mode="dark"] .mh-input,
+html[data-color-mode="dark"] .mh-textarea {
+  background: rgba(18, 16, 14, 0.9);
+  color: #f3ece0;
+  border-color: rgba(204, 178, 136, 0.3);
+}
+
+.mh-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.mh-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mh-chip {
+  border: 1px solid rgba(132, 108, 78, 0.28);
+  background: rgba(255, 250, 240, 0.72);
+  color: inherit;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.mh-chip:hover {
+  border-color: #8c2d25;
+  color: #8c2d25;
+}
+
+.mh-inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+  opacity: 0.88;
+}
+
+.mh-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.mh-btn {
+  border: 1px solid rgba(132, 108, 78, 0.35);
+  background: rgba(255, 251, 244, 0.9);
+  color: inherit;
+  border-radius: 9px;
+  padding: 9px 16px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.16s ease, transform 0.12s ease;
+}
+
+.mh-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.mh-btn--primary {
+  background: #8c2d25;
+  border-color: #8c2d25;
+  color: #fff9f0;
+}
+
+.mh-btn--accent {
+  background: #2e4c44;
+  border-color: #2e4c44;
+  color: #f4fbf8;
+}
+
+.mh-error {
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(168, 42, 34, 0.12);
+  border: 1px solid rgba(168, 42, 34, 0.32);
+  color: #9b221b;
+  font-size: 13px;
+}
+
+html[data-color-mode="dark"] .mh-error {
+  color: #ffb8b2;
+}
+
+.mh-meta-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 12.5px;
+  opacity: 0.85;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(132, 108, 78, 0.08);
+  margin-bottom: 14px;
+}
+
+.mh-triad-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 720px) {
+  .mh-triad-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.mh-gua-box {
+  border: 1px solid rgba(132, 108, 78, 0.24);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: rgba(255, 252, 245, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+html[data-color-mode="dark"] .mh-gua-box {
+  background: rgba(20, 18, 15, 0.72);
+}
+
+.mh-gua-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.mh-gua-role {
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  opacity: 0.72;
+}
+
+.mh-gua-name {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.mh-gua-note {
+  font-size: 11.5px;
+  color: #8c2d25;
+}
+
+.mh-gua-body {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.mh-gua-tags {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 68px;
+  padding: 6px 0;
+  font-size: 12px;
+}
+
+.mh-trigram-badge {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mh-seal {
+  display: inline-block;
+  width: fit-content;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  letter-spacing: 0.06em;
+}
+
+.mh-seal--ti {
+  background: #8c2d25;
+  color: #fff8ee;
+}
+
+.mh-seal--yong {
+  background: #2f5a4f;
+  color: #f3fbf8;
+}
+
+.mh-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  justify-content: center;
+}
+
+.mh-line-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mh-line-idx {
+  font-size: 10.5px;
+  opacity: 0.55;
+  width: 14px;
+  text-align: right;
+}
+
+.mh-line-bar {
+  flex: 1;
+  height: 9px;
+  display: flex;
+  gap: 12%;
+}
+
+.mh-line-bar.is-yang::before {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.86;
+}
+
+.mh-line-bar.is-yin::before,
+.mh-line-bar.is-yin::after {
+  content: '';
+  display: block;
+  flex: 1;
+  height: 100%;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.86;
+}
+
+.mh-line-row.is-moving {
+  color: #b43125;
+}
+
+.mh-move-dot {
+  font-size: 11px;
+  font-weight: 700;
+  color: #b43125;
+  min-width: 14px;
+}
+
+.mh-stages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.mh-stage-item {
+  border: 1px solid rgba(132, 108, 78, 0.22);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: rgba(132, 108, 78, 0.05);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.mh-stage-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-weight: 700;
+}
+
+.mh-verdict {
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(132, 108, 78, 0.16);
+}
+
+.mh-verdict--good {
+  background: rgba(46, 114, 79, 0.16);
+  color: #216141;
+}
+
+.mh-verdict--bad {
+  background: rgba(168, 42, 34, 0.16);
+  color: #9e261f;
+}
+
+.mh-summary-banner {
+  margin-top: 12px;
+  padding: 11px 14px;
+  border-left: 3px solid #8c2d25;
+  background: rgba(140, 45, 37, 0.06);
+  border-radius: 0 9px 9px 0;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.mh-lexicon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.mh-lexicon-card {
+  border: 1px dashed rgba(132, 108, 78, 0.28);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.mh-ai-body {
+  white-space: pre-wrap;
+  line-height: 1.85;
+  font-size: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(132, 108, 78, 0.06);
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.mh-details {
+  margin-top: 10px;
+  font-size: 12.5px;
+  opacity: 0.85;
+}
+
+.mh-details summary {
+  cursor: pointer;
+  font-weight: 600;
+}

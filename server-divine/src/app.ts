@@ -8,6 +8,9 @@ import type { DivineRecord, Repo } from './repo/types';
 import { castLiuyao, checkQuestionSafety, tossCoins } from './services/divine-service';
 import { buildDivinePrompt, interpretDivine, DIVINE_PROMPT_VERSION } from './services/interpret-service';
 import type { LlmClient } from './services/llm';
+import { castMeihuaChecked } from './services/meihua-service';
+import { interpretMeihua, MEIHUA_PROMPT_VERSION } from './services/meihua-interpret-service';
+import type { MeihuaCastInput } from '../lib/meihua/types';
 
 export interface AppDeps {
   config: AppConfig;
@@ -42,6 +45,28 @@ const interpretBodySchema = {
   properties: {
     divineId: { type: 'string', maxLength: 64 },
     chart: { type: 'object', additionalProperties: true },
+    refresh: { type: 'boolean' },
+  },
+} as const;
+
+const meihuaBodySchema = {
+  type: 'object',
+  required: ['datetime', 'question', 'method'],
+  additionalProperties: false,
+  properties: {
+    datetime: { type: 'string', minLength: 10, maxLength: 64 },
+    question: { type: 'string', minLength: 1, maxLength: 200 },
+    method: { type: 'string', enum: ['time', 'number', 'text'] },
+    numbers: {
+      type: 'array',
+      minItems: 2,
+      maxItems: 3,
+      items: { type: 'integer', minimum: 1, maximum: 999999999 },
+    },
+    rawNumberText: { type: 'string', maxLength: 64 },
+    includeHour: { type: 'boolean' },
+    text: { type: 'string', maxLength: 64 },
+    waiYing: { type: 'string', maxLength: 100 },
     refresh: { type: 'boolean' },
   },
 } as const;
@@ -208,11 +233,13 @@ export function buildApp({ config, repo, llm, logger = false }: AppDeps): Fastif
     ok: true,
     service: 'server-divine',
     algorithm: 'liuyao-najia',
+    algorithms: ['liuyao-najia', 'meihua-yishu'],
     repo: repo.kind,
     llm: llm.mode,
     llmReady: llm.mode === 'deepseek',
     model: llm.model,
     promptVersion: DIVINE_PROMPT_VERSION,
+    meihuaPromptVersion: MEIHUA_PROMPT_VERSION,
     time: new Date().toISOString(),
   }));
 
@@ -335,6 +362,28 @@ export function buildApp({ config, repo, llm, logger = false }: AppDeps): Fastif
     }
 
     return buildDivinePrompt(chart);
+  });
+
+  // ---------------- 梅花易数（时间 / 数字 / 汉字笔画起卦 + DeepSeek 解卦） ----------------
+  app.post('/api/divine/meihua', { schema: { body: meihuaBodySchema } }, async (request) => {
+    const body = request.body as MeihuaCastInput;
+    const chart = castMeihuaChecked(body);
+    return { chart };
+  });
+
+  app.post('/api/divine/meihua/interpret', { schema: { body: meihuaBodySchema } }, async (request) => {
+    const body = request.body as MeihuaCastInput & { refresh?: boolean };
+    const chart = castMeihuaChecked(body);
+    const interpretation = await interpretMeihua(chart, {
+      repo,
+      llm,
+      config,
+      refresh: body.refresh === true,
+    });
+    return {
+      chart,
+      ...interpretation,
+    };
   });
 
   return app;

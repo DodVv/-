@@ -1146,6 +1146,20 @@
     return requestJson('tarot_interpret', 'POST', '/api/tarot/interpret', body || {});
   }
 
+  function castMeihua(body) {
+    if (config.mode !== 'live') {
+      return Promise.reject(new Error('请先在右上角「接口配置」切换到「真实后端」以启用梅花易数排盘'));
+    }
+    return requestJson('meihua_cast', 'POST', '/api/divine/meihua', body || {});
+  }
+
+  function interpretMeihua(body) {
+    if (config.mode !== 'live') {
+      return Promise.reject(new Error('请先在右上角「接口配置」切换到「真实后端」以启用梅花易数深度解卦'));
+    }
+    return requestJson('meihua_interpret', 'POST', '/api/divine/meihua/interpret', body || {});
+  }
+
   ZQK.ApiClient = {
     getConfig: getConfig,
     setConfig: setConfig,
@@ -1172,6 +1186,8 @@
     analyzeFace: analyzeFace,
     getTarotSpreads: getTarotSpreads,
     drawTarot: drawTarot,
-    interpretTarot: interpretTarot
+    interpretTarot: interpretTarot,
+    castMeihua: castMeihua,
+    interpretMeihua: interpretMeihua
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -42,15 +42,32 @@
       '      <span class="zqk-reader-title">' + escHtml(o.title || '深度解析') + '</span>' +
       (o.badge ? '<span class="zqk-reader-badge">' + escHtml(o.badge) + '</span>' : '') +
       '    </div>' +
-      '    <button type="button" class="zqk-reader-close" id="btnCloseReaderModal">✕ 收起全屏</button>' +
+      '    <div style="display:flex;align-items:center;gap:8px;">' +
+      '      <button type="button" class="zqk-reader-close" id="btnReaderPosterModal">生成长图</button>' +
+      '      <button type="button" class="zqk-reader-close" id="btnCloseReaderModal">✕ 收起全屏</button>' +
+      '    </div>' +
       '  </div>' +
       '  <div class="zqk-reader-body" id="zqkReaderBody">' + (o.html || '') + '</div>' +
-      '  <div class="zqk-reader-foot">双击正文、点击空白处或按 Esc 即可收起全屏</div>' +
+      '  <div class="zqk-reader-foot">双击正文、点击空白处或按 Esc 即可收起全屏 · 右上角可一键生成高清长图</div>' +
       '</div>';
 
     overlay.addEventListener('click', function (ev) {
       if (ev.target === overlay) closeFullscreenReader();
     });
+    var posterBtn = overlay.querySelector('#btnReaderPosterModal');
+    if (posterBtn) {
+      posterBtn.addEventListener('click', function () {
+        var bodyNode = overlay.querySelector('#zqkReaderBody');
+        var rawText = (o.plainText || (bodyNode ? bodyNode.innerText : '') || '').trim();
+        if (ZQK.PosterExporter && typeof ZQK.PosterExporter.openInkPoster === 'function' && rawText) {
+          ZQK.PosterExporter.openInkPoster({
+            title: o.title || '掌中乾坤 · 签文手稿',
+            badge: o.badge || '深度解析',
+            text: rawText
+          });
+        }
+      });
+    }
     var closeBtn = overlay.querySelector('#btnCloseReaderModal');
     if (closeBtn) closeBtn.addEventListener('click', closeFullscreenReader);
     var bodyEl = overlay.querySelector('#zqkReaderBody');
@@ -576,6 +593,7 @@
     if (nextView !== 'qimen') {
       destroyLiuyaoStage();
       if (ZQK.FacePanel && ZQK.FacePanel.unmount) ZQK.FacePanel.unmount();
+      if (ZQK.MeihuaPanel && ZQK.MeihuaPanel.unmount) ZQK.MeihuaPanel.unmount();
     }
     if (nextView !== 'tarot') {
       if (ZQK.TarotPanel && ZQK.TarotPanel.unmount) ZQK.TarotPanel.unmount();
@@ -684,7 +702,7 @@
     if (route && route.tab === 'xiaoliuren') route = {view:'qimen', tab:'ziwei', focus:'setup'};
     if (route) {
       if (route.view === 'qimen') {
-        qimenUi.tab = ['ziwei', 'liuyao', 'face'].includes(route.tab) ? route.tab : 'ziwei';
+        qimenUi.tab = ['ziwei', 'liuyao', 'face', 'meihua'].includes(route.tab) ? route.tab : 'ziwei';
         qimenUi.route = {focus: route.focus || 'setup', topic: route.topic || 'overview'};
         if (route.topic) ziweiUi.topic = route.topic;
       } else if (route.view === 'strategy') {
@@ -898,7 +916,9 @@
           ? '纸上六爻'
           : qimenUi.tab === 'face'
             ? '观面相法'
-            : '紫微经折';
+            : qimenUi.tab === 'meihua'
+              ? '梅花易数'
+              : '紫微经折';
     }
     if (leftWsSub) {
       leftWsSub.textContent = qimenUi.tab === 'ziwei'
@@ -907,7 +927,9 @@
           ? '三钱起卦 · 自下而上'
           : qimenUi.tab === 'face'
             ? '三停五官 · 取像与批注'
-            : '紫微 · 六爻 · 观面';
+            : qimenUi.tab === 'meihua'
+              ? '万物皆数 · 体用互变'
+              : '紫微 · 六爻 · 观面 · 梅花';
     }
     if (leftWsNav) {
       var btns = leftWsNav.querySelectorAll('[data-left-tab]');
@@ -2505,6 +2527,32 @@
       viewQimen.classList.toggle('is-ziwei-fullscreen', qimenUi.tab === 'ziwei');
       viewQimen.classList.toggle('is-ziwei-v2-full', qimenUi.tab === 'ziwei');
       viewQimen.classList.toggle('is-ziwei-reading', qimenUi.tab === 'ziwei' && !!ziweiUi.readingOpen);
+    }
+
+    if (qimenUi.tab === 'meihua') {
+      destroyLiuyaoStage();
+      if (ZQK.FacePanel && typeof ZQK.FacePanel.unmount === 'function') {
+        ZQK.FacePanel.unmount();
+      }
+      if (ZQK.MeihuaPanel && typeof ZQK.MeihuaPanel.mount === 'function') {
+        ZQK.MeihuaPanel.mount(qimenMount, {
+          onOpenFullscreen: function (payload) {
+            openFullscreenReader(payload);
+          },
+          onBridgeToGuide: function (summaryText) {
+            strategyUi.bridge = null;
+            strategyUi.tab = 'ask';
+            strategyUi.customQuery = summaryText;
+            strategyUi.source = 'pending';
+            switchView('strategy', 'right');
+          }
+        });
+      }
+      return;
+    }
+
+    if (ZQK.MeihuaPanel && typeof ZQK.MeihuaPanel.unmount === 'function') {
+      ZQK.MeihuaPanel.unmount();
     }
 
     if (qimenUi.tab === 'face') {
