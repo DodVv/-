@@ -223,7 +223,7 @@
   var strategyUi = {
     tab: 'ask', // 'ask' | 'today' | 'history'
     selectedPresetId: 'career',
-    customQuery: '',
+    customQuery: null,
     mood: 'unknown',
     horizon: 'week',
     bridge: null, // { label, branch, topic, statement, chartId, source, structuredHint }
@@ -312,7 +312,7 @@
       panel.innerHTML = '<div class="next-step-heading"><strong>我的下一步</strong><small>仅保存在此设备</small></div>' +
         (row && !editing ? '<p data-step-text>' + escHtml(row.step) + '</p>' : '') +
         (finished ? '<strong>后来怎么样</strong><p data-step-result>' + escHtml(row.result) + '</p>' :
-          (!row && !editing ? '<button type="button" class="ws-ghost-btn" data-edit-step>采用主行动</button>' :
+          (!row && !editing ? '<button type="button" class="ws-ghost-btn" data-edit-step>把这条存为下一步</button>' :
             (editStep ? '' : '<button type="button" class="ws-ghost-btn" data-edit-step>修改下一步</button>') +
             '<form><label>' + (editStep ? '可以改成自己的话' : '后来怎么样') +
             '<textarea class="ws-input" autocomplete="off" required maxlength="1000" rows="2">' +
@@ -691,7 +691,7 @@
         if (route.mood) strategyUi.mood = route.mood;
         if (route.presetId) {
           strategyUi.selectedPresetId = route.presetId;
-          strategyUi.customQuery = '';
+          strategyUi.customQuery = null;
           strategyUi.report = MaoEngine.analyze('', route.presetId);
           strategyUi.source = 'pending';
         }
@@ -2854,9 +2854,10 @@
   // 在线结果用后端的证据台账，避免把同一份事实在多个区块里复述。
   function buildLedgerHtml(view) {
     var parts = [];
-    if (view.facts.length) parts.push('<div><em>已核实陈述</em>' + view.facts.map(function (t) { return '<div>• ' + escHtml(t) + '</div>'; }).join('') + '</div>');
-    if (view.inferences.length) parts.push('<div><em>审慎推断</em>' + view.inferences.map(function (t) { return '<div>• ' + escHtml(t) + '</div>'; }).join('') + '</div>');
-    if (view.tradeoffs.length) parts.push('<div><em>取舍与底线</em>' + view.tradeoffs.map(function (t) { return '<div>• ' + escHtml(t) + '</div>'; }).join('') + '</div>');
+    if (view.facts.length) parts.push('<div><em>你提供的信息</em>' + view.facts.map(function (t) { return '<div>• ' + escHtml(t) + '</div>'; }).join('') + '</div>');
+    if (view.otherFacts?.length) parts.push('<div><em>其他来源的信息</em>' + view.otherFacts.map(function (t) { return '<div>• ' + escHtml(t) + '</div>'; }).join('') + '</div>');
+    if (view.inferences.length) parts.push('<div><em>可能的解释</em>' + view.inferences.map(function (t) { return '<div>• ' + escHtml(t) + '</div>'; }).join('') + '</div>');
+    if (view.tradeoffs.length) parts.push('<div><em>怎么取舍</em>' + view.tradeoffs.map(function (t) { return '<div>• ' + escHtml(t) + '</div>'; }).join('') + '</div>');
     return parts.length ? parts.join('') : '<div>本次没有额外依据可列</div>';
   }
 
@@ -2909,7 +2910,7 @@
       '  <div class="mao-input-strip">' +
       '    <div class="mao-input-row">' +
       '      <textarea class="ws-textarea" id="maoQueryInput" aria-label="问策的具体处境" rows="3" placeholder="写下当下最卡顿的具体处境…">' +
-      escHtml(strategyUi.customQuery || (presetPrompt || '')) +
+      '\n' + escHtml(strategyUi.customQuery ?? presetPrompt ?? '') +
       '</textarea>' +
       '      <button class="mao-submit-seal" id="btnAnalyzeMao" ' + (strategyUi.loading || strategyUi.streaming ? 'disabled' : '') + '>' +
       (strategyUi.loading || strategyUi.streaming ? '研墨' : '起策') + '</button>' +
@@ -2947,7 +2948,7 @@
         var id = this.getAttribute('data-topic-id');
         resetGuide();
         strategyUi.selectedPresetId = id;
-        strategyUi.customQuery = '';
+        strategyUi.customQuery = null;
         strategyUi.report = MaoEngine.analyze('', id);
         renderStrategyWorkspace();
       });
@@ -2973,7 +2974,9 @@
 
     var analyzeBtn = document.getElementById('btnAnalyzeMao');
     if (analyzeBtn) {
-      var confirmation = bindActionConfirmation(document.getElementById('maoQueryInput'), document.getElementById('maoConfirmation'));
+      var queryInput = document.getElementById('maoQueryInput');
+      queryInput.addEventListener('input', function () { strategyUi.customQuery = queryInput.value; });
+      var confirmation = bindActionConfirmation(queryInput, document.getElementById('maoConfirmation'));
       analyzeBtn.addEventListener('click', function () {
         if (Sound) Sound.cinnabarSeal();
         var input = document.getElementById('maoQueryInput');
@@ -3224,7 +3227,7 @@
         : '') +
       '  </div>' +
       '  <div class="mao-aux-block">' +
-      '    <div class="mao-aux-title">问题定性</div>' +
+      '    <div class="mao-aux-title">眼下要弄清什么</div>' +
       (rep.quote && rep.source
         ? '    <div class="mao-zhubi-headline">' + escHtml(String(rep.quote).replace(/^[“"]+|[”"]+$/g, '')) + '</div>' +
           '    <div class="mao-quote-sub">—— ' + escHtml(rep.source) + '</div>'

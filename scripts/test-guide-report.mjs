@@ -64,8 +64,8 @@ test('事实、推断、止损各只出现一处，核实项只列未知', () =>
   assert.deepEqual(Array.from(report.research), ['明天由谁演示（有人接就不用重复准备）']);
   assert.equal(report.phases.join(' ').includes('【集中兵力'), false);
   assert.equal(report.phases.filter(p => p.includes('有人接或时间不够就停')).length, 1);
-  assert.match(aiText, /【问题校准】先别默认自己顶上/);
-  assert.match(aiText, /【为何先做此事】问清分工/);
+  assert.match(aiText, /^先别默认自己顶上/);
+  assert.match(aiText, /【为什么先做这一步】问清分工/);
 });
 
 test('缺字段时不回落到预设语料，仍给出完整结构', () => {
@@ -74,7 +74,7 @@ test('缺字段时不回落到预设语料，仍给出完整结构', () => {
     actionPlan: {},
     safety: {}
   });
-  assert.equal(report.mainContradiction, '本次未能给出明确的主要矛盾');
+  assert.equal(report.mainContradiction, '还看不出该先解决什么');
   assert.equal(report.phases.length, 1);
   assert.match(report.phases[0], /本次没有可执行的下一步/);
   assert.equal(report.research[0], '本次没有需要额外核实的事项');

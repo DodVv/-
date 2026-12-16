@@ -70,8 +70,13 @@ function fixture(...answers: string[]) {
 }
 
 test('v6 沿用输出结构和召回提示，不注入文库原文', () => {
-  assert.equal(GUIDE_PROMPT_VERSION, 'guide-v6');
+  assert.equal(GUIDE_PROMPT_VERSION, 'guide-v7');
   assert.match(system, /首句直接答/);
+  assert.match(system, /删掉用户已明确回答的问题/);
+  assert.match(system, /备选场地在活动实际日期和时段能不能用/);
+  assert.match(system, /还不清楚是否确认.*明确说已确认或尚未确认时按原话/);
+  assert.match(system, /搭档看过剪辑，但还没同意发布/);
+  assert.match(system, /短句，一句只讲一件事/);
   assert.doesNotMatch(system, /在犹豫是否换工作/);
   for (const req of [rehearsal, vague, silence, request('论文快截止了，怎么跟组员协商分工？')]) {
     const { user } = buildGuidePrompt(req);
@@ -142,7 +147,7 @@ for (const version of ['guide-v2', 'guide-v3', 'guide-v4', 'guide-v5']) {
     const fresh = await guide(rehearsal, deps);
     assert.equal(calls.length, 1);
     assert.equal(fresh.meta.mode, 'llm');
-    assert.equal(fresh.meta.promptVersion, 'guide-v6');
+    assert.equal(fresh.meta.promptVersion, 'guide-v7');
     assert.equal(fresh.meta.cacheHit, false);
     assert.notEqual(fresh.guideId, id);
     assert.equal((await getGuide(id, rehearsal.context.userId, deps))?.meta.promptVersion, version);

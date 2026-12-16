@@ -91,9 +91,9 @@ export function checkAction(req: GuideRequest, res: GuideResponse): GuideRespons
   const need = targets.map(k => requirements[k]).join('，并核对');
   const pause = revoked || refused || states.includes('conflict') || targets.length > 1 || ((disputed || contrary) && states.includes('confirmed'));
   const stop = targets.includes('change') ? '暂停发送变更通知' : '暂停公开发布';
-  const why = revoked ? '原确认已被撤销或失效，需重新核实。'
-    : verifyWithdrawal ? '现有说法不足以确定原确认是否有效，先核实当前状态。'
-    : '只有明确的许可和可核对的条件才能支持执行，未回复不能算作同意。';
+  const why = revoked ? '之前的确认已经失效。先问清现在是否还允许。'
+    : verifyWithdrawal ? '还不清楚之前的许可是否有效。先向能确认的人问一句。'
+    : '问清对方是否同意、条件是否齐备，才能决定要不要继续。没人回复不等于同意。';
   const what = pause ? '先暂停，核对' + need + '。已有明确拒绝就停止，不再催问。'
     : '先核实' + need + '。';
   const title = targets.length > 1 ? '先分别核实各项操作的条件。' : '先' + stop + '。';

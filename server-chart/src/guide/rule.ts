@@ -148,7 +148,7 @@ export function buildRuleOnlyGuide(
   const hasContext = facts.length > 0 || background !== question;
   const basis = prior?.observation?.trim() || shortQuote || background;
   const focus = prior ? '上次行动中，哪个条件会影响这次的做法？'
-    : hasContext ? '决定下一步之前，哪一点还需要核实？'
+    : hasContext ? '先弄清哪件事，能帮你决定下一步？'
     : '最近发生的哪件具体事情最影响你的选择？';
   const pairs = [
     { a: prior ? '上次行动的结果' : '眼前的选择', b: focus, isPrincipal: true },
@@ -196,7 +196,7 @@ export function buildRuleOnlyGuide(
         principal: {
           statement: focus,
           why: basis
-            ? `你写的是“${basis}”，先对照实际发生的情况，再决定下一步。`
+            ? `你写的是“${basis}”，先看看手头的记录，再决定怎么做。`
             : '解读只能提供假说，需要用现实中的情况来核对。',
           dominantSide: prior ? '上次行动的条件' : '能核对的具体情况',
         },
@@ -211,7 +211,7 @@ export function buildRuleOnlyGuide(
         { item: '参考解读文本直接行动', reason: '解读属于待验证的说法，暂不作为行动依据' },
       ],
       stopCondition:
-        '如果回忆不到关键细节，就先暂停判断，下次发生时再记录',
+        '想不起关键细节，就先不急着下结论。下次遇到时记下来。',
       ...guideSchedule(now, horizon),
     },
     tradeoffs: [

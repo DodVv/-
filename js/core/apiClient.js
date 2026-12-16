@@ -325,7 +325,7 @@
     var deferred = Array.isArray(plan.deferred) ? plan.deferred : [];
     var tradeoffs = Array.isArray(data && data.tradeoffs) ? data.tradeoffs : [];
 
-    // 「摸清底数」只放待核实项，已核实陈述放到下方的依据栏，避免同一句话出现两遍。
+    // 「摸清底数」只放待核实项，用户提供的信息放到下方的依据栏，避免同一句话出现两遍。
     var research = [];
     for (var ui = 0; ui < unknowns.length && research.length < 4; ui++) {
       if (unknowns[ui] && unknowns[ui].text) {
@@ -336,7 +336,7 @@
 
     var mainContradiction = principal.statement
       ? principal.statement + (principal.why ? ' —— ' + principal.why : '')
-      : '本次未能给出明确的主要矛盾';
+      : '还看不出该先解决什么';
 
     var subParts = [];
     for (var di = 0; di < deferred.length; di++) {
@@ -349,18 +349,19 @@
     var phases = [];
     if (mainAct.what) {
       phases.push(
-        '【主行动' + (mainAct.when ? ' · ' + mainAct.when : '') + '】' + mainAct.what +
-        (mainAct.successCriteria ? '（验收标准：' + mainAct.successCriteria + '）' : '')
+        '【先做这一步' + (mainAct.when ? ' · ' + mainAct.when : '') + '】' + mainAct.what +
+        (mainAct.successCriteria ? '（做到这一步就可以：' + mainAct.successCriteria + '）' : '')
       );
     }
     if (plan.stopCondition) {
       var dueDate = plan.nextReviewAt ? new Date(plan.nextReviewAt).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '';
-      phases.push('【止损与复盘】' + plan.stopCondition + (dueDate ? '（建议复盘：' + dueDate + '）' : ''));
+      phases.push('【什么时候先停】' + plan.stopCondition + (dueDate ? '（建议复盘：' + dueDate + '）' : ''));
     }
     if (!phases.length) phases.push('本次没有可执行的下一步，先补充一条具体事实再起策');
 
     var ledgerView = {
-      facts: facts.map(function (x) { return x && x.text; }).filter(Boolean).slice(0, 4),
+      otherFacts: facts.filter(function (x) { return x && x.source !== 'user-stated'; }).map(function (x) { return x.text; }).filter(Boolean).slice(0, 4),
+      facts: facts.filter(function (x) { return x && x.source === 'user-stated'; }).map(function (x) { return x && x.text; }).filter(Boolean).slice(0, 4),
       inferences: infs.map(function (x) { return x && x.text; }).filter(Boolean).slice(0, 3),
       tradeoffs: tradeoffs.slice(0, 2).map(function (t) {
         if (!t || !t.a) return '';
@@ -370,8 +371,8 @@
 
     var meta = data && data.meta;
     var aiParts = [];
-    if (analysis.restatement) aiParts.push('【问题校准】' + analysis.restatement);
-    if (mainAct.why) aiParts.push('【为何先做此事】' + mainAct.why);
+    if (analysis.restatement) aiParts.push(analysis.restatement);
+    if (mainAct.why) aiParts.push('【为什么先做这一步】' + mainAct.why);
     if (data && data.safety && data.safety.disclaimer) aiParts.push(data.safety.disclaimer);
 
     // 显式构造，不把本地预设语料当母版合并：在线结果里不应出现预设的引文、出处和战役式步骤。

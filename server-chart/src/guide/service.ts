@@ -32,7 +32,7 @@ import { buildMethodologyNotes } from './methodology';
 import { selectMethodologies, signalsFromRequest } from './knowledge/select';
 import { guideSchedule } from './schedule';
 
-export const GUIDE_PROMPT_VERSION = 'guide-v6';
+export const GUIDE_PROMPT_VERSION = 'guide-v7';
 
 /** 默认免责声明（管理端未配置时兜底） */
 export const DEFAULT_DISCLAIMER =
