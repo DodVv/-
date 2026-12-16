@@ -69,7 +69,7 @@
   }
 
 
-  // 右上取弧、左下落款。只画屏幕内的六轨和外宫，不建立 WebGL 上下文和整盘贴图。
+  // 保留右上取弧的 Canvas 2D 原始版作无 WebGL 回退；六个数据环和外圈各自旋转。
   const TAU = Math.PI * 2;
   const TRACKS = [
     { key: 'gender', rIn: 4.40, rOut:  5.45, anchor: 2.16, ticks: 72 },
@@ -101,6 +101,8 @@
       activeKey: 'year',
       form: Object.assign({ gender: 'male', year: 2002, month: 6, day: 15, hour: 10, city: '北京' }, opts.form)
     };
+    const onTrackSelect=opts.onTrackSelect || function () {};
+    const onTrackValue=opts.onTrackValue || function () {};
     const reduced = global.matchMedia('(prefers-reduced-motion: reduce)');
     const tracks = TRACKS.map(def => ({ def, segments: getTrackSegments(def), angle: 0, target: 0 }));
     const palaces = PALACES_12.map((name, i) => ({ main: BRANCHES[i] + ' · ' + name }));
@@ -186,7 +188,7 @@
       }
     }
 
-    // 拖动只改变六条弧共同的观察角，绝不写回生辰、分宫或选中索引。
+    // 一指只转当前命中的环。数据在抬起并越过半格后更新，取消不改选。
     function requestDraw() {
       if (!motionId && !document.hidden && !disposed) motionId = global.requestAnimationFrame(draw);
     }
@@ -306,7 +308,7 @@
         }
       }
       if (active) {
-        const a = def.anchor + offset;
+        const a = def.anchor;
         ctx.beginPath();
         ctx.moveTo(cx + Math.cos(a) * rx * rOut, cy + Math.sin(a) * ry * rOut);
         arc(rOut + 0.15, a - 0.012, a + 0.012);
@@ -327,7 +329,7 @@
         t.angle += shortestAngleDelta(t.angle, t.target) * blend;
         if (Math.abs(shortestAngleDelta(t.angle, t.target)) < 0.0005) t.angle = t.target;
         else more = true;
-        drawBand(t.def, t.segments, t.angle + offset);
+        drawBand(t.def, t.segments, t.angle + (dragging?.track===t ? dragging.temp : 0));
       }
       drawBand(OUTER, palaces, offset);
       ctx.globalAlpha = 1;
@@ -343,42 +345,62 @@
       requestDraw();
     }
 
-    function pointerAngle(event, inside) {
-      // 使用元素坐标而非窗口坐标，嵌入 iframe、视口缩放后仍以同一个离屏盘心为轴。
-      const x = (event.offsetX - cx) / rx, y = (event.offsetY - cy) / ry;
-      const radius = Math.hypot(x, y);
-      if (inside && (radius < TRACKS[0].rIn - 0.5 || radius > OUTER.rOut + 0.45)) return null;
-      return Math.atan2(y, x);
+    function point(event) {
+      const rect = canvas.getBoundingClientRect();
+      const x = ((event.clientX-rect.left)*width/rect.width - cx) / rx,
+        y = ((event.clientY-rect.top)*height/rect.height - cy) / ry;
+      return {angle:Math.atan2(y,x),radius:Math.hypot(x,y)};
+    }
+
+    function choose(q) {
+      if(q.angle < Math.PI / 2 || q.angle > Math.PI)return null;
+      for(const track of tracks){
+        if(q.radius>=track.def.rIn && q.radius<=track.def.rOut)return {track,key:track.def.key};
+      }
+      return q.radius>=OUTER.rIn&&q.radius<=OUTER.rOut?{track:null,key:'outer'}:null;
     }
 
     function start(event) {
       if (dragging || !event.isPrimary || event.button !== 0) return;
-      const a = pointerAngle(event, true);
-      if (a == null) return;
+      const q=point(event), hit=choose(q);
+      if (!hit) return;
+      if (hit.track) { hit.track.angle=hit.track.target; onTrackSelect(hit.key); }
       canvas.setPointerCapture(event.pointerId);
-      dragging = { id: event.pointerId, angle: a };
+      dragging={id:event.pointerId,angle:q.angle,track:hit.track,temp:0};
       canvas.classList.add('is-turning');
       requestDraw();
+      event.preventDefault();
     }
 
     function move(event) {
       if (!dragging) {
-        if (event.pointerType === 'mouse') canvas.classList.toggle('can-turn', pointerAngle(event, true) != null);
+        if (event.pointerType === 'mouse') canvas.classList.toggle('can-turn', !!choose(point(event)));
         return;
       }
       if (event.pointerId !== dragging.id) return;
-      const a = pointerAngle(event, false);
-      setRotation(offset + shortestAngleDelta(dragging.angle, a));
-      dragging.angle = a;
+      const current=point(event).angle;
+      const delta=shortestAngleDelta(dragging.angle,current);
+      dragging.angle=current;
+      if(dragging.track)dragging.temp+=delta;else setRotation(offset+delta);
+      requestDraw();
     }
 
     function finish(event) {
       if (!dragging || (event.pointerId != null && event.pointerId !== dragging.id)) return;
       if (event.type === 'pointerup') move(event);
-      const id = dragging.id;
-      dragging = null;
+      const {id,track,temp}=dragging;
+      dragging=null;
       canvas.classList.remove('is-turning');
       if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+      if(track){
+        const step=TAU/track.segments.length;
+        track.angle+=temp;
+        if(event.type==='pointerup'&&Math.abs(temp)>=step/2){
+          const n=Math.round((track.def.anchor-track.angle)/step-.5);
+          onTrackValue(track.def.key,track.segments[(n%track.segments.length+track.segments.length)%track.segments.length].value);
+        }
+        aim(false);
+      }
       requestDraw();
     }
 
@@ -462,6 +484,10 @@
       }
     };
     if (new URLSearchParams(global.location.search).get('debug') === '1') {
+      api._dbgManualAngles = () => Object.fromEntries([['outer',offset],...tracks.map(t=>[t.def.key,dragging?.track===t?dragging.temp:0])]);
+      api._dbgRingSelection = () => Object.fromEntries(tracks.map(t=>{const count=t.segments.length,step=TAU/count,potential=(t.def.anchor-t.angle)/step-.5,i=(Math.round(potential)%count+count)%count;return [t.def.key,{shown:t.segments[i].value,value:getCurrentValueForTrack(t.def.key),angle:t.angle,step}]}));
+      api._dbgRingAt=(x,y)=>choose(point({clientX:x,clientY:y}))?.key || null;
+      api._dbgRingPath=(x,y,delta)=>{const {angle,radius}=point({clientX:x,clientY:y}),box=canvas.getBoundingClientRect();return Array.from({length:5},(_,i)=>{const a=angle+delta*(i+1);return [box.left+(cx+rx*radius*Math.cos(a))*box.width/width,box.top+(cy+ry*radius*Math.sin(a))*box.height/height]});};
       api._dbgSegments = key => tracks.find(t => t.def.key === key)?.segments.map(s => s.main + '/' + s.sub) || null;
     }
     return api;

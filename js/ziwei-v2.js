@@ -245,13 +245,35 @@
   var sp = new URLSearchParams(global.location.search || '');
   var firstTheme = sp.get('theme') === 'night' ? 'night' : 'day';
   if (sp.get('embed') === '1') document.body.classList.add('zw2-embed');
-  var ctrl=null;
-  try { ctrl = Astro.create(canvas, {
-    theme: firstTheme,
-    form: form,
-    cities: CITIES
-  }); } catch (error) {console.warn('罗盘渲染不可用，保留起局与阅卷功能。',error);}
-  canvas.inert = !ctrl;
+  var ctrl=null, pendingAstrolabe=0, cancelledAstrolabe=false;
+  canvas.inert=true;
+  function mountAstrolabe(){
+    pendingAstrolabe=0;
+    if(cancelledAstrolabe||ctrl||document.hidden)return;
+    var opts={theme:document.body.dataset.colorMode||firstTheme,form:form,cities:CITIES,explode:.78,
+      onTrackSelect:setActiveTrack,onTrackValue:selectRingValue};
+    // The current form and navigation are upstream. Only the renderer/gesture bridge is brought in.
+    if(ZQK.ZiweiRelief3D&&global.THREE&&canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance'})){
+      try{ctrl=ZQK.ZiweiRelief3D.create(canvas,opts);}catch(error){
+        var replacement=canvas.cloneNode(false);canvas.replaceWith(replacement);canvas=replacement;
+      }
+    }
+    if(ctrl)canvas.dataset.astro='relief';
+    else {
+      ctrl=Astro.create(canvas,opts);
+      if(ctrl)canvas.dataset.astro='paper';
+    }
+    canvas.inert=!ctrl;
+    if(ctrl)ctrl.setActiveTrack(activeTrack);
+    if(ctrl&&sp.get('debug')==='1')global.__zw2Ctrl=ctrl;
+  }
+  function scheduleAstrolabe(){
+    if(!pendingAstrolabe&&!ctrl&&!cancelledAstrolabe&&!document.hidden){
+      pendingAstrolabe=global.requestAnimationFrame(function(){
+        pendingAstrolabe=global.requestAnimationFrame(mountAstrolabe);
+      });
+    }
+  }
 
   function setActiveTrack(key) {
     activeTrack = key || 'year';
@@ -266,6 +288,33 @@
       tb.setAttribute('aria-selected', isCur ? 'true' : 'false');
     }
     if (ctrl) ctrl.setActiveTrack(activeTrack);
+  }
+
+  function selectRingValue(key, value) {
+    if (key === 'gender') {
+      if (value !== 'male' && value !== 'female') return;
+      if (form.gender === value) return;
+      form.gender = value;
+    } else if (key === 'year' || key === 'month' || key === 'day') {
+      var min = key === 'year' ? 1900 : 1;
+      var max = key === 'year' ? 2100 : key === 'month' ? 12 : daysInFormMonth();
+      if (!Number.isInteger(value) || value < min || value > max || form[key] === value) return;
+      form[key] = value;
+    } else if (key === 'time') {
+      if (form.unknownTime || !Number.isInteger(value) || value < 0 || value >= SHICHEN.length) return;
+      if (form.hour != null && Astro.getShichenIndex(form.hour) === value) return;
+      form.hour = value * 2;
+    } else if (key === 'city') {
+      if (form.city === '自定义坐标' || form.city === value) return;
+      var index = CITIES.findIndex(function (city) { return city.name === value; });
+      if (index < 0) return;
+      form.city = CITIES[index].name;
+      form.longitude = CITIES[index].lng;
+      province.value = provinceByIndex[index] || '';
+    } else return;
+    invalidate();
+    playRatchet(0.75);
+    syncUI(key);
   }
 
   function syncUI(changedKey) {
@@ -1041,10 +1090,17 @@
 
   // 首帧同步生年轨，不延时重置用户已切换的字段。
   syncUI();
+  scheduleAstrolabe();
+  document.addEventListener('visibilitychange',scheduleAstrolabe);
   route({focus:sp.get('focus'),topic:sp.get('topic')});
   if(embedded&&parent.ZQK?.State?.on) {
     const off=parent.ZQK.State.on('api:config',()=>{closeReaderModal();setSheetOpen(false);invalidate();});
-    global.addEventListener('pagehide',ev=>{if(!ev.persisted){off();ctrl?.destroy();}});
+    global.addEventListener('pagehide',ev=>{
+      global.cancelAnimationFrame(pendingAstrolabe);pendingAstrolabe=0;
+      if(ev.persisted){ctrl?.setVisible?.(false);return;}
+      cancelledAstrolabe=true;document.removeEventListener('visibilitychange',scheduleAstrolabe);off();ctrl?.destroy();
+    });
+    global.addEventListener('pageshow',ev=>{if(ev.persisted){ctrl?.setVisible?.(true);scheduleAstrolabe();}});
   }
   setActiveTrack('year');
 })(window);

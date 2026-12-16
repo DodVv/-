@@ -5,8 +5,8 @@
   var MAX_EDGE = 896;
 
   var state = {
-    captureMethod: 'upload', // 'upload' | 'camera'
     imageDataUrl: '',
+    captureMethod: 'upload',
     mimeType: 'image/jpeg',
     bytes: 0,
     question: '',
@@ -20,6 +20,7 @@
     cameraError: '',
     statusInfo: null,
     resultData: null,
+    confirmAnalyze: false,
     stream: null
   };
 
@@ -37,6 +38,7 @@
 
   function cancelAnalysis() {
     analysisEpoch++;
+    state.confirmAnalyze = false;
     if (state.loading) cancelRequest('face_analyze');
     state.loading = false;
   }
@@ -44,6 +46,7 @@
   function clearPhoto() {
     cancelAnalysis();
     state.imageDataUrl = '';
+    state.captureMethod = 'upload';
     state.bytes = 0;
     state.resultData = null;
     state.analyzedQuestion = '';
@@ -53,7 +56,7 @@
 
   function canAnalyze() {
     var status = state.statusInfo;
-    return !!(state.imageDataUrl && !state.loading && !state.decoding &&
+    return !!(folio && folio.take.open && state.imageDataUrl && !state.loading && !state.decoding &&
       !state.cameraActive && !state.cameraPending && status &&
       status.ready && status.mode === 'openai');
   }
@@ -78,13 +81,16 @@
       } catch (_) {}
       state.stream = null;
     }
-    var video = activeMountEl && activeMountEl.querySelector('#faceLiveVideo');
-    if (video) video.srcObject = null;
+    var video = folio && folio.video;
+    if (video){video.pause();video.srcObject = null;}
     state.cameraActive = false;
+    syncMirror();
   }
 
-  function onVisibilityChange() {
-    if (document.hidden && (state.cameraActive || state.cameraPending)) {
+  function onVisibilityChange(event) {
+    var hidden = document.hidden || (event && event.type === 'pagehide');
+    if (hidden) stopVoice();
+    if (hidden && (state.cameraActive || state.cameraPending)) {
       stopCamera();
       state.cameraError = '页面已切到后台，摄像头已关闭。';
       render();
@@ -133,67 +139,103 @@
     });
   }
 
-  function startCamera() {
+  function syncMirror() {
+    if (!folio) return;
+    var pending = state.cameraPending, on = state.cameraActive, video = folio.video;
+    var ready = on && video.readyState >= 2;
+    folio.stage.dataset.capture = on ? 'live' : pending ? 'permission' : 'rest';
+    folio.camera.setAttribute('aria-pressed', String(on || pending));
+    folio.camera.setAttribute('aria-label', on ? '关闭镜头' : pending ? '取消摄像头取景' : '点镜取像，开启摄像头');
+    folio.hint.textContent = on || pending ? '' : '点镜取像';
+    folio.snap.hidden = !(pending || on);
+    folio.snap.disabled = !ready;
+    folio.close.hidden = !(pending || on);
+    folio.close.textContent = pending ? '取消取景' : '关闭镜头';
+    folio.mediaError.dataset.kind = state.cameraError ? 'error' : 'progress';
+    folio.mediaError.textContent = state.cameraError || (pending ? '等候摄像头授权' : ready ? '' : on ? '镜头开启中…' : '');
+    mirrorView?.setCamera(ready ? video : null,on || pending);
+  }
+
+  async function startCamera() {
+    if (!folio || document.hidden || state.cameraActive || state.cameraPending || state.loading || state.decoding) return;
     state.cameraError = '';
     state.error = '';
+    state.confirmAnalyze = false;
     if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
-      state.cameraError = '当前环境不支持摄像头实时取景（需 localhost 或 HTTPS），请改用「上传正面照」。';
+      state.cameraError = '摄像头需要本机或 HTTPS，请改用上传照片。';
       render();
       return;
     }
-
-    stopCamera();
-    var request = mediaEpoch;
+    if (folio.guide.open) folio.guide.open = false;
+    stopVoice();
+    var target = folio, video = target.video, request = ++mediaEpoch;
     state.cameraPending = true;
     render();
-    navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 720 } },
-      audio: false
-    }).then(function (stream) {
-      // 用户在异步授权期间可能已切走页面或切回上传模式
-      if (!activeMountEl || request !== mediaEpoch || state.captureMethod !== 'camera') {
-        var tracks = stream.getTracks();
-        for (var i = 0; i < tracks.length; i++) tracks[i].stop();
+    folio.stage.scrollIntoView({block:'nearest',behavior:'instant'});
+    try {
+      var stream = await navigator.mediaDevices.getUserMedia({
+        video:{facingMode:'user',width:{ideal:1280},height:{ideal:960},frameRate:{ideal:30}}, audio:false
+      });
+      if (folio !== target || document.hidden || request !== mediaEpoch) {
+        stream.getTracks().forEach(function (t) { t.stop(); });
         return;
       }
-      state.cameraPending = false;
+      var track = stream.getVideoTracks()[0];
       state.stream = stream;
-      state.cameraActive = true;
-      var track = stream.getVideoTracks && stream.getVideoTracks()[0];
-      if (track) track.addEventListener('ended', function () {
-        if (request !== mediaEpoch || !activeMountEl) return;
-        stopCamera();
-        state.cameraError = '镜头已断开，可重新取景或改用上传。';
-        render();
-      }, { once: true });
-      render();
-    }).catch(function (err) {
-      if (!activeMountEl || request !== mediaEpoch) return;
+      if (!track || track.readyState !== 'live') throw Error('video unavailable');
       state.cameraPending = false;
-      state.cameraActive = false;
-      state.cameraError = '无法开启摄像头：' + ((err && err.message) || '权限被拒绝或未检测到设备') + '，可改用「上传正面照片」。';
+      state.cameraActive = true;
+      track.addEventListener('ended',function () {
+        if (target !== folio || request !== mediaEpoch) return;
+        stopCamera();
+        state.cameraError = '镜头已断开，请重新取景或上传照片。';
+        render();
+      },{once:true});
+      video.srcObject = stream;
       render();
-    });
+      await video.play();
+      if (folio === target && request === mediaEpoch) syncMirror();
+    } catch (error) {
+      if (target !== folio || request !== mediaEpoch) return;
+      stopCamera();
+      state.cameraError = error?.name === 'NotAllowedError' ? '未授权摄像头，可点镜重试或上传照片。' : '镜头未能开启，可点镜重试或上传照片。';
+      render();
+    }
   }
 
   function captureSnapshotFromVideo() {
-    var videoEl = document.getElementById('faceLiveVideo');
+    if (!folio || !state.cameraActive || document.hidden) return;
+    var videoEl = folio.video;
     if (!videoEl || !videoEl.videoWidth || !videoEl.videoHeight) {
-      state.error = '摄像头尚未准备就绪，请稍候再试';
+      state.cameraError = '摄像头尚未准备就绪，请稍候再试。';
       render();
       return;
     }
     try {
-      var compressed = compressToJpegDataUrl(videoEl, videoEl.videoWidth, videoEl.videoHeight);
+      // The still uses the same square field of view, mirror orientation and circular boundary.
+      var span=Math.min(videoEl.videoWidth,videoEl.videoHeight), shotCanvas=document.createElement('canvas');
+      var n=Math.min(span,MAX_EDGE);shotCanvas.width=shotCanvas.height=n;
+      var field=shotCanvas.getContext('2d');
+      field.translate(n/2,n/2);field.scale(-1,1);
+      field.beginPath();field.arc(0,0,n*.498,0,Math.PI*2);field.clip();
+      field.drawImage(videoEl,(videoEl.videoWidth-span)/2,(videoEl.videoHeight-span)/2,span,span,-n/2,-n/2,n,n);
+      var compressed = compressToJpegDataUrl(shotCanvas,n,n);
       clearPhoto();
+      state.captureMethod = 'camera';
       state.imageDataUrl = compressed.dataUrl;
       state.mimeType = compressed.mimeType;
       state.bytes = compressed.bytes;
       state.error = '';
       stopCamera();
+      folio.take.open = true;
       render();
+      var shot = folio.take.querySelector('#facePreviewShot');
+      if (shot) {
+        shot.focus({preventScroll:true});
+        shot.scrollIntoView({block:'center',behavior:'instant'});
+      }
     } catch (err) {
-      state.error = (err && err.message) || '抓拍失败';
+      state.cameraError = '未能抓拍，请再试一次。';
       render();
     }
   }
@@ -216,7 +258,7 @@
   }
 
   function refreshStatus() {
-    if (!activeMountEl) return;
+    if (!activeMountEl || !folio || !folio.take.open) return;
     var id = ++statusEpoch;
     cancelAnalysis();
     state.statusInfo = null;
@@ -227,7 +269,7 @@
     }
     render();
     function settle(st) {
-      if (id !== statusEpoch || !activeMountEl) return;
+      if (id !== statusEpoch || !activeMountEl || !folio || !folio.take.open) return;
       state.statusInfo = st || {ready: false};
       updateStatus();
     }
@@ -235,6 +277,8 @@
   }
 
   function runAnalyze() {
+    if (!folio || !folio.take.open || !state.confirmAnalyze) return;
+    state.confirmAnalyze = false;
     if (!state.imageDataUrl) {
       state.error = state.captureMethod === 'camera'
         ? '请先在取景框点击「抓拍定帧」截取一张正面照'
@@ -264,7 +308,7 @@
       question: state.analyzedQuestion || undefined,
       genderHint: state.genderHint
     }).then(function (res) {
-      if (!activeMountEl || id !== analysisEpoch) return;
+      if (!activeMountEl || !folio || !folio.take.open || id !== analysisEpoch) return;
       state.loading = false;
       if (res && res.result && typeof res.result.isValidFace === 'boolean') {
         state.resultData = res;
@@ -278,147 +322,197 @@
         report.scrollIntoView({ block: 'start', behavior: 'instant' });
       }
     }).catch(function (err) {
-      if (!activeMountEl || id !== analysisEpoch) return;
+      if (!activeMountEl || !folio || !folio.take.open || id !== analysisEpoch) return;
       state.loading = false;
       state.error = (err && err.message) || '面相分析失败';
       render();
     });
   }
 
-  // The atlas is a location guide, never an inferred reading of the selected photo.
-  var selected = 0;
-  // Position of the feature, then the height of its margin label (560 × 430 folio).
+
+  // The optional historical guide is independent of any personal photo.
+  var selected = null, folio = null, voiceEpoch = 0, mirrorView = null, mirrorAbort = null;
   var parts = [
-    ['上停', '天庭', '发际至眉间，额部居中。', 'upper', 210, 137, 137],
-    ['中停', '眉眼鼻颧', '眉间至鼻底，横看两颧。', 'middle', 193, 217, 217],
-    ['下停', '人中口颔', '鼻底至颏下，含人中与口唇。', 'lower', 219, 297, 297],
-    ['耳', '采听官', '面颊两侧，循耳轮至耳垂。', '', 390, 221, 212],
-    ['眉', '保寿官', '眼眶上缘，分眉头、眉峰与眉尾。', '', 342, 174, 84],
-    ['眼', '监察官', '眉下两目，内眦至外眦。', '', 347, 204, 148],
-    ['鼻', '审辨官', '双目之间向下，循鼻梁至鼻翼。', '', 300, 252, 276],
-    ['口', '出纳官', '人中以下，含唇峰、唇线与两侧口角。', '', 307, 283, 340]
+    ['上停', '天庭', '从发际到眉间。在旧相书里，额头中部常称天庭。', 'upper'],
+    ['中停', '眉眼鼻颧', '从眉间到鼻底。眉、眼、鼻和颧部，都是这一段的观察位置。', 'middle'],
+    ['下停', '人中口颔', '从鼻底到下巴。先看鼻下的人中，再往下看口唇和下颏。', 'lower'],
+    ['耳', '采听官', '在面部两侧。沿外缘是耳轮，最下方柔软的一段叫耳垂。'],
+    ['眉', '保寿官', '内侧是眉头，最高处叫眉峰，外侧渐细处是眉尾。'],
+    ['眼', '监察官', '靠鼻的一角是内眼角，靠鬓角的是外眼角。'],
+    ['鼻', '审辨官', '两眼之间的鼻根，旧称山根。往下是鼻梁、鼻尖和两边的鼻翼。'],
+    ['口', '出纳官', '两唇相接处是唇线，两端是口角。上唇中央的弧形叫唇峰。']
   ];
 
-  // Painted separately from the guides so marks never enter the camera or photo.
-  function portrait() {
-    return `
-      <defs>
-        <linearGradient id="fa-wash" x2="0" y2="1">
-          <stop stop-color="var(--ws-gold)" stop-opacity=".13"/>
-          <stop offset="1" stop-color="var(--ws-gold)" stop-opacity="0"/>
-        </linearGradient>
-        <linearGradient id="fa-fade" x2="0" y2="1">
-          <stop offset=".86" stop-color="white"/><stop offset="1" stop-color="black"/>
-        </linearGradient>
-        <mask id="fa-crop"><rect width="560" height="430" fill="url(#fa-fade)"/></mask>
-      </defs>
-      <g fill="none" stroke="var(--ws-gold)" stroke-width=".9">
-        <circle cx="274" cy="226" r="177" opacity=".44" fill="url(#fa-wash)"/>
-        <path d="M132 118A179 179 0 0 1 416 118M409 345A179 179 0 0 1 140 345" opacity=".56"/>
-      </g>
-      <g mask="url(#fa-crop)" stroke-linecap="round" stroke-linejoin="round">
-        <!-- The rear knot, silk tie and the long fall of hair. -->
-        <g fill="var(--fa-hair)" stroke="var(--fa-contour)" stroke-width="1.25">
-          <path d="M224 75C200 53 211 26 236 17C248 11 256 13 266 9C287 1 324 15 335 34Q346 63 313 77Z"/>
-          <path d="M165 197C153 157 158 107 189 81C210 64 244 55 273 52C316 52 346 59 372 97C393 127 391 168 382 204C386 249 374 284 391 320C397 334 418 349 431 369L400 384L150 388L123 368C152 349 171 306 163 264Z"/>
-        </g>
-        <g fill="none" stroke="var(--fa-thread)" stroke-width="1.3">
-          <path d="M221 58Q202 28 259 15M226 52C214 29 256 13 278 12M230 48Q228 23 286 12M236 49Q238 22 294 14M243 43Q258 21 299 16M255 38Q305 8 327 40M266 34Q313 16 328 49M273 36Q311 26 325 52M292 38Q313 36 321 59M305 47L314 59"/>
-          <path d="M167 261C170 322 154 346 121 369M174 267C177 306 166 341 142 362M179 258Q188 317 158 360M184 270Q192 330 175 358M378 265C374 329 402 339 421 369M372 266C369 313 388 341 408 359M367 266Q360 310 389 349M361 269Q353 312 377 347"/>
-        </g>
-        <path d="M220 61Q259 28 321 52L326 65Q272 55 222 75Z" fill="var(--ws-paper)" stroke="var(--fa-contour)" stroke-width="1.4"/>
-        <path d="M221 65Q268 35 321 55M218 70Q269 40 326 61" fill="none" stroke="var(--ws-gold)" stroke-width="2"/>
-        <path d="M183 66L375 28L373 31L184 69Z" fill="var(--ws-gold)"/>
-        <path d="M182 68q-5-3-12 2q9 3 12-2Z" fill="var(--ws-cinnabar)" stroke="var(--ws-gold)"/>
-        <!-- Neck and crossed robe: the two folds meet off axis. -->
-        <path d="M219 278Q228 326 205 351L170 371L283 424L383 379L337 348Q319 315 329 277Z" fill="var(--ws-paper)" stroke="currentColor" stroke-width="2"/>
-        <path d="M222 287L325 296Q314 324 333 340Q307 317 264 349Q239 343 222 323Z" fill="currentColor" opacity=".08"/>
-        <path d="M226 308Q232 340 253 359M237 323L247 343M323 313Q315 349 288 370M318 327Q309 349 305 351" fill="none" stroke="currentColor" opacity=".36"/>
-        <path d="M38 428Q74 391 152 363L209 337C219 364 261 380 277 393Q295 376 337 336L387 364C422 382 461 388 507 428" fill="var(--ws-paper)" stroke="currentColor" stroke-width="1.7"/>
-        <path d="M172 363L201 345Q212 370 268 400L255 424Q211 407 172 363M318 416L367 372L395 380L358 423Z" fill="var(--ws-qimen-soft)"/>
-        <path d="M207 343C211 351 244 376 275 393L269 402Q208 365 207 343M335 338Q316 369 240 422C286 395 326 361 335 338Z" fill="currentColor"/>
-        <g stroke="currentColor" fill="none">
-          <path stroke-width="1.6" d="M198 346Q216 377 263 405M172 361Q192 389 235 418M347 344Q314 383 258 422M385 370Q344 400 311 425"/>
-          <path d="M193 348Q207 373 232 387M164 366Q188 396 221 414M354 350Q332 376 303 396M376 363Q334 402 301 422M366 358Q324 402 295 414M152 374L103 405M154 381Q127 394 119 406M390 375Q429 392 445 410M392 387L423 407M118 387L103 398" opacity=".62"/>
-        </g>
-        <!-- Frontispiece, in ink lines of varying weight. -->
-        <g fill="var(--ws-paper)" stroke="var(--fa-contour)" stroke-width="1.65">
-          <path d="M170 203C154 178 140 199 149 217C155 228 153 252 174 248L184 235M379 201C395 180 406 199 400 215C394 228 394 252 374 247L366 234"/>
-          <path d="M173 163C178 119 213 96 257 99Q288 102 308 97C363 102 383 150 377 201Q378 229 369 252C364 274 342 296 313 318Q294 334 275 335C255 335 244 327 229 316C195 289 179 269 175 242Q167 217 173 163Z"/>
-        </g>
-        <g fill="none" stroke="currentColor" stroke-width="1.2">
-          <path d="M167 209C154 189 147 206 156 218M160 204Q153 207 158 214L165 229L168 227M162 233Q164 242 170 240M381 209Q398 185 395 210L389 223M385 204Q395 201 385 221L382 230M380 236Q389 237 391 221" opacity=".8"/>
-          <path d="M192 262Q200 284 229 304M320 305Q351 282 357 261M186 227Q188 237 199 243M365 218Q362 230 354 239" opacity=".27"/>
-        </g>
-        <path fill="currentColor" opacity=".045" d="M171 178Q178 132 208 115C250 97 291 111 316 105Q372 111 377 182Q367 152 350 133Q320 107 257 113Q217 109 187 151L173 209Z"/>
-        <path fill="var(--fa-hair)" stroke="var(--fa-contour)" stroke-width="1.1" d="M174 221C164 192 148 124 182 93C213 60 252 54 290 53Q364 51 386 130L383 172L374 221L371 187C369 171 362 169 368 158Q364 141 347 130Q325 125 303 102C285 104 278 108 249 102C222 94 218 114 199 121Q180 130 180 156Q189 168 176 194Z"/>
-        <g fill="none" stroke="var(--fa-thread)" stroke-width="1.35">
-          <path d="M174 188C136 79 264 93 284 55M169 172C147 88 247 99 276 56M168 145C164 90 239 93 267 57M167 135Q171 104 215 89Q238 79 245 66M171 118Q177 98 204 88M175 156C171 111 240 104 269 79M175 146Q181 119 222 105M175 135Q182 119 204 111M177 163Q180 178 173 191"/>
-          <path d="M177 108C196 85 262 71 267 62M184 97Q205 78 239 71M193 84Q221 66 257 61M243 98Q285 86 294 57M249 98Q284 86 295 65M258 98Q283 91 292 79M269 100Q286 92 298 78M287 98L299 91"/>
-          <path d="M300 56Q307 90 348 107Q380 122 377 187M304 58Q317 86 357 108Q380 120 381 158M304 69Q321 98 345 109Q372 123 374 153M299 79Q309 106 344 116Q359 121 365 131M297 90Q313 111 348 124M310 60Q332 84 356 98Q377 109 379 121M319 62Q337 83 355 92M332 66Q355 90 366 96M376 159Q370 169 375 178"/>
-        </g>
-        <g fill="none" stroke="currentColor" opacity=".58" stroke-width=".95">
-          <path d="M156 168Q148 108 189 81M157 179Q148 144 154 118M379 104Q401 131 391 179M384 105Q407 136 392 186M172 217Q181 185 185 186M368 168Q371 202 375 205M196 127Q207 124 217 114M242 103L260 106M333 125Q349 132 354 138"/>
-        </g>
-        <!-- Brows, eyelids and pupils; no measurement grid crossing the gaze. -->
-        <g fill="currentColor">
-          <path opacity=".81" d="M190 179C209 163 224 169 248 174Q256 178 250 179C231 177 213 169 190 179Z"/>
-          <path opacity=".81" d="M297 176C323 170 343 163 359 179C340 169 320 177 306 179Q294 180 297 176Z"/>
-          <path fill="var(--fa-eye)" d="M199 201Q219 190 247 205Q218 212 199 201M302 205Q329 190 350 201Q332 212 302 205"/>
-          <path d="M195 199Q213 189 235 198L249 206Q218 193 195 199Z"/>
-          <path d="M300 206C318 193 331 190 355 199C330 194 316 200 300 206Z"/>
-          <path fill="var(--fa-pupil)" d="M213 195Q211 207 222 206Q231 206 230 198Q221 194 213 195M319 198Q318 208 328 206Q337 206 336 195Q326 195 319 198"/>
-          <circle cx="218.5" cy="198" r="1.75" fill="var(--fa-white)"/><circle cx="324" cy="199" r="1.75" fill="var(--fa-white)"/>
-        </g>
-        <g fill="none" stroke="currentColor">
-          <path d="M197 199C209 200 210 214 248 205M302 206Q334 212 347 200L354 198" stroke-width="1.2"/>
-          <path d="M194 174Q209 160 235 169M205 166L220 166M300 174Q324 165 338 165M350 171L358 177M202 192Q217 182 244 198M306 197Q333 182 346 191M210 209Q223 215 238 209M313 210Q331 213 338 209" opacity=".63"/>
-          <path d="M254 193C265 202 257 214 259 221M291 192Q285 199 289 217M290 225Q290 230 294 237M254 240C242 248 249 260 261 256Q269 257 273 260Q281 260 285 256C299 259 307 250 295 240" stroke-width="1.3"/>
-          <path d="M269 265L266 274M279 264L282 271M289 263Q292 270 298 272M262 263Q255 271 251 272M250 247L249 251M273 250Q278 251 284 248M260 305Q274 300 288 305" opacity=".49"/>
-        </g>
-        <path d="M254 254Q258 248 268 255Q263 254 254 254M282 255Q291 249 295 254Q288 254 282 255" fill="currentColor"/>
-        <path d="M238 283Q250 284 266 277Q274 280 281 277Q299 283 310 282Q279 311 238 283" fill="var(--ws-cinnabar)" opacity=".10"/>
-        <path d="M237 282C244 285 263 280 274 283Q292 280 312 282C307 283 292 284 282 285Q255 285 237 282Z" fill="currentColor"/>
-        <path d="M242 283C255 283 264 274 273 280C282 275 286 280 298 281M249 288Q273 302 298 288" fill="none" stroke="currentColor" stroke-width="1.05" opacity=".68"/>
-      </g>`;
+  function setVoiceState(status) {
+    if (!folio || !folio.speak.isConnected) return;
+    var labels = { loading:'取消加载', playing:'暂停讲解', paused:'继续讲解', stopped:'听讲解', ended:'重听讲解', unavailable:'重试讲解' };
+    folio.speak.dataset.voice = status;
+    folio.speakLabel.textContent = labels[status] || labels.stopped;
+    folio.voiceStatus.hidden = status !== 'unavailable';
+    folio.voiceStatus.textContent = status === 'unavailable' ? '暂时无法播放，文字仍可阅读。' : '';
   }
 
-  function atlas() {
-    var guides = parts.map(function (p, i) {
-      var path = i < 3
-        ? 'M84 ' + p[6] + 'H' + p[4] + 'M93 ' + (p[6]-35) + 'v70'
-        : 'M' + p[4] + ' ' + p[5] + 'L436 ' + p[6] + 'H488';
-      return '<g data-ink="' + i + '"><path d="' + path + '"/><circle cx="' + p[4] +
-        '" cy="' + p[5] + '" r="3.4"/></g>';
-    }).join('');
-    var labels = parts.map(function (p, i) {
-      return '<button type="button" class="fa-label" data-part="' + i + '" style="' +
-        (i < 3 ? 'left:0' : 'right:0') + ';top:' + p[6] / 4.3 + '%" aria-label="' +
-        p[0] + ' · ' + p[1] + '">' + p[0] + '</button>' +
-        '<button type="button" tabindex="-1" class="fa-point" data-part="' + i +
-        '" aria-label="' + p[0] + '" style="left:' + p[4] / 5.6 + '%;top:' + p[5] / 4.3 + '%"></button>';
-    }).join('');
-    return '<figure class="fa-plate"><figcaption>三停五官图</figcaption>' +
-      '<div class="fa-drawing"><svg viewBox="0 0 560 430" fill="none" aria-hidden="true">' +
-      portrait() + '<path d="M84 97H149M84 177H149M84 257H149M84 337H149" stroke="var(--ws-gold)" opacity=".55"/>' +
-      guides + '</svg>' + labels + '</div>' +
-      '<div class="fa-marginalia" aria-live="polite" aria-atomic="true"><strong></strong><span></span></div></figure>';
+  function stopVoice() {
+    voiceEpoch++;
+    if (ZQK.FaceVoice) ZQK.FaceVoice.stop();
+    setVoiceState('stopped');
+  }
+
+  function toggleVoice() {
+    if (!folio || !folio.guide.open || selected == null || !parts[selected]) return;
+    var speaker = ZQK.FaceVoice;
+    if (!speaker) { setVoiceState('unavailable'); return; }
+    switch (folio.speak.dataset.voice) {
+      case 'loading': stopVoice(); return;
+      case 'playing': speaker.pause(); return;
+      case 'paused': speaker.resume(); return;
+    }
+    var ticket = ++voiceEpoch, p = parts[selected];
+    setVoiceState('loading');
+    try {
+      var action = speaker.play({
+        id:selected, title:p[0], text:p[2],
+        onState:function (status) { if (ticket === voiceEpoch && folio) setVoiceState(status); }
+      });
+      if (action && typeof action.catch === 'function') {
+        action.catch(function () { if (ticket === voiceEpoch && folio) setVoiceState('unavailable'); });
+      }
+    } catch (_) {
+      if (ticket === voiceEpoch && folio) setVoiceState('unavailable');
+    }
+  }
+
+  function guideMarkup() {
+    var labels = parts.map(function (item, i) {
+      return '<button type="button" class="fa-label" data-lesson="' + i +
+        '" aria-pressed="false" aria-controls="faGuideNote">' + item[0] + '</button>';
+    });
+    return '<div class="fa-register" aria-label="相法图解目录" role="group">' +
+      '<div class="fa-markset fa-markset--stops" role="group" aria-label="三停"><span aria-hidden="true">三停</span>' + labels.slice(0,3).join('') + '</div>' +
+      '<div class="fa-markset fa-markset--officers" role="group" aria-label="五官"><span aria-hidden="true">五官</span>' + labels.slice(3).join('') + '</div></div>' +
+      '<div class="fa-tools">' +
+      '<details class="fa-taking fa-mirror-capture" id="faMirrorCapture"><summary><span>上传照片</span></summary><div class="fa-side"></div></details>' +
+      '<details class="fa-mirror-guide" id="faMirrorGuide"><summary><span>相法图解</span></summary>' +
+      '<div class="fa-mirror-guide__inside">' +
+      '<div class="fa-mirror-guide__note" id="faGuideNote" hidden>' +
+      '<p class="fa-mirror-guide__text" aria-live="polite" aria-atomic="true"><strong></strong><span></span></p>' +
+      '<button id="faSpeak" class="fa-speak" type="button" data-voice="stopped"><span aria-hidden="true" class="fa-speak-icon"></span><span class="fa-speak-label">听讲解</span></button>' +
+      '<small id="faVoiceStatus" role="status" hidden></small></div>' +
+      '<small class="fa-tradition">图解仅介绍传统术语，不用于判断性格、健康或命运。</small></div></details></div>';
+  }
+
+  function selectPart(i) {
+    if (!folio || !parts[i]) return;
+    if (selected !== i) stopVoice();
+    selected = i;
+    folio.note.hidden = false;
+    folio.note.querySelector('strong').textContent = parts[i][0] + ' · ' + parts[i][1];
+    folio.note.querySelector('.fa-mirror-guide__text span').textContent = parts[i][2];
+    folio.buttons.forEach(function (button) {
+      button.setAttribute('aria-pressed', String(+button.dataset.lesson === i));
+    });
+  }
+
+  function mountFolio() {
+    if (mirrorView && typeof mirrorView.destroy === 'function') mirrorView.destroy();
+    if (mirrorAbort) mirrorAbort.abort();
+    mirrorView = null;
+    mirrorAbort = new AbortController();
+    activeMountEl.innerHTML = '<section class="fa-sheet fa-mirror-page" aria-labelledby="faFolioTitle">' +
+      '<header class="fa-mirror-heading fa-heading"><div class="fa-title-row"><span class="fa-seal" aria-hidden="true">明鉴</span><h2 id="faFolioTitle">观面相法</h2></div></header>' +
+      '<div class="fa-mirror-stage" data-face-mirror-stage data-capture="rest">' +
+      '<video id="faceLiveVideo" autoplay playsinline muted aria-hidden="true" tabindex="-1" disablepictureinpicture></video>' +
+      '<button class="fa-mirror-touch" id="btnFaceMirrorCamera" type="button" aria-pressed="false" aria-label="点镜取像，开启摄像头"></button>' +
+      '<div class="fa-mirror-sill"><span class="fa-mirror-invitation" aria-hidden="true">点镜取像</span>' +
+      '<button type="button" id="btnFaceSnap" hidden disabled>抓拍</button><button type="button" id="btnFaceStopCam" hidden>关闭镜头</button>' +
+      '</div></div>' +
+      '<div class="fa-desk"><p role="status" class="fa-mirror-status fa-mirror-error"></p>' + guideMarkup() + '<p class="fa-promise">照片先在本机预览，确认后才发送。</p></div></section>';
+    var plate = activeMountEl.querySelector('.fa-mirror-page');
+    var speak = plate.querySelector('#faSpeak');
+    folio = {
+      plate:plate, take:plate.querySelector('#faMirrorCapture'),
+      guide:plate.querySelector('#faMirrorGuide'), note:plate.querySelector('#faGuideNote'),
+      speak:speak, speakLabel:speak.querySelector('.fa-speak-label'),
+      voiceStatus:plate.querySelector('#faVoiceStatus'),
+      buttons:plate.querySelectorAll('[data-lesson]')
+    };
+    var localFolio = folio;
+    var mirrorStage = plate.querySelector('[data-face-mirror-stage]');
+    Object.assign(folio,{stage:mirrorStage,camera:plate.querySelector('#btnFaceMirrorCamera'),video:plate.querySelector('#faceLiveVideo'),
+      snap:plate.querySelector('#btnFaceSnap'),close:plate.querySelector('#btnFaceStopCam'),
+      hint:plate.querySelector('.fa-mirror-invitation'),mediaError:plate.querySelector('.fa-mirror-error')});
+    function closeMirror() {
+      stopCamera();state.cameraError='';render();
+      folio.camera.focus({preventScroll:true});
+    }
+    folio.camera.addEventListener('click',function(){
+      if (state.cameraPending || state.cameraActive) closeMirror();
+      else startCamera();
+    });
+    folio.camera.addEventListener('keydown',function (e) {
+      // Holding an activation key must not repeatedly reopen or close the camera.
+      if (e.repeat && (e.key==='Enter'||e.key===' '))e.preventDefault();
+    });
+    folio.close.addEventListener('click',closeMirror);
+    folio.snap.addEventListener('click',captureSnapshotFromVideo);
+    folio.video.addEventListener('loadeddata',syncMirror);
+    if (ZQK.FaceMirror && typeof ZQK.FaceMirror.mount === 'function') {
+      try {
+        mirrorView = ZQK.FaceMirror.mount(mirrorStage, {signal:mirrorAbort.signal});
+      } catch (_) {}
+    }
+    folio.take.addEventListener('toggle', function () {
+      if (folio !== localFolio) return;
+      if (folio.take.open) {
+        if (folio.guide.open) folio.guide.open = false;
+        if (state.cameraActive || state.cameraPending) stopCamera();
+        refreshStatus();
+        if (state.captureMethod === 'camera' && state.imageDataUrl) return;
+        var desk = folio.take.closest('.fa-desk');
+        if (desk && matchMedia('(max-width:559px) and (min-height:550px)').matches) {
+          desk.scrollIntoView({block:'start', behavior:'instant'});
+        } else folio.take.scrollIntoView({block:'nearest', behavior:'instant'});
+      } else {
+        stopCamera();
+        clearPhoto();
+        state.question = '';
+        state.genderHint = 'unspecified';
+        statusEpoch++;
+        state.statusInfo = null;
+        cancelRequest('face_status');
+        folio.take.querySelector('.fa-side').replaceChildren();
+      }
+    });
+    folio.guide.addEventListener('toggle', function () {
+      if (folio !== localFolio) return;
+      if (!folio.guide.open) {
+        stopVoice();
+        folio.buttons.forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
+      } else {
+        if (state.cameraPending || state.cameraActive) { stopCamera(); render(); }
+        if (folio.take.open) {
+          // Do not discard a draft or a local photo in order to read a lesson.
+          if (!state.imageDataUrl && !state.decoding && !state.question && state.genderHint === 'unspecified') folio.take.open = false;
+        }
+        selectPart(selected == null ? 0 : selected);
+        folio.guide.scrollIntoView({block:'nearest', behavior:'instant'});
+      }
+    });
+    folio.buttons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        folio.guide.open = true;
+        selectPart(+button.dataset.lesson);
+        folio.guide.scrollIntoView({block:'nearest', behavior:'instant'});
+      });
+    });
+    speak.addEventListener('click', toggleVoice);
   }
 
   function reading(i) {
     var d=state.resultData, r=d && d.result, p=parts[i];
     if (!r || d.fallback || !r.isValidFace) return p[2];
     var o=i<3 ? (r.threeStops||{})[p[3]] : (r.fiveOfficers||[]).find(function(x){return String(x.name).includes(p[0]) || String(x.name).includes(p[1]);});
-    return o ? [o.scoreLabel || o.trait, o.observation || o.interpretation].filter(Boolean).join(' · ') : '本次未返回该部位观察。';
-  }
-  function selectPart(i) {
-    if (!activeMountEl || !parts[i]) return;
-    selected=i;
-    activeMountEl.querySelectorAll('[data-part]').forEach(function(el){el.setAttribute('aria-pressed',String(+el.dataset.part===i));});
-    activeMountEl.querySelectorAll('[data-ink]').forEach(function(el){el.classList.toggle('fa-picked',+el.dataset.ink===i);});
-    var note = activeMountEl.querySelector('.fa-marginalia');
-    note.querySelector('strong').textContent = parts[i][0] + ' · ' + parts[i][1];
-    note.querySelector('span').textContent = reading(i) || parts[i][2];
+    return o && o.observation ? o.observation : '本次未返回该部位的可见特征。';
   }
   function renderResultHtml() {
     var d = state.resultData;
@@ -439,8 +533,7 @@
       (d.fallback ? '未完成识别' : valid ? '本次观察' : '请重拍') + '</small></header>' +
       (d.fallback ? '<p role="alert">本次仅返回占位结果，未作为个人结论。' + escHtml(d.fallbackReason) + '</p>' : '') +
       (!d.fallback ? '<p' + (valid ? '' : ' role="alert"') + '>' + escHtml(r.qualityNote) + '</p>' : '') +
-      (valid ? '<h4>整体神气</h4><p>' + escHtml(r.overallImpression) + '</p>' +
-        observations + notes('核心要点', r.highlights) + notes('调适建议', r.suggestions) : '') +
+      (valid ? '<p>这里只列照片中可见部位，不从长相判断性格、健康或命运。</p>' + observations : '') +
       notes('注意', safe.warnings) +
       (d.safety ? '<p>' + escHtml(safe.disclaimer) + (safe.imageStored === false ? ' · 服务端不存图' : '') + '</p>' : '') +
       '<small>' + escHtml(d.model) + ' · ' + escHtml(meta.mimeType) + ' · ' + Math.ceil((meta.bytes || 0) / 1024) + ' KB</small>' +
@@ -448,73 +541,56 @@
         '<button class="ws-ghost-btn" id="btnFaceToGuide">带入右掌问策 →</button></footer>' : '') + '</article>';
   }
 
-  function captureField(cam, img) {
-    if (!cam) {
-      return '<label class="fa-file' + (img ? ' fa-replace' : '') + '">' +
-        '<input id="faceFileInput" type="file" accept="image/jpeg,image/png,image/webp" aria-label="上传正面照">' +
-        (!img ? '<svg aria-hidden="true" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="1.4">' +
-          '<path d="M3 15V5H14M30 5H41V15M3 29V39H14M30 39H41V29M22 29V13M15 20L22 13L29 20M13 31H31"/></svg>' : '') +
-        (state.decoding ? '<span role="status">正在处理照片…</span>' : img ? '更换照片' : '选择正面照<small>JPG · PNG · WEBP</small>') +
-        '</label>';
-    }
-    if (state.cameraPending) return '<button id="btnFaceStopCam">等待摄像头授权 · 取消</button>';
-    if (!state.cameraActive) return '<button id="btnFaceStartCam">' + (img ? '重新取景' : '开启摄像头') + '</button>';
-    return '<video id="faceLiveVideo" autoplay playsinline muted></video>' +
-      '<div class="fa-pair"><button id="btnFaceSnap" disabled>抓拍定帧</button><button id="btnFaceStopCam">关闭镜头</button></div>';
+  function captureField(img) {
+    return '<label class="fa-file' + (img ? ' fa-replace' : '') + '">' +
+      '<input id="faceFileInput" type="file" accept="image/jpeg,image/png,image/webp" aria-label="上传正面照">' +
+      (!img ? '<svg aria-hidden="true" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="1.4">' +
+        '<path d="M3 15V5H14M30 5H41V15M3 29V39H14M30 39H41V29M22 29V13M15 20L22 13L29 20M13 31H31"/></svg>' : '') +
+      (state.decoding ? '<span role="status">正在处理照片…</span>' : img ? '更换照片' : '选择正面照<small>JPG · PNG · WEBP</small>') +
+      '</label>';
   }
 
   function render() {
     if (!activeMountEl) return;
-    var cam = state.captureMethod === 'camera', img = state.imageDataUrl, st = state.statusInfo;
-    activeMountEl.innerHTML = '<section class="fa-sheet">' + atlas() +
-      '<div class="fa-side"><fieldset class="fa-collect" ' + (state.loading ? 'disabled' : '') + '>' +
-      '<legend>取像</legend><div class="fa-pair fa-modes">' +
-      '<button id="btnFaceModeUpload" aria-pressed="' + !cam + '">上传照片</button>' +
-      '<button id="btnFaceModeCamera" aria-pressed="' + cam + '">实时取景</button></div>' +
-      (img && !state.cameraActive ? '<div class="fa-preview"><img alt="待分析照片" src="' + img +
+    var img = state.imageDataUrl, st = state.statusInfo;
+    // Keep optional capture state separate from the decorative mirror and guide.
+    if (!folio || !folio.plate.isConnected) mountFolio();
+    syncMirror();
+    folio.take.querySelector('summary span').textContent=img ? '取像预览' : '上传照片';
+    if (!folio.take.open) return;
+    folio.take.querySelector('.fa-side').innerHTML =
+      '<fieldset class="fa-collect" ' + (state.loading ? 'disabled' : '') + '>' +
+      '<legend>本机照片预览</legend>' +
+      (img && !state.cameraActive ? '<div class="fa-preview" id="facePreviewShot" tabindex="-1"><img alt="' + (state.captureMethod === 'camera' ? '镜内抓拍，中心圆形视野' : '待分析照片') + '" src="' + img +
         '"><small>' + Math.ceil(state.bytes / 1024) + ' KB</small><button id="btnFaceClearImg">清除</button></div>' : '') +
-      captureField(cam, img) +
+      captureField(img) +
       '<div class="fa-pair fa-inputs"><select id="faceGenderHint" aria-label="称谓">' +
       '<option value="unspecified">称谓不限</option><option value="male">男</option><option value="female">女</option></select>' +
       '<input id="faceQuestionInput" maxlength="200" aria-label="关注点" placeholder="关注点（选填）" value="' + escHtml(state.question) + '"></div>' +
-      '<small class="fa-privacy" id="facePrivacy">请先取得本人授权。点击「开始相面」后，照片会发送给当前配置的视觉模型分析。</small>' +
+      '<small class="fa-privacy" id="facePrivacy">照片先在本机预览。请先取得本人同意；确认后才发送照片和选填内容给当前配置的视觉模型分析。</small>' +
       '<button id="btnFaceAnalyze" aria-describedby="facePrivacy faceService" ' + (!canAnalyze() ? 'disabled' : '') + '>' +
-      (state.loading ? '正在分析…' : '开始相面') + '</button>' +
-      (state.error || state.cameraError ? '<p role="alert">' + escHtml(state.error || state.cameraError) + '</p>' : '') +
+      (state.loading ? '正在分析…' : '准备分析') + '</button>' +
+      (state.confirmAnalyze && canAnalyze() ? '<section class="fa-mirror-confirm" role="group" aria-labelledby="faceConfirmTitle">' +
+        '<p tabindex="-1" id="faceConfirmTitle">将这张照片和所填内容发送给当前配置的视觉模型分析？</p>' +
+        '<div class="fa-pair"><button id="btnFaceCancelConfirm" type="button">先不发送</button><button id="btnFaceConfirmAnalyze" type="button">确认发送</button></div></section>' : '') +
+      (state.error ? '<p role="alert">' + escHtml(state.error) + '</p>' : '') +
       '<div class="fa-availability"><small class="fa-service" id="faceService" role="status">' + escHtml(statusText()) + '</small>' +
       '<button type="button" id="btnFaceRetry" ' + (!st || st.ready ? 'hidden' : '') + '>重试连接</button></div>' +
-      '</fieldset>' + renderResultHtml() + '</div></section>';
+      '</fieldset>' + renderResultHtml();
     activeMountEl.querySelector('#faceGenderHint').value = state.genderHint;
-    activeMountEl.querySelectorAll('[data-part]').forEach(function (el) {
-      el.addEventListener('click', function () { selectPart(+el.dataset.part); });
+    activeMountEl.querySelectorAll('.fa-notes [data-part]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        if (!folio) return;
+        folio.guide.open = true;
+        selectPart(+el.dataset.part);
+        folio.guide.querySelector('summary').focus({preventScroll:true});
+        folio.guide.scrollIntoView({block:'nearest', behavior:'instant'});
+      });
     });
-    selectPart(selected);
     bindEvents();
   }
 
   function bindEvents() {
-    var btnUpload = document.getElementById('btnFaceModeUpload');
-    if (btnUpload) {
-      btnUpload.addEventListener('click', function () {
-        if (state.captureMethod === 'upload') return;
-        stopCamera();
-        clearPhoto();
-        state.captureMethod = 'upload';
-        render();
-      });
-    }
-
-    var btnCam = document.getElementById('btnFaceModeCamera');
-    if (btnCam) {
-      btnCam.addEventListener('click', function () {
-        if (state.captureMethod === 'camera') return;
-        stopCamera();
-        clearPhoto();
-        state.captureMethod = 'camera';
-        render();
-      });
-    }
-
     var fileInput = document.getElementById('faceFileInput');
     if (fileInput) {
       fileInput.addEventListener('change', function (e) {
@@ -530,34 +606,20 @@
         state.decoding = true;
         render();
         loadFileAsDataUrl(file).then(function (compressed) {
-          if (!activeMountEl || ticket !== mediaEpoch) return;
+          if (!activeMountEl || !folio || !folio.take.open || ticket !== mediaEpoch) return;
           state.decoding = false;
           state.imageDataUrl = compressed.dataUrl;
           state.mimeType = compressed.mimeType;
           state.bytes = compressed.bytes;
           render();
         }).catch(function (err) {
-          if (!activeMountEl || ticket !== mediaEpoch) return;
+          if (!activeMountEl || !folio || !folio.take.open || ticket !== mediaEpoch) return;
           state.decoding = false;
           state.error = (err && err.message) || '图片处理失败';
           render();
         });
       });
     }
-
-    var btnStartCam = document.getElementById('btnFaceStartCam');
-    if (btnStartCam) btnStartCam.addEventListener('click', startCamera);
-
-    var btnStopCam = document.getElementById('btnFaceStopCam');
-    if (btnStopCam) {
-      btnStopCam.addEventListener('click', function () {
-        stopCamera();
-        render();
-      });
-    }
-
-    var btnSnap = document.getElementById('btnFaceSnap');
-    if (btnSnap) btnSnap.addEventListener('click', captureSnapshotFromVideo);
 
     var btnClear = document.getElementById('btnFaceClearImg');
     if (btnClear) {
@@ -584,7 +646,25 @@
 
     activeMountEl.querySelector('#btnFaceRetry').addEventListener('click', refreshStatus);
     var btnAnalyze = document.getElementById('btnFaceAnalyze');
-    if (btnAnalyze) btnAnalyze.addEventListener('click', runAnalyze);
+    if (btnAnalyze) btnAnalyze.addEventListener('click', function () {
+      if (!canAnalyze()) return;
+      state.confirmAnalyze = true;
+      render();
+      // The trigger key may still be repeating. Read the question first; never autofocus Send.
+      var confirm = activeMountEl.querySelector('#faceConfirmTitle');
+      if (confirm) {
+        confirm.focus({ preventScroll: true });
+        confirm.parentElement.scrollIntoView({ block:'center', behavior:'instant' });
+      }
+    });
+    var cancelConfirm = document.getElementById('btnFaceCancelConfirm');
+    if (cancelConfirm) cancelConfirm.addEventListener('click', function () {
+      state.confirmAnalyze = false;
+      render();
+      activeMountEl.querySelector('#btnFaceAnalyze').focus();
+    });
+    var sendConfirm = document.getElementById('btnFaceConfirmAnalyze');
+    if (sendConfirm) sendConfirm.addEventListener('click', runAnalyze);
 
     var faceBoxEl = document.getElementById('faceResultBox');
     var btnFaceFs = document.getElementById('btnFaceFullscreen');
@@ -608,34 +688,14 @@
     var btnGuide = document.getElementById('btnFaceToGuide');
     if (btnGuide && typeof activeOnBridge === 'function' && state.resultData && state.resultData.result) {
       btnGuide.addEventListener('click', function () {
-        var r = state.resultData.result;
-        var summary = [
-          '【面相观察背景】' + (r.overallImpression || ''),
-          state.analyzedQuestion ? '【当前问题】' + state.analyzedQuestion : '请结合上述面相气质与状态，为我梳理近期沟通与行动重心'
-        ].join('\n');
+        var summary = state.analyzedQuestion
+          ? '【当前问题】' + state.analyzedQuestion
+          : '请帮我梳理近期的沟通与行动重心。';
+        summary += '\n不根据照片或长相推断性格、健康或命运。';
         activeOnBridge(summary);
       });
     }
 
-    if (state.cameraActive && state.stream) {
-      var videoEl = document.getElementById('faceLiveVideo');
-      if (videoEl && videoEl.srcObject !== state.stream) {
-        var cameraTicket = mediaEpoch;
-        videoEl.addEventListener('loadeddata', function () {
-          if (activeMountEl && cameraTicket === mediaEpoch && videoEl.isConnected) {
-            activeMountEl.querySelector('#btnFaceSnap').disabled = false;
-          }
-        }, { once: true });
-        videoEl.srcObject = state.stream;
-        var playing = videoEl.play();
-        if (playing) playing.catch(function () {
-          if (cameraTicket !== mediaEpoch || !videoEl.isConnected) return;
-          stopCamera();
-          state.cameraError = '镜头预览失败，请重新取景或上传照片。';
-          render();
-        });
-      }
-    }
   }
 
   function mount(containerEl, opts) {
@@ -648,18 +708,30 @@
     activeOnBridge = (opts && typeof opts.onBridgeToGuide === 'function') ? opts.onBridgeToGuide : null;
     if (ZQK.State && ZQK.State.on) offConfig = ZQK.State.on('api:config', refreshStatus);
     document.addEventListener('visibilitychange', onVisibilityChange);
-    refreshStatus();
+    root.addEventListener('pagehide',onVisibilityChange);
+    render();
   }
 
   function unmount() {
     if (!activeMountEl) return;
+    stopVoice();
     stopCamera();
-    cancelAnalysis();
+    clearPhoto();
+    state.question = '';
+    state.genderHint = 'unspecified';
+    state.statusInfo = null;
     statusEpoch++;
     cancelRequest('face_status');
     if (offConfig) offConfig();
     offConfig = null;
     document.removeEventListener('visibilitychange', onVisibilityChange);
+    root.removeEventListener('pagehide',onVisibilityChange);
+    if (mirrorView && typeof mirrorView.destroy === 'function') mirrorView.destroy();
+    if (mirrorAbort) mirrorAbort.abort();
+    mirrorView = null;
+    mirrorAbort = null;
+    folio = null;
+    selected = null;
     activeMountEl = null;
     activeOnBridge = null;
   }

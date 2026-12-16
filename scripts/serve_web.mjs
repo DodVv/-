@@ -34,6 +34,7 @@ const MIME_MAP = {
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
   '.m4a': 'audio/mp4',
+  '.mp3': 'audio/mpeg',
 };
 
 function proxyRequest(req, res, targetOrigin) {

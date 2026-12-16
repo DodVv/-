@@ -1,0 +1,65 @@
+/* 右上山水用「纸上六爻」的宣纸、墨与朱印。保留本页轮盘和表单。 */
+.zw2-caption-surround {display:none;pointer-events:none;user-select:none}
+@media (min-width:1040px) and (min-height:570px) {
+  .zw2-caption-surround {
+    display:block;position:absolute;z-index:2;
+    top:max(66px,9dvh);right:0;width:min(42vw,72dvh,660px);
+    aspect-ratio:600/410;
+    color:#8a6838;--zw2-stick:#ad4238;--zw2-star-core:#faf6ec;
+    --zw2-atlas-label:#654e36;--zw2-verm:#ad4238;
+    background:url('../assets/title/ziwei-hills-day.webp') center/100% 100% no-repeat;
+  }
+  .zw2-embed .zw2-caption-surround {top:max(36px,5dvh)}
+  body[data-color-mode="night"] .zw2-caption-surround {
+    background-image:url('../assets/title/ziwei-hills-night.webp');
+    color:#e6c27a;--zw2-stick:#e6c27a;--zw2-star-core:#482c2c;
+    --zw2-atlas-label:#f0e4c8;--zw2-verm:#ad4238;
+  }
+  .zw2-caption-surround .zw2-gallery-sky {display:block;width:100%;height:auto}
+  .zw2-caption-surround .zw2-northern-labels {
+    fill:var(--zw2-atlas-label);font:clamp(13px,1.18vw,17px) var(--zw2-font-kai);letter-spacing:.06em;
+  }
+  .zw2-caption-surround .zw2-polar {fill:var(--zw2-stick)}
+  .zw2-caption-surround .zw2-seal {color:var(--zw2-verm)}
+  .zw2-caption-surround .zw2-seal text {fill:#faf6ec;font:15px var(--zw2-font-serif)}
+  body.zw2-has-output .zw2-caption-surround {visibility:hidden}
+}
+.zw2-artword {display:none;pointer-events:none}
+@media (min-width:1040px) and (min-height:570px) {
+  .zw2-artword {
+    display:block;position:absolute;z-index:3;
+    top:calc(max(66px,9dvh) + clamp(30px,4vw,68px));
+    right:clamp(24px,4vw,90px);width:min(27vw,45dvh,418px);height:auto;
+    color:#49382b;opacity:.94
+  }
+  .zw2-embed .zw2-artword {top:calc(max(36px,5dvh) + clamp(30px,4vw,68px))}
+  body[data-color-mode="night"] .zw2-artword {color:#f0e4c8}
+  body.zw2-has-output .zw2-artword {visibility:hidden}
+}
+
+/* The outlined Yuji wordmark carries the same ink as the folio, including the wick detail. */
+.zw2-artword {
+  fill:currentColor;
+  --zw2-brush-paper:#e9d9b7;
+  --zw2-brush-verm:#9c4532;
+  --zw2-brush-breath:#7c5538;
+}
+body[data-color-mode="night"] .zw2-artword {
+  --zw2-brush-paper:#352d29;
+  --zw2-brush-verm:#dd916d;
+  --zw2-brush-breath:#d2aa83;
+}
+.zw2-artword .zw2-brush-fiber {fill:none;stroke:var(--zw2-brush-paper);stroke-linecap:round}
+.zw2-artword .zw2-brush-tip {fill:none;stroke:var(--zw2-brush-verm);stroke-linecap:round}
+.zw2-artword .zw2-brush-dry {fill:var(--zw2-brush-breath)}
+.zw2-artword .zw2-brush-wick {opacity:0}
+@media (min-width:1040px) and (min-height:570px) and (prefers-reduced-motion:no-preference) {
+  .zw2-artword .zw2-brush-wick {animation:zw2CaptionInkWick 1.38s cubic-bezier(.18,.52,.34,1) .36s 1 both}
+}
+@keyframes zw2CaptionInkWick {
+  0% {opacity:0;transform:translate(-7px,2px)}
+  24% {opacity:.84}
+  46% {opacity:.99;transform:translate(0,0)}
+  76% {opacity:.38}
+  100% {opacity:0;transform:translate(11px,-3px)}
+}
