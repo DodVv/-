@@ -1,63 +1,184 @@
-.guide-dialogue {max-width:760px;margin:0 auto;display:grid;gap:14px;padding-bottom:28px}
-.guide-dialogue > button {justify-self:start}
-.dialogue-log {display:grid;gap:10px}
-.dialogue-log p,.dialogue-action {margin:0;padding:12px 16px;border:1px solid var(--ws-gold-line);border-radius:12px;background:var(--ws-paper-card);line-height:1.75;overflow-wrap:anywhere}
-.dialogue-log .dialogue-user {justify-self:end;max-width:90%;background:var(--ws-cinnabar-soft)}
-.dialogue-log .dialogue-assistant {justify-self:start;max-width:90%}
-.dialogue-form,.dialogue-choices {display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
-.dialogue-form textarea {flex:1 1 220px;min-width:0;padding:8px;color:var(--ws-ink);background:var(--ws-paper-card);border:1px solid var(--ws-gold-line);font:inherit;font-size:16px;border-radius:6px}
-.dialogue-form button,.dialogue-choices button {min-height:44px;white-space:normal;text-align:left}
-.dialogue-error {margin:0;color:var(--ws-cinnabar)}
-.dialogue-action > p {margin-block:8px}
-.dialogue-action form {margin-top:12px}
+/* 实时问策（对话式定策）· 沿用全站素宣白描语汇：
+   宣纸底纹、泥金细线、朱砂批注、楷/宋字形；只保留对话特有的左右对读与底部输入栏。
+   昼夜两套配色全部走 workspace.css 的 --ws-* 变量，这里不再自带色板。 */
 
-/* Chat chrome stays in place while only the menu and its labels move. */
+.guide-dialogue {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 8px;
+  font-family: var(--ws-font-serif);
+}
+.guide-dialogue > button { justify-self: start; }
+.guide-dialogue > h3 {
+  margin: 0;
+  font: 600 16px/1.5 var(--ws-font-kai);
+  letter-spacing: .14em;
+  color: var(--ws-cinnabar);
+}
+
+/* 卷首题签：说明这是实时追问，不与正文争夺注意力 */
+.dialogue-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding-bottom: 8px;
+  border-bottom: 0.85px dashed var(--ws-gold-line);
+}
+.dialogue-kicker {
+  font: 12.5px/1.4 var(--ws-font-kai);
+  letter-spacing: .2em;
+  color: var(--ws-cinnabar);
+}
+.dialogue-hint {
+  font: 12px/1.6 var(--ws-font-kai);
+  letter-spacing: .06em;
+  color: var(--ws-ink-muted);
+}
+
+/* 对读：问者居右（朱批底），答者居左（素笺底），书口宽度与其它卷一致 */
+.dialogue-log { display: grid; gap: 10px; }
+.dialogue-log p,
+.dialogue-action {
+  margin: 0;
+  padding: 11px 15px;
+  max-width: min(680px, 88%);
+  border: 0.85px solid var(--ws-gold-line);
+  border-radius: 3px;
+  background: var(--ws-paper-card);
+  color: var(--ws-ink);
+  font: 15px/1.8 var(--ws-font-serif);
+  overflow-wrap: anywhere;
+}
+.dialogue-log .dialogue-assistant { justify-self: start; }
+.dialogue-log .dialogue-user {
+  justify-self: end;
+  border-color: var(--ws-cinnabar-line);
+  background: var(--ws-cinnabar-soft);
+}
+.dialogue-log .dialogue-waiting { color: var(--ws-ink-muted); }
+
+/* 定下的行动：与右掌「下一步做什么」同一种朱砂重点框 */
+.dialogue-action {
+  max-width: none;
+  display: grid;
+  gap: 6px;
+  border: 1px solid var(--ws-cinnabar-line);
+  background: var(--ws-cinnabar-soft);
+}
+.dialogue-action > strong {
+  font: 600 15px/1.5 var(--ws-font-kai);
+  letter-spacing: .12em;
+  color: var(--ws-cinnabar);
+}
+.dialogue-action > p { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.75; }
+.dialogue-action form { margin-top: 12px; }
+
+.dialogue-choices { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.dialogue-error { margin: 0; color: var(--ws-cinnabar); font: 13px/1.6 var(--ws-font-kai); }
+
+/* 输入栏：与正文同一书口，不另起居中窄栏 */
+.dialogue-form { display: flex; flex-wrap: nowrap; gap: 8px; align-items: stretch; }
+.dialogue-form textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 46px;
+  max-height: 25vh;
+  padding: 10px 12px;
+  color: var(--ws-ink);
+  background: var(--ws-paper-card);
+  border: 0.85px solid var(--ws-gold-line);
+  border-radius: 3px;
+  font: 16px/1.6 var(--ws-font-serif);
+  resize: vertical;
+}
+.dialogue-send {
+  appearance: none;
+  cursor: pointer;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 0 20px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: var(--ws-cinnabar);
+  color: var(--ws-paper);
+  font: 17px/1 var(--ws-font-brush);
+  letter-spacing: .14em;
+  transition: background-color .2s ease, opacity .2s ease;
+}
+.dialogue-send:hover:not(:disabled) { background: color-mix(in srgb, var(--ws-cinnabar) 86%, var(--ws-ink)); }
+.dialogue-send:disabled { opacity: .45; cursor: not-allowed; }
+
+/* 卷内浮层与底部输入栏；侧栏滑出时只移动侧栏与卷目标签，正文仅退后不挪位。 */
 #viewStrategy.is-active {
   --guide-ease: cubic-bezier(.19,.72,.26,1);
   --guide-menu-width: min(305px, 78%);
   --guide-menu-inset: calc(var(--safe-top, 0px) + var(--topbar-h, 40px));
-  --guide-surface: #f5f6f8;
-  --guide-card: #fff;
-  --guide-own: #e5edf8;
-  --guide-blue: #2667ae;
-  --guide-line: #dbe0e7;
   touch-action: pan-y;
 }
-body[data-color-mode="night"] #viewStrategy.is-active {
-  --guide-surface: #191e29;
-  --guide-card: #252d3a;
-  --guide-own: #243c57;
-  --guide-blue: #417dbe;
-  --guide-line: #374153;
-}
-#viewStrategy.is-active .ws-backdrop { background: var(--guide-surface); }
 #viewStrategy.is-active .ws-cosmos-stage--mao { padding-bottom: var(--guide-keyboard,0px); }
-#viewStrategy.is-active .workspace-header { border-bottom: 1px solid var(--guide-line); }
-#viewStrategy.is-active .guide-menu-toggle { min-width: 44px; min-height: 44px; font: 20px/1 system-ui; }
-#viewStrategy.is-active .workspace-scroll { min-height: 0; padding-bottom: 12px; }
-#viewStrategy.is-active .guide-dialogue { font-family: system-ui,sans-serif; padding-block: 12px 22px; }
-#viewStrategy.is-active .dialogue-log p,
-#viewStrategy.is-active .dialogue-action { background: var(--guide-card); border-color: var(--guide-line); }
-#viewStrategy.is-active .dialogue-log .dialogue-user { background: var(--guide-own); border-color: transparent; }
-#viewStrategy.is-active .guide-composer {
+/* 标题只作朗读落点，程序化聚焦不再画黑框 */
+#viewStrategy.is-active .ws-heading:focus,
+#viewStrategy.is-active .ws-heading:focus-visible { outline: none; }
+#viewStrategy.is-active .guide-menu-toggle {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 3px;
+  font: 19px/1 var(--ws-font-kai);
+  color: var(--ws-ink-mid);
+}
+#viewStrategy.is-active .guide-menu-toggle:is(:hover,[aria-expanded="true"]) {
+  color: var(--ws-cinnabar);
+  border-color: var(--ws-cinnabar-line);
+  background: var(--ws-cinnabar-soft);
+}
+#viewStrategy.is-active .workspace-scroll { min-height: 0; padding-bottom: 16px; }
+#viewStrategy.is-active .dialogue-choices button {
+  min-height: 40px;
+  padding: 6px 14px;
+  font-size: 13.5px;
+  white-space: normal;
+  text-align: left;
+}
+#viewStrategy.is-active .dialogue-choices button:hover:not(:disabled) {
+  color: var(--ws-cinnabar);
+  border-color: var(--ws-cinnabar-line);
+  background: var(--ws-cinnabar-soft);
+}
+#viewStrategy .guide-composer {
   flex: 0 0 auto;
-  background: var(--guide-card);
-  border-top: 1px solid var(--guide-line);
-  padding: 8px max(12px,var(--safe-right,0px)) max(10px,var(--safe-bottom,0px)) max(12px,var(--safe-left,0px));
+  background: color-mix(in srgb, var(--ws-paper) 92%, transparent);
+  border-top: 0.85px solid var(--ws-gold-line);
+  padding: 8px var(--folio-inset, 24px) max(10px, var(--safe-bottom, 0px));
 }
 #viewStrategy .guide-composer[hidden] { display: none; }
-#viewStrategy .guide-composer .dialogue-form { max-width: 760px; flex-wrap: nowrap; margin: 0 auto; }
-#viewStrategy .guide-composer textarea {
-  flex: 1 1 auto;
-  max-height: 25vh;
-  min-height: 44px;
-  height: 48px;
-  resize: vertical;
-  border: 1px solid var(--guide-line);
-  font-family: system-ui,sans-serif;
+#viewStrategy .guide-composer .dialogue-form { margin: 0; }
+#viewStrategy .dialogue-composer-status {
+  margin: 0;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ws-ink-muted);
+  font: 13px/1.4 var(--ws-font-kai);
+  letter-spacing: .12em;
 }
-#viewStrategy .guide-composer .ws-primary-btn { flex: 0 0 auto; border-radius: 6px; background: var(--guide-blue); color: white; }
-#viewStrategy .dialogue-composer-status { margin: 0 auto; min-height: 48px; max-width: 760px; display: flex; align-items: center; }
+#viewStrategy .dialogue-composer-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ws-cinnabar);
+  opacity: .55;
+  animation: dialogue-pulse 1.2s ease-in-out infinite;
+}
+@keyframes dialogue-pulse { 50% { opacity: .15; transform: scale(.7); } }
+
 #viewStrategy .guide-drawer-layer {
   position: absolute;
   inset: var(--guide-menu-inset,40px) 0 var(--guide-keyboard,0px);
@@ -69,7 +190,7 @@ body[data-color-mode="night"] #viewStrategy.is-active {
   position: absolute;
   inset: 0;
   border: 0;
-  background: color-mix(in srgb,var(--guide-surface) 74%,transparent);
+  background: color-mix(in srgb, var(--ws-paper) 72%, transparent);
   opacity: 0;
   transition: opacity 340ms var(--guide-ease);
 }
@@ -81,8 +202,9 @@ body[data-color-mode="night"] #viewStrategy.is-active {
   height: 100%;
   padding: 16px 12px max(12px,var(--safe-bottom,0px));
   overflow-y: auto;
-  background: color-mix(in srgb,var(--guide-card) 92%,transparent);
-  border-right: 1px solid var(--guide-line);
+  background: var(--ws-paper);
+  border-right: 0.85px solid var(--ws-gold-line);
+  box-shadow: 10px 0 26px color-mix(in srgb, var(--ws-ink) 8%, transparent);
   transform: translateX(-100%);
   transition: transform 350ms var(--guide-ease);
 }
@@ -95,24 +217,38 @@ body[data-color-mode="night"] #viewStrategy.is-active {
   filter: blur(3px);
   transition: opacity 260ms ease, transform 350ms var(--guide-ease), filter 300ms ease;
 }
-#viewStrategy #rightWsNav button, #viewStrategy #guideNewDialogue {
-  border: none;
+#viewStrategy #rightWsNav button,
+#viewStrategy #guideNewDialogue {
+  border: 0;
   min-height: 46px;
-  border-radius: 8px;
-  padding: 10px 12px;
+  border-radius: 3px;
+  padding: 10px 14px;
   text-align: left;
-  color: var(--ws-ink);
+  color: var(--ws-ink-mid);
   background: transparent;
-  font: 15px/1.4 system-ui,sans-serif;
+  font: 15px/1.4 var(--ws-font-kai);
+  letter-spacing: .08em;
+  transition: color .2s ease, background-color .2s ease;
 }
-#viewStrategy #rightWsNav button:is(:hover,.is-active) { background: var(--guide-own); }
+#viewStrategy #rightWsNav button:is(:hover,.is-active) {
+  color: var(--ws-cinnabar);
+  background: var(--ws-cinnabar-soft);
+}
+#viewStrategy #rightWsNav button.is-active {
+  font-weight: 600;
+  box-shadow: inset 2px 0 var(--ws-cinnabar);
+}
 #viewStrategy #guideNewDialogue {
   margin-top: auto;
-  background: var(--guide-blue);
-  color: white;
+  text-align: center;
+  background: var(--ws-cinnabar);
+  color: var(--ws-paper);
+  font: 16px/1 var(--ws-font-brush);
+  letter-spacing: .14em;
   opacity: 0;
-  transition: opacity 180ms ease 105ms;
+  transition: opacity 180ms ease 105ms, background-color .2s ease;
 }
+#viewStrategy #guideNewDialogue:hover { background: color-mix(in srgb, var(--ws-cinnabar) 86%, var(--ws-ink)); }
 #viewStrategy :is(.workspace-header,.workspace-scroll,.guide-composer) {
   transition: opacity 280ms var(--guide-ease), filter 320ms var(--guide-ease);
 }
@@ -127,4 +263,5 @@ body[data-color-mode="night"] #viewStrategy.is-active {
 #viewStrategy.guide-drawer-open #guideNewDialogue { opacity: 1; transition-delay: 55ms; }
 @media (prefers-reduced-motion: reduce) {
   #viewStrategy :is(.workspace-header,.workspace-scroll,.guide-composer,.guide-drawer,.guide-drawer-scrim,#rightWsNav,#guideNewDialogue) { transition: none; }
+  #viewStrategy .dialogue-composer-status::before { animation: none; }
 }

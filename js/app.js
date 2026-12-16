@@ -275,6 +275,7 @@
     strategyUi.dialogueMessages = null;
     strategyUi.mainAction = '';
     strategyUi.localDetail = false;
+    strategyUi.detailOriginTab = null;
     strategyUi.loading = strategyUi.streaming = false;
   }
 
@@ -567,6 +568,7 @@
     if (nextView !== 'qimen') chartVisible = false;
     if (nextView === 'tarot' && document.body.classList.contains('is-immersive')) leaveImmersive();
     var seq = ++viewSwitchSeq;
+    if (nextView !== 'portal') hideBackExitHint();
     if (previousView === 'portal' && nextView !== 'portal') {
       if (Clench.isLocked()) Clench.resetSequence();
       portalReturnFocus = viewPortal.contains(document.activeElement) ? document.activeElement : null;
@@ -2418,6 +2420,27 @@
     updateLiuyaoPanelsInPlace();
   }
 
+  function resetLiuyaoRound() {
+    if (liuyaoUi.autoTimer) { clearTimeout(liuyaoUi.autoTimer); liuyaoUi.autoTimer = null; }
+    liuyaoUi.requestSeq += 1;
+    if (ApiClient && ApiClient.abortChannel) {
+      ApiClient.abortChannel('liuyao_divine');
+      ApiClient.abortChannel('liuyao_interpret');
+    }
+    liuyaoUi.autoRolling = false;
+    liuyaoUi.yaos = [];
+    liuyaoUi.result = null;
+    liuyaoUi.serverChart = null;
+    liuyaoUi.aiText = '';
+    liuyaoUi.aiError = '';
+    liuyaoUi.guideSeed = null;
+    liuyaoUi.fallbackReason = null;
+    liuyaoUi.loadingBackend = false;
+    liuyaoUi.sourceLabel = '本地六十四卦';
+    if (liuyaoUi.stage) liuyaoUi.stage.setSettled(null);
+    updateLiuyaoPanelsInPlace();
+  }
+
   function renderLiuyaoWorkspace() {
     destroyLiuyaoStage();
 
@@ -2460,24 +2483,7 @@
     if (btnReset) {
       btnReset.addEventListener('click', function () {
         if (Sound) Sound.paperFlip();
-        if (liuyaoUi.autoTimer) { clearTimeout(liuyaoUi.autoTimer); liuyaoUi.autoTimer = null; }
-        liuyaoUi.requestSeq += 1;
-        if (ApiClient && ApiClient.abortChannel) {
-          ApiClient.abortChannel('liuyao_divine');
-          ApiClient.abortChannel('liuyao_interpret');
-        }
-        liuyaoUi.autoRolling = false;
-        liuyaoUi.yaos = [];
-        liuyaoUi.result = null;
-        liuyaoUi.serverChart = null;
-        liuyaoUi.aiText = '';
-        liuyaoUi.aiError = '';
-        liuyaoUi.guideSeed = null;
-        liuyaoUi.fallbackReason = null;
-        liuyaoUi.loadingBackend = false;
-        liuyaoUi.sourceLabel = '本地六十四卦';
-        if (liuyaoUi.stage) liuyaoUi.stage.setSettled(null);
-        updateLiuyaoPanelsInPlace();
+        resetLiuyaoRound();
       });
     }
   }
@@ -2679,7 +2685,10 @@
 
   function openGuideDetailById(id, resume) {
     if (!ApiClient || !id) return;
+    // 记住从哪一卷进来的，安卓返回键据此退回原列表，而不是直接离开问策。
+    var originTab = strategyUi.tab === 'ask' ? null : strategyUi.tab;
     resetGuide();
+    strategyUi.detailOriginTab = originTab;
     var request = guideRequest;
     function reveal() {
       renderStrategyWorkspace();
@@ -4215,6 +4224,168 @@
 
     requestAnimationFrame(tick);
   }
+
+  // =========================================================================
+  // 安卓返回键 · 按页面栈逐层回退
+  // 原生壳 MainActivity 把系统返回键转发到 ZQK.Back.press()：
+  //   返回 true  → 本次返回已在应用内消化（回上一页或收起浮层）；
+  //   返回 false → 已在双掌首页，交给系统退到桌面。
+  // 层级顺序与界面一致：全屏精读 → 全局设置抽屉 → 沉浸 → 卷内浮层 → 卷内子页 → 首页。
+  // =========================================================================
+  function closeZiweiLayers() {
+    var doc = null;
+    try { doc = zwFrame && zwFrame.contentDocument; } catch (_) { doc = null; }
+    if (!doc) return false;
+    var reader = doc.getElementById('zw2ReaderOverlay');
+    var closeReader = doc.getElementById('zw2BtnCloseReader');
+    if (reader && !reader.hidden && closeReader) { closeReader.click(); return true; }
+    var sheet = doc.getElementById('zw2Sheet');
+    var closeSheet = doc.getElementById('zw2BtnCloseSheet');
+    if (sheet && sheet.classList.contains('is-open') && closeSheet) { closeSheet.click(); return true; }
+    return false;
+  }
+
+  function backInStrategy() {
+    if (ZQK.GuideDrawer && ZQK.GuideDrawer.isOpen()) { ZQK.GuideDrawer.close(); return true; }
+    if (strategyUi.tab !== 'ask') {
+      if (Sound) Sound.paperFlip();
+      strategyUi.tab = 'ask';
+      strategyUi.error = '';
+      renderStrategyWorkspace();
+      turnWorkspaceFolio(strategyMount);
+      return true;
+    }
+    // 定策详情 / 历史对话：先回原来的列表卷；没有来处就回到起策页。
+    if (strategyUi.guideId || strategyUi.localDetail) {
+      var origin = strategyUi.detailOriginTab;
+      if (origin === 'today' || origin === 'history') {
+        resetGuide();
+        strategyUi.tab = origin;
+        strategyUi.error = '';
+        strategyUi.classicGuide = false;
+        strategyUi.report = null;
+        strategyUi.aiText = '';
+        strategyUi.customQuery = '';
+        strategyUi.bridge = strategyUi.guideReference = null;
+        renderStrategyWorkspace();
+        turnWorkspaceFolio(strategyMount);
+        if (origin === 'today') loadTodayGuides(); else loadGuideHistory();
+        return true;
+      }
+      if (ZQK.GuideDialogue && !ZQK.GuideDialogue.reset()) return true; // 正在请求，稍后再退
+      resetGuide();
+      strategyUi.classicGuide = false;
+      strategyUi.report = null;
+      strategyUi.customQuery = '';
+      strategyUi.bridge = strategyUi.guideReference = null;
+      renderStrategyWorkspace();
+      turnWorkspaceFolio(strategyMount);
+      return true;
+    }
+    // 原版推演结果：退回起策输入，而不是直接离开整卷。
+    if (strategyUi.report) {
+      if (ZQK.GuideDialogue && !ZQK.GuideDialogue.reset()) return true;
+      resetGuide();
+      strategyUi.report = null;
+      strategyUi.aiText = '';
+      renderStrategyWorkspace();
+      turnWorkspaceFolio(strategyMount);
+      return true;
+    }
+    // 对话已定下行动：退回新一轮起策，而不是直接离开整卷。
+    if (ZQK.GuideDialogue && ZQK.GuideDialogue.isSettled && ZQK.GuideDialogue.isSettled()) {
+      if (!ZQK.GuideDialogue.reset()) return true;
+      renderStrategyWorkspace();
+      turnWorkspaceFolio(strategyMount);
+      return true;
+    }
+    return false;
+  }
+
+  function backInQimen() {
+    if (qimenUi.tab === 'liuyao') {
+      // 六爻：已摇过钱（起卦中或已成卦）先回起卦输入，再按才回紫微经折。
+      if (liuyaoUi.stage && liuyaoUi.stage.isBusy && liuyaoUi.stage.isBusy()) return true;
+      if (liuyaoUi.yaos.length || liuyaoUi.result) {
+        if (Sound) Sound.paperFlip();
+        resetLiuyaoRound();
+        return true;
+      }
+    }
+    if (qimenUi.tab === 'face' && ZQK.FacePanel && ZQK.FacePanel.back && ZQK.FacePanel.back()) return true;
+    if (qimenUi.tab !== 'ziwei') {
+      if (Sound) Sound.paperFlip();
+      destroyLiuyaoStage();
+      qimenUi.tab = 'ziwei';
+      qimenUi.route = null;
+      renderQimenWorkspace();
+      turnWorkspaceFolio(qimenMount);
+      return true;
+    }
+    // 紫微经折是内嵌卷：先让它收起自己的全屏精读 / 展卷，再退回双掌。
+    if (closeZiweiLayers()) return true;
+    return false;
+  }
+
+  // 首页「再按一次返回桌面」提示：第一次按返回只给素宣小笺提示，2 秒内再按才交系统退出。
+  var BACK_EXIT_WINDOW_MS = 2000;
+  var backExitArmedAt = 0;
+  var backExitHintTimer = 0;
+  function hideBackExitHint() {
+    if (backExitHintTimer) { clearTimeout(backExitHintTimer); backExitHintTimer = 0; }
+    backExitArmedAt = 0;
+    var hint = document.getElementById('backExitHint');
+    if (hint) hint.classList.remove('is-show');
+  }
+  function showBackExitHint() {
+    var hint = document.getElementById('backExitHint');
+    if (!hint) return;
+    hint.classList.add('is-show');
+    if (backExitHintTimer) clearTimeout(backExitHintTimer);
+    backExitHintTimer = setTimeout(function () {
+      backExitHintTimer = 0;
+      backExitArmedAt = 0;
+      hint.classList.remove('is-show');
+    }, BACK_EXIT_WINDOW_MS);
+  }
+
+  function pressBack() {
+    try {
+      if (activeReaderOverlay) { closeFullscreenReader(); return true; }
+      if (apiDrawer && apiDrawer.classList.contains('is-open')) { toggleApiDrawer(false); return true; }
+      if (document.body.classList.contains('is-immersive')) { leaveImmersive(); return true; }
+      var view = State.data.view;
+      if (view !== 'portal') hideBackExitHint();
+      // 卷内已无可退的子页/浮层时，回双掌首页（仍算应用内消化），首页才交系统退出。
+      if (view === 'strategy' && backInStrategy()) return true;
+      if (view === 'qimen' && backInQimen()) return true;
+      if (view === 'tarot' && ZQK.TarotPanel && ZQK.TarotPanel.back && ZQK.TarotPanel.back()) return true;
+      if (view !== 'portal') { releaseToHome(); return true; }
+      // 首页：开场卷还在播就先收卷，再按才进入退出确认。
+      var root = document.documentElement;
+      var introSkip = root.dataset.inkEntry ? document.getElementById('inkEntrySkip')
+        : root.dataset.csIntro ? document.getElementById('csSkip') : null;
+      if (introSkip) { introSkip.click(); return true; }
+      // 首页：第一次按返回给「再按一次返回桌面」提示，窗口期内再按才返回 false 让原生退出。
+      var now = Date.now();
+      if (backExitArmedAt && now - backExitArmedAt <= BACK_EXIT_WINDOW_MS) {
+        hideBackExitHint();
+        return false;
+      }
+      backExitArmedAt = now;
+      showBackExitHint();
+      return true;
+    } catch (err) {
+      if (window.console && console.error) console.error('[ZQK.Back]', err);
+      if (State.data.view !== 'portal') {
+        try { releaseToHome(); } catch (_) {}
+        return true;
+      }
+      return false;
+    }
+  }
+
+  ZQK.Back = { press: pressBack };
 
   routeLegacyEntry();
   requestAnimationFrame(tick);

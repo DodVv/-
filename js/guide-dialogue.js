@@ -17,7 +17,7 @@
       })));
       turn = data;
     } catch (error) {
-      failure = error.name==='TimeoutError' ? '这轮等待超时，可以重试。' : error.message || '这轮没能生成追问。';
+      failure = readableFailure(error);
     } finally {
       pending=false;
       if (mount.querySelector('.guide-dialogue')) {
@@ -25,6 +25,15 @@
         mount.querySelector('.dialogue-log > :last-child, .dialogue-retry')?.scrollIntoView({block:'nearest'});
       }
     }
+  }
+  // 后端/网络报错只说人话，不把状态码与原始 JSON 摆进对话卷。
+  function readableFailure(error) {
+    if (error && error.name === 'TimeoutError') return '这轮等待超时，可以重试。';
+    const message = (error && error.message) || '';
+    if (/接口返回\s*\d{3}|Failed to fetch|NetworkError|Load failed/i.test(message)) {
+      return '后端这会儿没接上，这一轮没能生成追问，可以重试。';
+    }
+    return message || '这轮没能生成追问。';
   }
   function el(tag, text, className) {
     const node = document.createElement(tag);
@@ -51,8 +60,10 @@
     composer.hidden = true;
     const panel = el('section', '', 'guide-dialogue mao-paper-stage');
     mount.replaceChildren(panel);
-    panel.append(el('small', '引导问策 · DeepSeek 本地试版'));
-    if (!state.topic) panel.append(el('small', '发送后，对话会交给 DeepSeek 生成下一问。'));
+    const head = el('header', '', 'dialogue-head');
+    head.append(el('span', '引导问策 · DeepSeek 本地试版', 'dialogue-kicker'));
+    if (!state.topic) head.append(el('span', '发送后，对话会交给 DeepSeek 生成下一问。', 'dialogue-hint'));
+    panel.append(head);
     const log = el('div', '', 'dialogue-log');
     log.setAttribute('role', 'log');
     for (const [speaker, line] of state.messages) log.append(el('p', line, 'dialogue-' + speaker));
@@ -99,7 +110,7 @@
       input.setAttribute('aria-label',state.topic?'自己的回答':'说说你的处境');
       input.placeholder=turn?.action?'也可以说说这一步哪里不合适':'也可以用自己的话说';
       input.value=!state.topic?initialTopic||'':'';
-      form.append(input,el('button','发送','ws-primary-btn ws-primary-btn--mao'));
+      form.append(input, el('button', '发送', 'dialogue-send'));
       form.addEventListener('submit',event=>{event.preventDefault();answer(input.value);});
       composer.append(form);
       composer.hidden = false;
@@ -140,5 +151,5 @@
     Object.assign(state,{topic:'',focus:'',detail:'',actionDraft:'',action:'',adopted:false,review:'',messages:[]});
     return true;
   }
-  window.ZQK.GuideDialogue = {render,reset};
+  window.ZQK.GuideDialogue = {render,reset,isSettled:()=>!!state.action};
 })();

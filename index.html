@@ -58,7 +58,7 @@
   </style>
   <link rel="stylesheet" href="css/base.css?v=20261212fusion1" />
   <link rel="stylesheet" href="css/v1-jinshi.css?v=20261212b" />
-  <link rel="stylesheet" href="css/workspace.css?v=20261214focus" />
+  <link rel="stylesheet" href="css/workspace.css?v=20261216-backexit" />
   <link rel="stylesheet" href="css/tarot-arcane.css?v=122" />
   <link rel="stylesheet" href="css/face-atlas.css?v=20261216-mirror05">
   <link rel="stylesheet" href="css/face-mirror-stage.css?v=20261216-mirror05">
@@ -67,7 +67,7 @@
   <link rel="stylesheet" href="css/folio-edition.css?v=20261214focus" />
   <link rel="stylesheet" href="css/liuyao-folio.css?v=20261215-uireview" />
   <link rel="stylesheet" href="css/splash-intro.css?v=20261214desktop1" />
-  <link rel="stylesheet" href="css/guide-dialogue.css?v=drawer1" />
+  <link rel="stylesheet" href="css/guide-dialogue.css?v=drawer2" />
 </head>
 <body data-theme="v1" data-color-mode="day" data-viewport="wide" data-compass-style="ascii">
 
@@ -376,6 +376,9 @@
     </main>
   </div>
 
+  <!-- 首页返回提示：再按一次返回桌面 -->
+  <div class="back-exit-hint" id="backExitHint" role="status" aria-live="polite">再按一次返回桌面</div>
+
   <!-- 后端接口联调与配置侧滑抽屉 -->
   <div class="api-drawer-backdrop" id="apiBackdrop"></div>
   <aside class="api-drawer" id="apiDrawer" aria-label="后端接口接入配置">
@@ -461,9 +464,9 @@
   <script defer src="js/core/apiClient.js?v=20261216-chatdrawer"></script>
   <script defer src="js/core/faceMirror.js?v=20261216-mirror05"></script>
   <script defer src="js/core/faceVoice.js?v=20261216-mirror05"></script>
-  <script defer src="js/core/facePanel.js?v=20261216-mirror05"></script>
+  <script defer src="js/core/facePanel.js?v=20261216-back2"></script>
   <script defer src="js/core/tarotOrb3d.js?v=122"></script>
-  <script defer src="js/core/tarotPanel.js?v=124"></script>
+  <script defer src="js/core/tarotPanel.js?v=20261216-back2"></script>
   <script defer src="js/core/clenchController.js?v=20261212b"></script>
   <script defer src="js/v1/fontsV1.js?v=107"></script>
   <script defer src="js/v1/handTrack.js?v=107"></script>
@@ -472,9 +475,9 @@
   <script defer src="js/v1/handArtV1.js?v=20261215-homeclean"></script>
   <script defer src="js/core/nextStep.js"></script>
   <script defer src="js/core/liuyaoFolio.js?v=20261215-uireview"></script>
-  <script defer src="js/guide-dialogue.js?v=drawer1"></script>
-  <script defer src="js/guide-drawer.js"></script>
-  <script defer src="js/app.js?v=20261216-chatdrawer"></script>
+  <script defer src="js/guide-dialogue.js?v=drawer2"></script>
+  <script defer src="js/guide-drawer.js?v=drawer2"></script>
+  <script defer src="js/app.js?v=20261216-back2"></script>
   <script defer src="js/v1/compassStyle.js?v=20261213default"></script>
   <script defer src="js/v1/inkDawn.js?v=20261214semicolon"></script>
   <script defer src="js/v1/citySwordEntry.js?v=20261215-homeclean"></script>

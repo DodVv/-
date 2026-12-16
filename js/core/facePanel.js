@@ -736,8 +736,43 @@
     activeOnBridge = null;
   }
 
+  // 返回键逐层回退：分析中 → 取消分析；出结果 → 回取像预览；确认弹层 → 收起；取景/相法图解/取像面板 → 逐层收起。
+  function goBack() {
+    if (!activeMountEl || !folio) return false;
+    if (state.loading) {
+      cancelAnalysis();
+      state.loading = false;
+      state.error = '';
+      render();
+      return true;
+    }
+    if (state.resultData) {
+      state.resultData = null;
+      state.analyzedQuestion = '';
+      state.confirmAnalyze = false;
+      render();
+      return true;
+    }
+    if (state.confirmAnalyze) {
+      state.confirmAnalyze = false;
+      render();
+      return true;
+    }
+    if (state.cameraActive || state.cameraPending) {
+      stopCamera();
+      state.cameraError = '';
+      render();
+      return true;
+    }
+    if (state.decoding) return true; // 照片还在本机处理，这一下先消化
+    if (folio.guide.open) { folio.guide.open = false; return true; }
+    if (folio.take.open) { folio.take.open = false; return true; }
+    return false;
+  }
+
   ZQK.FacePanel = {
     mount: mount,
-    unmount: unmount
+    unmount: unmount,
+    back: goBack
   };
 })(typeof window !== 'undefined' ? window : globalThis);

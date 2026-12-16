@@ -1004,8 +1004,30 @@
     activeOnBridge = null;
   }
 
+  // 返回键逐层回退：抽牌/解读请求中先消化；已抽牌 → 回牌阵选择；星环已唤醒 → 先收星环。
+  function goBack() {
+    if (!activeMountEl) return false;
+    if (state.loadingDraw || state.loadingInterpret) return true;
+    if (state.reading || state.interpretResult) {
+      state.reading = null;
+      state.revealed = {};
+      state.interpretResult = null;
+      state.error = '';
+      orbAnim.awake = false;
+      renderBoardOnly(false);
+      return true;
+    }
+    if (orbAnim.awake) {
+      orbAnim.awake = false;
+      updateOrbHud();
+      return true;
+    }
+    return false;
+  }
+
   ZQK.TarotPanel = {
     mount: mount,
-    unmount: unmount
+    unmount: unmount,
+    back: goBack
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -50,5 +50,5 @@
   }
   window.visualViewport?.addEventListener('resize',fitKeyboard);
   window.visualViewport?.addEventListener('scroll',fitKeyboard);
-  window.ZQK.GuideDrawer={close:()=>show(false)};
+  window.ZQK.GuideDrawer={close:()=>show(false),isOpen:()=>!layer.inert};
 })();

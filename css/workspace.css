@@ -2749,3 +2749,33 @@ body:where(:not(.is-tarot-view)).is-mobile-landscape #viewQimen.is-ziwei-v2-full
 .next-step p { margin:6px 0; white-space:pre-wrap; }
 .next-step textarea { margin:6px 0; width:100%; min-height:70px; font:inherit; }
 .next-step button { margin-top:6px; min-height:38px; }
+
+/* 首页返回键 · 「再按一次返回桌面」素宣小笺提示：宣纸底、泥金细边、楷体 */
+.back-exit-hint {
+  position: fixed;
+  left: 50%;
+  bottom: max(28px, calc(env(safe-area-inset-bottom) + 20px));
+  z-index: 9400;
+  max-width: calc(100vw - 40px);
+  padding: 9px 20px 10px;
+  border: 0.9px solid var(--ws-gold-line);
+  border-left: 2px solid var(--ws-cinnabar);
+  border-radius: 3px;
+  background: var(--ws-paper-card);
+  color: var(--ws-ink-mid);
+  font: 15px/1.4 var(--ws-font-kai);
+  letter-spacing: .1em;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(38, 35, 31, 0.12);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 8px);
+  transition: opacity .18s ease, transform .18s ease;
+}
+.back-exit-hint.is-show { opacity: 1; transform: translate(-50%, 0); }
+.back-exit-hint:empty { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .back-exit-hint { transition: none; }
+}
