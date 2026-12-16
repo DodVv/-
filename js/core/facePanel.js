@@ -139,14 +139,32 @@
     });
   }
 
+  // OTA can replace the web bundle, not the Info.plist of installed iOS shells.
+  // Official legacy iOS releases have no camera usage description. Keep those shells
+  // in file-picking mode instead of requesting camera permission at all.
+  function iosNativePhotoOnly() {
+    return root.location.protocol === 'capacitor:' ||
+      (root.Capacitor?.isNativePlatform?.() === true && root.Capacitor?.getPlatform?.() === 'ios');
+  }
+
+  function openIosPhotoUpload() {
+    if (!folio) return;
+    state.cameraError = '此 iPhone 安装包不支持实时镜头。请先把已有照片储存到「文件」，再选取。';
+    folio.take.open = true;
+    render();
+    folio.take.querySelector('summary')?.focus({preventScroll:true});
+    folio.take.scrollIntoView({block:'nearest',behavior:'instant'});
+  }
+
   function syncMirror() {
     if (!folio) return;
     var pending = state.cameraPending, on = state.cameraActive, video = folio.video;
     var ready = on && video.readyState >= 2;
     folio.stage.dataset.capture = on ? 'live' : pending ? 'permission' : 'rest';
     folio.camera.setAttribute('aria-pressed', String(on || pending));
-    folio.camera.setAttribute('aria-label', on ? '关闭镜头' : pending ? '取消摄像头取景' : '点镜取像，开启摄像头');
-    folio.hint.textContent = on || pending ? '' : '点镜取像';
+    var photoOnly=iosNativePhotoOnly();
+    folio.camera.setAttribute('aria-label', photoOnly ? '从文件选择已有照片' : on ? '关闭镜头' : pending ? '取消摄像头取景' : '点镜取像，开启摄像头');
+    folio.hint.textContent = on || pending ? '' : photoOnly ? '点镜从文件选照片' : '点镜取像';
     folio.snap.hidden = !(pending || on);
     folio.snap.disabled = !ready;
     folio.close.hidden = !(pending || on);
@@ -158,6 +176,7 @@
 
   async function startCamera() {
     if (!folio || document.hidden || state.cameraActive || state.cameraPending || state.loading || state.decoding) return;
+    if (iosNativePhotoOnly()) { openIosPhotoUpload(); return; }
     state.cameraError = '';
     state.error = '';
     state.confirmAnalyze = false;
@@ -541,12 +560,26 @@
         '<button class="ws-ghost-btn" id="btnFaceToGuide">带入右掌问策 →</button></footer>' : '') + '</article>';
   }
 
+  async function iosDocumentPhoto(file) {
+    if (file.size > 24 * 1024 * 1024) throw new Error('请在「文件」选择一张不超过 24 MB 的图片。');
+    // A generic document picker avoids WebKit's native camera-bearing image menu.
+    // The picker may return an empty or generic MIME type, so inspect the local header first.
+    var bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+    function at(offset, signature) { return signature.every(function (code, i) { return bytes[offset+i] === code; }); }
+    var kind = at(0,[255,216,255]) ? 'image/jpeg' :
+      at(0,[137,80,78,71,13,10,26,10]) ? 'image/png' :
+      (at(0,[82,73,70,70]) && at(8,[87,69,66,80])) ? 'image/webp' : '';
+    if (!kind) throw new Error('请从「文件」选择 JPG、PNG 或 WEBP 格式照片。');
+    return file.slice(0,file.size,kind);
+  }
+
   function captureField(img) {
+    var filesOnly = iosNativePhotoOnly();
     return '<label class="fa-file' + (img ? ' fa-replace' : '') + '">' +
-      '<input id="faceFileInput" type="file" accept="image/jpeg,image/png,image/webp" aria-label="上传正面照">' +
+      '<input id="faceFileInput" type="file" accept="' + (filesOnly ? 'application/octet-stream' : 'image/jpeg,image/png,image/webp') + '" aria-label="' + (filesOnly ? '从文件选正面照' : '上传正面照') + '">' +
       (!img ? '<svg aria-hidden="true" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="1.4">' +
         '<path d="M3 15V5H14M30 5H41V15M3 29V39H14M30 39H41V29M22 29V13M15 20L22 13L29 20M13 31H31"/></svg>' : '') +
-      (state.decoding ? '<span role="status">正在处理照片…</span>' : img ? '更换照片' : '选择正面照<small>JPG · PNG · WEBP</small>') +
+      (state.decoding ? '<span role="status">正在处理照片…</span>' : img ? '更换照片' : (filesOnly ? '从文件选择' : '选择正面照') + '<small>JPG · PNG · WEBP</small>') +
       '</label>';
   }
 
@@ -598,14 +631,19 @@
         if (!file) return;
         clearPhoto();
         var ticket = ++mediaEpoch;
-        if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) {
+        var filesOnly = iosNativePhotoOnly();
+        if (!filesOnly && !/^image\/(jpeg|png|webp)$/i.test(file.type)) {
           state.error = '请上传 JPG、PNG 或 WEBP 格式照片。';
           render();
           return;
         }
         state.decoding = true;
         render();
-        loadFileAsDataUrl(file).then(function (compressed) {
+        Promise.resolve(filesOnly ? iosDocumentPhoto(file) : file).then(function (imageFile) {
+          if (!activeMountEl || !folio || !folio.take.open || ticket !== mediaEpoch) return null;
+          return loadFileAsDataUrl(imageFile);
+        }).then(function (compressed) {
+          if (!compressed) return;
           if (!activeMountEl || !folio || !folio.take.open || ticket !== mediaEpoch) return;
           state.decoding = false;
           state.imageDataUrl = compressed.dataUrl;
