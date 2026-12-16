@@ -88,7 +88,8 @@
   }
 
   function onVisibilityChange(event) {
-    var hidden = document.hidden || (event && event.type === 'pagehide');
+    var hidden = document.hidden || (event &&
+      (event.type === 'pagehide' || event.type === 'zqk-native-camera-background'));
     if (hidden) stopVoice();
     if (hidden && (state.cameraActive || state.cameraPending)) {
       stopCamera();
@@ -142,9 +143,18 @@
   // OTA can replace the web bundle, not the Info.plist of installed iOS shells.
   // Official legacy iOS releases have no camera usage description. Keep those shells
   // in file-picking mode instead of requesting camera permission at all.
-  function iosNativePhotoOnly() {
+  function isNativeIOS() {
+    var bridge = root.Capacitor;
     return root.location.protocol === 'capacitor:' ||
-      (root.Capacitor?.isNativePlatform?.() === true && root.Capacitor?.getPlatform?.() === 'ios');
+      (bridge?.isNativePlatform?.() === true && bridge?.getPlatform?.() === 'ios');
+  }
+
+  function iosNativePhotoOnly() {
+    if (!isNativeIOS()) return false;
+    var bridge = root.Capacitor;
+    // This plugin is registered by the native controller, never by OTA or web settings.
+    return bridge?.isPluginAvailable?.('SuanleNativeCamera') !== true ||
+      typeof navigator.mediaDevices?.getUserMedia !== 'function';
   }
 
   function openIosPhotoUpload() {
@@ -217,7 +227,13 @@
     } catch (error) {
       if (target !== folio || request !== mediaEpoch) return;
       stopCamera();
-      state.cameraError = error?.name === 'NotAllowedError' ? '未授权摄像头，可点镜重试或上传照片。' : '镜头未能开启，可点镜重试或上传照片。';
+      if (error?.name === 'NotAllowedError') {
+        state.cameraError = isNativeIOS()
+          ? '相机未授权，请在 iPhone「设置 → 掌中乾坤」开启相机，或上传照片。'
+          : '未授权摄像头，可点镜重试或上传照片。';
+      } else {
+        state.cameraError = '镜头未能开启，可点镜重试或上传照片。';
+      }
       render();
     }
   }
@@ -576,7 +592,7 @@
   function captureField(img) {
     var filesOnly = iosNativePhotoOnly();
     return '<label class="fa-file' + (img ? ' fa-replace' : '') + '">' +
-      '<input id="faceFileInput" type="file" accept="' + (filesOnly ? 'application/octet-stream' : 'image/jpeg,image/png,image/webp') + '" aria-label="' + (filesOnly ? '从文件选正面照' : '上传正面照') + '">' +
+      '<input id="faceFileInput" type="file" accept="' + (filesOnly ? 'application/octet-stream,text/plain' : 'image/jpeg,image/png,image/webp') + '" aria-label="' + (filesOnly ? '从文件选正面照' : '上传正面照') + '">' +
       (!img ? '<svg aria-hidden="true" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="1.4">' +
         '<path d="M3 15V5H14M30 5H41V15M3 29V39H14M30 39H41V29M22 29V13M15 20L22 13L29 20M13 31H31"/></svg>' : '') +
       (state.decoding ? '<span role="status">正在处理照片…</span>' : img ? '更换照片' : (filesOnly ? '从文件选择' : '选择正面照') + '<small>JPG · PNG · WEBP</small>') +
@@ -747,6 +763,7 @@
     if (ZQK.State && ZQK.State.on) offConfig = ZQK.State.on('api:config', refreshStatus);
     document.addEventListener('visibilitychange', onVisibilityChange);
     root.addEventListener('pagehide',onVisibilityChange);
+    root.addEventListener('zqk-native-camera-background',onVisibilityChange);
     render();
   }
 
@@ -764,6 +781,7 @@
     offConfig = null;
     document.removeEventListener('visibilitychange', onVisibilityChange);
     root.removeEventListener('pagehide',onVisibilityChange);
+    root.removeEventListener('zqk-native-camera-background',onVisibilityChange);
     if (mirrorView && typeof mirrorView.destroy === 'function') mirrorView.destroy();
     if (mirrorAbort) mirrorAbort.abort();
     mirrorView = null;

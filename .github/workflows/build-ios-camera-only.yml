@@ -1,0 +1,97 @@
+name: Build Suanle iPhone camera IPA
+on:
+  push:
+    branches: [release/ios-camera-1.0.22]
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build the embedded web app
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build:vendor
+          npm run build:web
+          npx --no-install cap sync ios
+
+      - name: Compile iPhone device binary (no signing credentials)
+        run: |
+          set -euo pipefail
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/iphone-build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES build
+
+      - name: Validate and package IPA
+        run: |
+          set -euo pipefail
+          artifact="$RUNNER_TEMP/camera-ipa"
+          app="$RUNNER_TEMP/iphone-build/Build/Products/Release-iphoneos/App.app"
+          mkdir -p "$artifact" "$RUNNER_TEMP/camera-package/Payload"
+          test -x "$app/App"
+          lipo -verify_arch arm64 "$app/App"
+          xcrun vtool -show-build "$app/App" > "$RUNNER_TEMP/camera-platform.txt"
+          grep -Eq 'platform[[:space:]]+IOS([[:space:]]|$)' "$RUNNER_TEMP/camera-platform.txt"
+          for asset in index.html js/core/facePanel.js js/core/faceMirror.js js/core/otaUpdater.js; do
+            cmp "$app/public/$asset" "www/$asset"
+          done
+          if codesign -dv "$app" > "$RUNNER_TEMP/camera-signature.txt" 2>&1; then
+            echo "Unexpected app signature in unsigned distribution"; exit 1
+          fi
+          test ! -e "$app/embedded.mobileprovision"
+          python3 - "$app" "$artifact" <<'PY'
+          import hashlib, json, os, pathlib, plistlib, sys
+          app, output = map(pathlib.Path, sys.argv[1:])
+          info = plistlib.loads((app / "Info.plist").read_bytes())
+          assert info["CFBundleIdentifier"] == "com.dodvv.zhangzhongqiankun"
+          assert info["CFBundleShortVersionString"] == "1.0.22"
+          assert info["CFBundleVersion"] == "7"
+          assert info["NSCameraUsageDescription"].strip()
+          assert "NSMicrophoneUsageDescription" not in info
+          assert "UIBackgroundModes" not in info or "audio" not in info["UIBackgroundModes"]
+          panel = app / "public/js/core/facePanel.js"
+          src = panel.read_text(encoding="utf-8")
+          assert "isPluginAvailable?.('SuanleNativeCamera')" in src and "audio:false" in src
+          assert "zqk-native-camera-background" in src
+          assert b"SuanleNativeCameraPlugin" in (app / "App").read_bytes()
+          assert b"SuanleBridgeViewController" in (app / "App").read_bytes()
+          assert b"BUILTIN_VERSION = '1.0.22'" in (app / "public/js/core/otaUpdater.js").read_bytes()
+          manifest = {
+              "commit": os.environ["GITHUB_SHA"],
+              "bundleId": info["CFBundleIdentifier"],
+              "version": info["CFBundleShortVersionString"],
+              "build": info["CFBundleVersion"],
+              "minInstallOS": info.get("MinimumOSVersion"),
+              "minInAppLiveCameraOS": "15.0",
+              "cameraPurpose": info["NSCameraUsageDescription"],
+              "microphonePermission": False,
+              "signed": False,
+              "facePanelSha256": hashlib.sha256(panel.read_bytes()).hexdigest(),
+          }
+          (output / "camera-verification.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+          PY
+          ditto "$app" "$RUNNER_TEMP/camera-package/Payload/App.app"
+          ipa="suanle-1.0.22-ios-camera-unsigned.ipa"
+          ditto -c -k --norsrc --keepParent "$RUNNER_TEMP/camera-package/Payload" "$artifact/$ipa"
+          unzip -tq "$artifact/$ipa"
+          for z in "Payload/App.app/App" "Payload/App.app/Info.plist" "Payload/App.app/public/js/core/facePanel.js"; do
+            unzip -p "$artifact/$ipa" "$z" >/dev/null
+          done
+          (cd "$artifact" && shasum -a 256 "$ipa" > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: suanle-iphone-camera-rehearsal
+          path: |
+            ${{ runner.temp }}/camera-ipa/*.ipa
+            ${{ runner.temp }}/camera-ipa/*.txt
+            ${{ runner.temp }}/camera-ipa/*.json
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7

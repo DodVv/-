@@ -1,5 +1,6 @@
 import UIKit
 import Capacitor
+import WebKit
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -46,4 +47,83 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         return ApplicationDelegateProxy.shared.application(application, continue: userActivity, restorationHandler: restorationHandler)
     }
 
+}
+
+/// Its presence is the shell's capability signal: an OTA bundle cannot create it.
+@objc(SuanleNativeCameraPlugin)
+final class SuanleNativeCameraPlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "SuanleNativeCameraPlugin"
+    let jsName = "SuanleNativeCamera"
+    let pluginMethods = [CAPPluginMethod(name: "capabilities", returnType: CAPPluginReturnPromise)]
+
+    @objc func capabilities(_ call: CAPPluginCall) {
+        call.resolve(["liveVideo": true, "audio": false])
+    }
+}
+
+final class SuanleBridgeViewController: CAPBridgeViewController {
+    // WKWebView holds the UI delegate weakly. Keep it for this controller's lifetime.
+    private var captureDelegate: WKUIDelegate?
+
+    override func capacitorDidLoad() {
+        super.capacitorDidLoad()
+        guard #available(iOS 15.0, *),
+              let bridge, let webView,
+              let description = Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") as? String,
+              !description.isEmpty else { return }
+
+        let camera = SuanleCameraUIDelegate(downstream: webView.uiDelegate)
+        captureDelegate = camera
+        webView.uiDelegate = camera
+        bridge.registerPluginInstance(SuanleNativeCameraPlugin())
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(stopCameraOnBackground),
+            name: UIApplication.didEnterBackgroundNotification, object: nil
+        )
+    }
+
+    @objc private func stopCameraOnBackground() {
+        guard #available(iOS 15.0, *), let webView else { return }
+        webView.setCameraCaptureState(.none, completionHandler: nil)
+        webView.evaluateJavaScript(
+            "window.dispatchEvent(new Event('zqk-native-camera-background'));",
+            completionHandler: nil
+        )
+    }
+}
+
+@available(iOS 15.0, *)
+private final class SuanleCameraUIDelegate: NSObject, WKUIDelegate {
+    private weak var downstream: WKUIDelegate?
+
+    init(downstream: WKUIDelegate?) {
+        self.downstream = downstream
+        super.init()
+    }
+
+    // Keep Capacitor's dialog and navigation-window behaviour for all other selectors.
+    override func responds(to aSelector: Selector!) -> Bool {
+        return super.responds(to: aSelector) || (downstream?.responds(to: aSelector) ?? false)
+    }
+
+    override func forwardingTarget(for aSelector: Selector!) -> Any? {
+        if let downstream, downstream.responds(to: aSelector) { return downstream }
+        return super.forwardingTarget(for: aSelector)
+    }
+
+    func webView(
+        _ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+        decisionHandler: @escaping (WKPermissionDecision) -> Void
+    ) {
+        guard type == .camera, frame.isMainFrame,
+              origin.`protocol` == "capacitor", origin.host == "localhost",
+              let url = webView.url, url.scheme == "capacitor",
+              url.host == "localhost", url.port == nil,
+              UIApplication.shared.applicationState != .background else {
+            decisionHandler(.deny)
+            return
+        }
+        decisionHandler(.prompt)
+    }
 }
