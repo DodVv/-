@@ -36,9 +36,6 @@ jobs:
           app="$RUNNER_TEMP/iphone-build/Build/Products/Release-iphoneos/App.app"
           mkdir -p "$artifact" "$RUNNER_TEMP/camera-package/Payload"
           test -x "$app/App"
-          lipo -verify_arch arm64 "$app/App"
-          xcrun vtool -show-build "$app/App" > "$RUNNER_TEMP/camera-platform.txt"
-          grep -Eq 'platform[[:space:]]+IOS([[:space:]]|$)' "$RUNNER_TEMP/camera-platform.txt"
           for asset in index.html js/core/facePanel.js js/core/faceMirror.js js/core/otaUpdater.js; do
             cmp "$app/public/$asset" "www/$asset"
           done
@@ -47,8 +44,20 @@ jobs:
           fi
           test ! -e "$app/embedded.mobileprovision"
           python3 - "$app" "$artifact" <<'PY'
-          import hashlib, json, os, pathlib, plistlib, sys
+          import hashlib, json, os, pathlib, plistlib, struct, sys
           app, output = map(pathlib.Path, sys.argv[1:])
+          binary = (app / "App").read_bytes()
+          magic, cpu, _, kind, commands, size, _, _ = struct.unpack_from("<8I", binary)
+          assert (magic, cpu, kind) == (0xFEEDFACF, 0x0100000C, 2), "Not a device arm64 executable"
+          pos, platforms = 32, []
+          for _ in range(commands):
+              kind, length = struct.unpack_from("<2I", binary, pos)
+              assert length >= 8 and pos+length <= 32+size, "Malformed Mach-O load command"
+              if kind == 0x32:  # LC_BUILD_VERSION
+                  platforms.append(struct.unpack_from("<I", binary, pos+8)[0])
+              assert kind != 0x1d, "Unexpected signature command"
+              pos += length
+          assert platforms == [2], "Mach-O target must be iPhoneOS, not the simulator"
           info = plistlib.loads((app / "Info.plist").read_bytes())
           assert info["CFBundleIdentifier"] == "com.dodvv.zhangzhongqiankun"
           assert info["CFBundleShortVersionString"] == "1.0.22"
@@ -60,8 +69,8 @@ jobs:
           src = panel.read_text(encoding="utf-8")
           assert "isPluginAvailable?.('SuanleNativeCamera')" in src and "audio:false" in src
           assert "zqk-native-camera-background" in src
-          assert b"SuanleNativeCameraPlugin" in (app / "App").read_bytes()
-          assert b"SuanleBridgeViewController" in (app / "App").read_bytes()
+          assert b"SuanleNativeCameraPlugin" in binary
+          assert b"SuanleBridgeViewController" in binary
           assert b"BUILTIN_VERSION = '1.0.22'" in (app / "public/js/core/otaUpdater.js").read_bytes()
           manifest = {
               "commit": os.environ["GITHUB_SHA"],
