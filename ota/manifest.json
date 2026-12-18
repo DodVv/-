@@ -1,8 +1,8 @@
 {
-  "version": "1.0.22",
-  "tag": "v1.0.22",
-  "url": "https://github.com/DodVv/-/releases/download/v1.0.22/www-bundle.zip",
-  "checksum": "86b36d1bedcf9f455e6b815739f2463c5073009b220c6cab7a3eb94efac7242c",
-  "notes": "修复安卓返回键逐层回退（新原生包才生效）；右掌对话式问策统一素宣白描；新增六爻/面相/塔罗卷内细分返回层级与首页「再按一次返回桌面」提示。",
-  "publishedAt": "2026-12-16T08:28:03.168Z"
+  "version": "1.0.23",
+  "tag": "v1.0.23",
+  "url": "https://github.com/DodVv/-/releases/download/v1.0.23/www-bundle.zip",
+  "checksum": "7e3754b46342ab61ec99051ea3289f13a98ec92a9e346ba232b409859e23a8e9",
+  "notes": "新增梅花易数起卦与解读、塔罗牌面图加载、Canvas 海报导出；首页移除页内视口切换，改为自动适配设备布局；同步返回键逐层回退优化。",
+  "publishedAt": "2026-12-18T03:08:38.222Z"
 }
