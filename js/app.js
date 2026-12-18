@@ -3709,6 +3709,12 @@
   window.addEventListener('popstate',routeLegacyEntry);
   window.addEventListener('hashchange',routeLegacyEntry);
 
+  var desktopViewportOverride = null;
+  var inDesktopShell = false;
+  try {
+    inDesktopShell = window.parent !== window && /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+  } catch (_) {}
+
   function applyViewport(vp) {
     var mode = vp === 'mobile' ? 'mobile' : 'wide';
     if (mode === 'wide' && State.data.mobileLandscape) {
@@ -3720,24 +3726,38 @@
       vpBtns[j].classList.toggle('is-active', vpBtns[j].getAttribute('data-set-viewport') === mode);
     }
   }
-  for (var v = 0; v < vpBtns.length; v++) {
-    vpBtns[v].addEventListener('click', function () {
-      var nextVp = this.getAttribute('data-set-viewport');
-      if (Sound && nextVp !== State.data.viewport) Sound.softTap();
-      applyViewport(nextVp);
-    });
-  }
-  // 手机真机（Capacitor 原生壳 / 移动 UA / 触控小屏，含横屏）永久锁定沉浸移动态并彻底隐藏「宽屏展陈」
+  // 手机真机（Capacitor 原生壳 / 移动 UA / 触控小屏，含横屏）自动锁定移动态；桌面浏览器自动宽屏，仅桌面预览壳可切换
   var isNativeMobileApp = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
   var isMobileHardware = isNativeMobileApp ||
     /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.userAgent || '') ||
     (window.matchMedia && window.matchMedia('(pointer: coarse)').matches && Math.min(window.screen.width || 9999, window.screen.height || 9999) <= 920);
-  if (isMobileHardware) {
-    document.body.setAttribute('data-device', 'mobile');
-    applyViewport('mobile');
-  } else if (window.innerWidth <= 680) {
-    applyViewport('mobile');
+  function syncAutoViewport() {
+    if (desktopViewportOverride) {
+      applyViewport(desktopViewportOverride);
+      return;
+    }
+    if (isMobileHardware) {
+      document.body.setAttribute('data-device', 'mobile');
+      applyViewport('mobile');
+    } else {
+      document.body.removeAttribute('data-device');
+      applyViewport(window.innerWidth <= 680 ? 'mobile' : 'wide');
+    }
   }
+  if (inDesktopShell) {
+    var initVp = new URL(location.href).searchParams.get('vp');
+    if (initVp === 'mobile' || initVp === 'wide') desktopViewportOverride = initVp;
+    window.addEventListener('message', function (ev) {
+      if (!ev || !ev.data || ev.data.type !== 'zqk-desktop-viewport') return;
+      if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(ev.origin || '')) return;
+      var nextVp = ev.data.viewport === 'mobile' ? 'mobile' : 'wide';
+      if (Sound && nextVp !== State.data.viewport) Sound.softTap();
+      desktopViewportOverride = nextVp;
+      applyViewport(nextVp);
+    });
+  }
+  syncAutoViewport();
+  window.addEventListener('resize', syncAutoViewport);
 
   // 传感器开关（水平仪召手 + 摇一摇摇龟 + 轻度 3D 视差）
   var btnSensor = document.getElementById('btnSensorToggle');
