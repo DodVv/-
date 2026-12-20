@@ -139,33 +139,57 @@ body[data-viewport="mobile"]:not(.is-mobile-landscape) #viewPortal:not(.has-floa
   & .fa-notes button[data-part][aria-pressed=true] {box-shadow:inset 2px 0 var(--ws-cinnabar);}
   & .fa-summary {border-left-width:1px; background:linear-gradient(90deg,var(--ws-cinnabar-soft),transparent);}
 }
-/* 实事问策：用两页真正等宽的书口，防止长题签把右栏挤成窄条。 */
+/* 实事问策：空卷一案居中，有卷左问右答，纸面主次分明。 */
 #viewStrategy.is-active {
   & .mao-wide-grid > * { min-width:0; overflow-wrap:anywhere; }
   & .mao-rule-left {display:none;}
+  & .mao-paper-stage { max-width:1120px; margin-inline:auto; padding-bottom:48px; }
+  & .mao-paper-stage.is-ask-only {
+    max-width:760px; padding-top:clamp(24px, 7vh, 84px);
+  }
+  & .mao-ask-hero { display:flex; flex-direction:column; gap:18px; }
+  & .mao-ask-lead {
+    display:flex; align-items:center; justify-content:center; gap:14px;
+    font-family:var(--ws-font-kai); font-size:15px; letter-spacing:.2em; color:var(--ws-ink-mid);
+  }
+  & .mao-ask-lead::before, & .mao-ask-lead::after {
+    content:""; height:1px; width:32px;
+    background:linear-gradient(90deg, transparent, var(--ws-gold-line));
+  }
+  & .mao-ask-lead::after { background:linear-gradient(270deg, transparent, var(--ws-gold-line)); }
+  & .mao-ask-motto {
+    margin:0; text-align:center; font-family:var(--ws-font-kai);
+    font-size:12px; letter-spacing:.16em; color:var(--ws-ink-muted);
+  }
   & .mao-input-strip {
     border-radius:2px; border:1px solid var(--ws-gold-line); border-top:2px solid var(--ws-cinnabar);
-    gap:12px; padding:18px;
+    background:var(--ws-paper-card); gap:8px; padding:22px 22px 16px;
+    box-shadow:0 22px 44px -36px rgba(64,44,24,.42);
   }
-  & .mao-input-row {gap:12px; align-items:stretch;}
-  & #maoQueryInput { min-width:0; height:auto; min-height:90px; font-size:16px; line-height:1.8; overflow-y:auto; color:var(--ws-ink); }
-  & #btnAnalyzeMao {align-self:flex-end; min-width:52px; font-size:16px; padding:5px 10px;}
-  & .mao-preset-strip {
-    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 8px;
-    padding-top:10px; overflow:visible;
+  & .mao-input-row {display:block;}
+  & #maoQueryInput {
+    display:block; width:100%; min-width:0; height:auto; min-height:150px;
+    font-size:17px; line-height:1.9; padding:6px 10px; overflow-y:auto; color:var(--ws-ink);
+    caret-color:var(--ws-cinnabar);
   }
-  & .ws-pill-btn {
-    font-size:13px; border-radius:2px; padding:6px 8px; letter-spacing:.06em;
-    min-height:36px; border:1px solid transparent; background:none;
-    transition:color .2s, background-color .2s;
+  & .mao-input-actions {
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding-top:12px; border-top:1px dashed var(--ws-gold-faint);
   }
-  & .mao-preset-strip .ws-pill-btn {white-space:normal; line-height:1.4; text-align:left; justify-content:flex-start;}
-  & .mao-preset-strip .ws-pill-btn:last-child:nth-child(odd) {grid-column:1/-1;}
-  & .ws-pill-btn:is(.is-active,:hover) {color:var(--ws-cinnabar);background:var(--ws-cinnabar-soft);}
-  & .ws-pill-btn.is-active {box-shadow:inset 0 -1px var(--ws-cinnabar-line);}
-  & .mao-opt-row {gap:2px 6px;}
-  & .mao-opt-label {font-size:13px; padding-right:6px; color:var(--ws-ink-mid);}
-  & .mao-opt-row .ws-pill-btn {min-width:50px;}
+  & .mao-input-tip {
+    font-family:var(--ws-font-kai); font-size:12px; letter-spacing:.1em; color:var(--ws-ink-muted);
+  }
+  & #btnAnalyzeMao {
+    min-width:68px; font-size:16px; padding:8px 18px; align-self:auto;
+  }
+  & .mao-paper-stage:not(.is-ask-only) #maoQueryInput { min-height:104px; font-size:15.5px; line-height:1.8; }
+  & .mao-paper-stage:not(.is-ask-only) .mao-input-strip { padding:16px 16px 12px; }
+  & .mao-folio-section {
+    border:1px solid var(--ws-gold-line); border-top:2px solid var(--ws-cinnabar);
+    border-radius:2px; background:var(--ws-paper-card);
+    padding:clamp(18px, 2.4vw, 28px);
+    box-shadow:0 22px 44px -36px rgba(64,44,24,.32);
+  }
   & .mao-aux-block .mao-zhubi-headline {color:var(--ws-ink-mid); font-weight:400; font-size:14px; line-height:1.6; letter-spacing:0; text-wrap:pretty;}
   & .mao-sec-kicker {font-size:14px;}
   & .mao-focus-kicker {font-size:16px;}
@@ -178,7 +202,10 @@ body[data-viewport="mobile"]:not(.is-mobile-landscape) #viewPortal:not(.has-floa
 }
 @media(min-width:820px) {
   body:not([data-viewport=mobile]) #viewStrategy.is-active .mao-wide-grid {
-    grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr); gap:clamp(28px,3vw,52px);
+    grid-template-columns:minmax(0,340px) minmax(0,1fr); gap:clamp(24px,3vw,42px);
+  }
+  body:not([data-viewport=mobile]) #viewStrategy.is-active .mao-wide-grid > :first-child {
+    position:sticky; top:10px;
   }
 }
 
@@ -203,14 +230,12 @@ body[data-viewport="mobile"]:not(.is-mobile-landscape) {
     & .fa-collect {gap:8px;}
   }
   & #viewStrategy.is-active {
-    & .mao-input-strip {padding:12px; gap:7px;}
-    & .mao-input-row {gap:8px;}
-    & .mao-preset-strip {gap:4px; padding-top:7px;}
-    & .mao-preset-strip .ws-pill-btn {padding:4px 6px; font-size:12.5px; letter-spacing:0;}
+    & .mao-paper-stage.is-ask-only {padding-top:14px; padding-bottom:28px;}
+    & .mao-ask-hero {gap:14px;}
+    & .mao-ask-lead {font-size:14px; letter-spacing:.14em;}
+    & .mao-input-strip {padding:16px 14px 12px; gap:6px;}
     & .mao-intel-pair {grid-template-columns:minmax(0,1fr);}
     & .mao-zhubi-headline {font-size:17px;}
-    & .mao-opt-row {gap:4px;}
-    & .mao-opt-row .ws-pill-btn {min-width:44px; padding:5px 4px;}
   }
 }
 @media (prefers-reduced-motion:reduce) {
@@ -272,16 +297,14 @@ body[data-viewport="mobile"]:not(.is-mobile-landscape) {
 
 @container strategy (min-width: 720px) {
   #viewStrategy.is-active .mao-wide-grid {
-    grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
+    grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
   }
 }
 
 @container strategy (max-width: 360px) {
   #viewStrategy.is-active {
-    & .mao-input-row { flex-direction: column; }
-    & #maoQueryInput { width: 100%; }
-    & #btnAnalyzeMao { width: 100%; }
-    & .mao-opt-label { flex-basis: 100%; }
+    & .mao-input-actions {flex-wrap:wrap;}
+    & #btnAnalyzeMao {width:100%;}
   }
 }
 

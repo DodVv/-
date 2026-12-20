@@ -224,19 +224,6 @@
   };
 
   // 右掌状态（实事问策 / 今日待办 / 历史档案）
-  var MOOD_OPTIONS = [
-    { id: 'unknown', label: '不限' },
-    { id: 'calm', label: '平静' },
-    { id: 'anxious', label: '焦虑' },
-    { id: 'low', label: '低谷' },
-    { id: 'eager', label: '急切' }
-  ];
-  var HORIZON_OPTIONS = [
-    { id: 'today', label: '今日' },
-    { id: 'week', label: '本周' },
-    { id: 'month', label: '本月' }
-  ];
-
   var strategyUi = {
     tab: 'ask', // 'ask' | 'today' | 'history'
     selectedPresetId: 'career',
@@ -2962,34 +2949,24 @@
   }
 
   // 左栏输入区单独抽出来，空状态下也能起策。
-  function renderAskInput(presetPrompt) {
+  function renderAskInput(presetPrompt, inFolio) {
+    // 只有用户真正输入过的内容才写进输入框；预设示例句只作为占位提示，聚焦即隐、不会残留成正文。
+    var typedQuery = strategyUi.customQuery ?? '';
+    var hintText = typedQuery ? '写下当下最卡顿的具体处境…' : (presetPrompt || '写下当下最卡顿的具体处境…');
+    var tipText = inFolio ? '改好处境可重新起策' : '只写事实与处境，不必先想答案';
     return '' +
       '  <div class="mao-input-strip">' +
       '    <div class="mao-input-row">' +
-      '      <textarea class="ws-textarea" id="maoQueryInput" aria-label="问策的具体处境" rows="3" placeholder="写下当下最卡顿的具体处境…">' +
-      '\n' + escHtml(strategyUi.customQuery ?? presetPrompt ?? '') +
+      '      <textarea class="ws-textarea" id="maoQueryInput" aria-label="问策的具体处境" rows="4" placeholder="' + escHtml(hintText) + '">' +
+      '\n' + escHtml(typedQuery) +
       '</textarea>' +
+      '    </div>' +
+      '    <div class="mao-input-actions">' +
+      '      <span class="mao-input-tip">' + tipText + '</span>' +
       '      <button class="mao-submit-seal" id="btnAnalyzeMao" ' + (strategyUi.loading || strategyUi.streaming ? 'disabled' : '') + '>' +
       (strategyUi.loading || strategyUi.streaming ? '研墨' : '起策') + '</button>' +
       '    </div>' +
       '    <div id="maoConfirmation" hidden></div>' +
-      '    <div class="mao-preset-strip">' +
-      MaoEngine.PRESET_TOPICS.map(function (t) {
-        return '<button class="ws-pill-btn ws-pill-btn--mao ' + (strategyUi.selectedPresetId === t.id ? 'is-active' : '') + '" data-topic-id="' + t.id + '">' + t.label + '</button>';
-      }).join('') +
-      '    </div>' +
-      '    <div class="mao-opt-row">' +
-      '      <span class="mao-opt-label">周期</span>' +
-      HORIZON_OPTIONS.map(function (h) {
-        return '<button class="ws-pill-btn ws-pill-btn--mao ' + (strategyUi.horizon === h.id ? 'is-active' : '') + '" data-horizon="' + h.id + '">' + h.label + '</button>';
-      }).join('') +
-      '    </div>' +
-      '    <div class="mao-opt-row">' +
-      '      <span class="mao-opt-label">心境</span>' +
-      MOOD_OPTIONS.slice(0, 4).map(function (m) {
-        return '<button class="ws-pill-btn ws-pill-btn--mao ' + (strategyUi.mood === m.id ? 'is-active' : '') + '" data-mood="' + m.id + '">' + m.label + '</button>';
-      }).join('') +
-      '    </div>' +
       '  </div>' +
       (strategyUi.error
         ? '<div class="ws-error-bar" style="margin:10px 0 0;"><div><strong>接口提示：</strong>' + escHtml(strategyUi.error) + '</div><div><button class="ws-ghost-btn" id="btnRetryMao">重试</button> <button class="ws-ghost-btn" id="btnFallbackMao">切本地</button></div></div>'
@@ -2998,47 +2975,24 @@
 
   // 输入区事件绑定抽出来，供有结果与空状态两条路径复用。
   function bindAskInput() {
-    var chips = strategyMount.querySelectorAll('[data-topic-id]');
-    for (var i = 0; i < chips.length; i++) {
-      chips[i].addEventListener('click', function () {
-        if (Sound) Sound.paperFlip();
-        var id = this.getAttribute('data-topic-id');
-        resetGuide();
-        strategyUi.selectedPresetId = id;
-        strategyUi.customQuery = null;
-        strategyUi.report = MaoEngine.analyze('', id);
-        renderStrategyWorkspace();
-      });
-    }
-
-    var hBtns = strategyMount.querySelectorAll('[data-horizon]');
-    for (var hi = 0; hi < hBtns.length; hi++) {
-      hBtns[hi].addEventListener('click', function () {
-        if (Sound) Sound.softTap();
-        strategyUi.horizon = this.getAttribute('data-horizon');
-        renderStrategyWorkspace();
-      });
-    }
-
-    var mBtns = strategyMount.querySelectorAll('[data-mood]');
-    for (var mi = 0; mi < mBtns.length; mi++) {
-      mBtns[mi].addEventListener('click', function () {
-        if (Sound) Sound.softTap();
-        strategyUi.mood = this.getAttribute('data-mood');
-        renderStrategyWorkspace();
-      });
-    }
-
     var analyzeBtn = document.getElementById('btnAnalyzeMao');
     if (analyzeBtn) {
       var queryInput = document.getElementById('maoQueryInput');
-      queryInput.addEventListener('input', function () { strategyUi.customQuery = queryInput.value; });
+      queryInput.addEventListener('input', function () {
+        queryInput.setCustomValidity('');
+        strategyUi.customQuery = queryInput.value;
+      });
       var confirmation = bindActionConfirmation(queryInput, document.getElementById('maoConfirmation'));
       analyzeBtn.addEventListener('click', function () {
+        var val = queryInput.value.trim();
+        if (!val) {
+          queryInput.setCustomValidity('请先写下想问的事。');
+          queryInput.focus();
+          queryInput.reportValidity();
+          return;
+        }
+        queryInput.setCustomValidity('');
         if (Sound) Sound.cinnabarSeal();
-        var input = document.getElementById('maoQueryInput');
-        var val = input.value.trim();
-        if (strategyUi.guideId && !val) { input.focus(); return; }
         strategyUi.selectedPresetId = '';
         strategyUi.customQuery = val;
         runStrategyQuery(null, confirmation());
@@ -3211,12 +3165,13 @@
     // 没有推演结果时显示空状态，不再拿本地预设语料填满右栏。
     if (!strategyUi.report) {
       strategyMount.innerHTML =
-        '<div class="mao-paper-stage"><div class="mao-rule-left" aria-hidden="true"></div><div class="mao-wide-grid">' +
-        '  <div>' + renderAskInput('') + '</div>' +
-        '  <div class="folio-empty mao-empty-folio"><span class="ws-seal-stamp" aria-hidden="true">策</span>' +
-        '    <h3>还没有问策结果</h3><p>在左侧写下具体处境并起策，这里才会显示下一步、判断依据与还需核实的事。</p>' +
+        '<div class="mao-paper-stage is-ask-only">' +
+        '  <div class="mao-ask-hero">' +
+        '    <div class="mao-ask-lead"><span>如实写下此刻最卡顿的处境</span></div>' +
+        renderAskInput('', false) +
+        '    <p class="mao-ask-motto">一事一问 · 问得越具体，下一步越清楚</p>' +
         '  </div>' +
-        '</div></div>';
+        '</div>';
       bindAskInput();
       return;
     }
@@ -3238,7 +3193,7 @@
     }
 
     var leftCol =
-      '<div>' + ribbon + renderAskInput(rep.prompt) +
+      '<div>' + ribbon + renderAskInput(rep.prompt, true) +
       (strategyUi.aiText || strategyUi.loading
         ? '<div style="margin-top:14px;">' +
           '  <div class="mao-sec-head"><span class="mao-aux-kicker">推演说明</span><span class="ws-badge ws-badge--mao">' + (strategyUi.source !== 'live' ? '本地辩证' : ({ check: '行动确认提示', llm: 'DeepSeek 实时', 'rule-only': '在线规则模式', 'llm-degraded': '在线降级模式' }[strategyUi.guideMode] || '在线结果')) + '</span></div>' +

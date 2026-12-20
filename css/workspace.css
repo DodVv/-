@@ -2066,7 +2066,8 @@ body[data-color-mode="night"] .qm-luoshu-grid {
 .mao-input-row .ws-textarea {
   border: none;
   background: transparent;
-  padding: 2px 0;
+  /* 留出内边距，避免空输入框时光标贴边被裁掉、点击后看不到插入点 */
+  padding: 4px 10px;
   resize: none;
   line-height: 1.65;
   font-size: 13px;
@@ -2074,6 +2075,8 @@ body[data-color-mode="night"] .qm-luoshu-grid {
   scrollbar-width: none;
 }
 .mao-input-row .ws-textarea::-webkit-scrollbar { display: none; }
+.mao-input-row .ws-textarea::placeholder { color: var(--ws-ink-muted); opacity: 0.9; }
+.mao-input-row .ws-textarea:focus::placeholder { color: transparent; }
 
 .mao-preset-strip {
   display: flex;
