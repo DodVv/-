@@ -5,6 +5,7 @@ on:
     tags:
       - 'v*'
       - 'ota-*'
+      - 'android-*'
   workflow_dispatch:
     inputs:
       mode:
@@ -38,6 +39,7 @@ jobs:
       version: ${{ steps.meta.outputs.version }}
       tag: ${{ steps.meta.outputs.tag }}
       build_native: ${{ steps.meta.outputs.build_native }}
+      android_only: ${{ steps.meta.outputs.android_only }}
       notes: ${{ steps.meta.outputs.notes }}
     steps:
       - name: Checkout repository
@@ -46,6 +48,7 @@ jobs:
       - name: Resolve release metadata
         id: meta
         run: |
+          ANDROID_ONLY="false"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             VER="${{ github.event.inputs.version }}"
             MODE="${{ github.event.inputs.mode }}"
@@ -62,7 +65,11 @@ jobs:
             VER="${TAG#v}"
             VER="${VER#ota-}"
             NOTES="掌中乾坤 ${TAG} 自动发布（支持手机端一键热更新）"
-            if [[ "$TAG" == ota-* ]]; then
+            if [[ "$TAG" == android-* ]]; then
+              VER="${TAG#android-}"
+              ANDROID_ONLY="true"
+              NATIVE="true"
+            elif [[ "$TAG" == ota-* ]]; then
               NATIVE="false"
             else
               NATIVE="true"
@@ -71,14 +78,17 @@ jobs:
           echo "version=$VER" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "build_native=$NATIVE" >> "$GITHUB_OUTPUT"
+          echo "android_only=$ANDROID_ONLY" >> "$GITHUB_OUTPUT"
           echo "notes=$NOTES" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
+        if: steps.meta.outputs.android_only != 'true'
         uses: actions/setup-node@v4
         with:
           node-version: '22'
 
       - name: Install dependencies & build web bundle
+        if: steps.meta.outputs.android_only != 'true'
         run: |
           npm install --no-audit --no-fund
           npm run build:vendor
@@ -90,6 +100,7 @@ jobs:
           cp ota/www-bundle.zip "ota/zhangzhongqiankun-v${{ steps.meta.outputs.version }}-web.zip"
 
       - name: Upload OTA & Web artifacts
+        if: steps.meta.outputs.android_only != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: ota-bundle
@@ -150,6 +161,9 @@ jobs:
               > android/key.properties
             echo "signed=true" >> "$GITHUB_OUTPUT"
             echo "已加载正式签名密钥，将构建已签名 release APK。"
+          elif [ "${{ needs.build-ota.outputs.android_only }}" = "true" ]; then
+            echo "::error::Android 正式发布需要仓库签名配置。"
+            exit 1
           else
             echo "signed=false" >> "$GITHUB_OUTPUT"
             echo "::warning::未配置 ANDROID_KEYSTORE_BASE64，本次只构建调试包且不随 Release 分发。"
@@ -190,6 +204,21 @@ jobs:
             echo "签名校验通过：非调试证书。"
           fi
 
+      - name: Verify Android-only release manifest and signature
+        if: needs.build-ota.outputs.android_only == 'true'
+        env:
+          RELEASE_VERSION: ${{ needs.build-ota.outputs.version }}
+        run: |
+          set -euo pipefail
+          APK="release-artifacts/zhangzhongqiankun-v${RELEASE_VERSION}-android.apk"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)
+          "$BT/apksigner" verify --print-certs "$APK"
+          "$BT/aapt" dump badging "$APK" > "$RUNNER_TEMP/apk-badging.txt"
+          grep "^package: name='com.dodvv.zhangzhongqiankun'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -F "versionName='$RELEASE_VERSION'" "$RUNNER_TEMP/apk-badging.txt"
+          "$BT/aapt" dump xmltree "$APK" AndroidManifest.xml > "$RUNNER_TEMP/apk-manifest.txt"
+          grep -E 'android:screenOrientation\([^)]*\)=\(type 0x10\)0x1([[:space:]]|$)' "$RUNNER_TEMP/apk-manifest.txt"
+
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -201,7 +230,7 @@ jobs:
   # =========================================================================
   build-ios:
     needs: build-ota
-    if: needs.build-ota.outputs.build_native == 'true'
+    if: needs.build-ota.outputs.build_native == 'true' && needs.build-ota.outputs.android_only != 'true'
     runs-on: macos-latest
     steps:
       - name: Checkout repository
@@ -281,7 +310,7 @@ jobs:
   # =========================================================================
   publish-release:
     needs: [build-ota, build-android, build-ios]
-    if: always() && needs.build-ota.result == 'success' && (needs.build-ota.outputs.build_native == 'false' || (needs.build-android.result == 'success' && needs.build-ios.result == 'success'))
+    if: always() && needs.build-ota.result == 'success' && needs.build-ota.outputs.android_only != 'true' && (needs.build-ota.outputs.build_native == 'false' || (needs.build-android.result == 'success' && needs.build-ios.result == 'success'))
     runs-on: ubuntu-latest
     steps:
       - name: Checkout main branch
@@ -373,3 +402,22 @@ jobs:
           sleep 5
           gh workflow run deploy-web-pages.yml --ref main
           echo "已触发 Pages 重建"
+
+  publish-android:
+    needs: [build-ota, build-android]
+    if: needs.build-ota.outputs.android_only == 'true' && needs.build-android.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: dist-release
+      - name: Publish signed Android APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.build-ota.outputs.tag }}
+          name: 掌中乾坤 Android ${{ needs.build-ota.outputs.version }}
+          body: 安卓手机默认保持竖屏。下载并安装下方 APK 即可体验。
+          files: dist-release/zhangzhongqiankun-v${{ needs.build-ota.outputs.version }}-android.apk
+          fail_on_unmatched_files: true
+          make_latest: false
