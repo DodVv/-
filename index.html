@@ -64,11 +64,11 @@
   <link rel="stylesheet" href="css/face-mirror-stage.css?v=20261216-mirror05">
   <link rel="stylesheet" href="css/face-mirror.css?v=20261216-mirror05">
   <link rel="stylesheet" href="css/mobile-ascii-compass.css?v=20261213default" />
-  <link rel="stylesheet" href="css/folio-edition.css?v=20261220-guideinput" />
+  <link rel="stylesheet" href="css/folio-edition.css?v=20261224-ui" />
   <link rel="stylesheet" href="css/liuyao-folio.css?v=20261215-uireview" />
-  <link rel="stylesheet" href="css/meihua-folio.css?v=20261216mh1" />
+  <link rel="stylesheet" href="css/meihua-folio.css?v=20261224-ui" />
   <link rel="stylesheet" href="css/splash-intro.css?v=20261214desktop1" />
-  <link rel="stylesheet" href="css/guide-dialogue.css?v=drawer2" />
+  <link rel="stylesheet" href="css/guide-dialogue.css?v=20261224-ui" />
 </head>
 <body data-theme="v1" data-color-mode="day" data-viewport="wide" data-compass-style="ascii">
 
@@ -184,14 +184,16 @@
 
         <!-- 手机端竖屏专属：盘心太极双仪功能入口（零色块素墨浮字，契合太极阴阳直接入局） -->
         <div class="mobile-compass-hub" id="mobileCompassHub" aria-label="罗盘太极双仪入口">
-          <button type="button" class="compass-portal compass-portal--left" id="btnCompassLeft" data-domain="left" aria-label="预览术数天机（紫微、六爻、观面相）">
+          <button type="button" class="compass-portal compass-portal--left" id="btnCompassLeft" data-domain="left" aria-label="预览术数，双击进入紫微、六爻、观面或梅花">
             <strong class="compass-portal-title"><i aria-hidden="true">象</i>术数</strong>
             <em class="compass-portal-sub">紫微·六爻</em>
           </button>
-          <button type="button" class="compass-portal compass-portal--right" id="btnCompassRight" data-domain="right" aria-label="预览实事问策（辩证破局）">
+          <button type="button" class="compass-portal compass-portal--right" id="btnCompassRight" data-domain="right" aria-label="预览问策，双击进入">
             <strong class="compass-portal-title"><i aria-hidden="true">策</i>问策</strong>
           </button>
         </div>
+
+        <p class="compass-tap-hint">轻点预览 · 双击进入</p>
 
         <!-- 手机端竖屏底部：沉浸式横屏双掌模式切换按钮 -->
         <div class="mobile-immersive-dock" id="mobileImmersiveDock" aria-label="沉浸横屏模式切换">
@@ -280,7 +282,7 @@
           <div class="workspace-scroll">
             <div class="ws-stage" id="qimenWorkspaceMount"></div>
           </div>
-          <nav class="ws-arc-dock ws-arc-dock--qimen" id="leftWsNav" aria-label="左掌三器切换">
+          <nav class="ws-arc-dock ws-arc-dock--qimen" id="leftWsNav" aria-label="左掌工具切换">
             <button class="ws-arc-tab is-active" data-left-tab="ziwei" data-folio-index="01" aria-pressed="true">
               <span class="arc-name">紫微经折</span>
             </button>
@@ -460,13 +462,13 @@
   <script defer src="js/core/liuyao.js?v=20261215-uireview"></script>
   <script defer src="js/core/liuyao3d.js?v=20261215-uireview"></script>
   <script defer src="js/core/maoEngine.js?v=107"></script>
-  <script defer src="js/core/apiClient.js?v=20261216-chatdrawer"></script>
+  <script defer src="js/core/apiClient.js?v=20261224-ui"></script>
   <script defer src="js/core/faceMirror.js?v=20261216-mirror05"></script>
   <script defer src="js/core/faceVoice.js?v=20261216-mirror05"></script>
   <script defer src="js/core/facePanel.js?v=20261216-back2"></script>
   <script defer src="js/core/tarotOrb3d.js?v=122"></script>
-  <script defer src="js/core/posterExporter.js?v=125"></script>
-  <script defer src="js/core/meihuaPanel.js?v=20261216mh1"></script>
+  <script defer src="js/core/posterExporter.js?v=20261224-ui"></script>
+  <script defer src="js/core/meihuaPanel.js?v=20261224-ui"></script>
   <script defer src="js/core/tarotPanel.js?v=20261216-art125"></script>
   <script defer src="js/core/clenchController.js?v=20261212b"></script>
   <script defer src="js/v1/fontsV1.js?v=107"></script>
@@ -476,9 +478,9 @@
   <script defer src="js/v1/handArtV1.js?v=20261215-homeclean"></script>
   <script defer src="js/core/nextStep.js"></script>
   <script defer src="js/core/liuyaoFolio.js?v=20261215-uireview"></script>
-  <script defer src="js/guide-dialogue.js?v=drawer2"></script>
+  <script defer src="js/guide-dialogue.js?v=20261224-ui"></script>
   <script defer src="js/guide-drawer.js?v=drawer2"></script>
-  <script defer src="js/app.js?v=20261220-guideinput"></script>
+  <script defer src="js/app.js?v=20261224-ui"></script>
   <script defer src="js/v1/compassStyle.js?v=20261213default"></script>
   <script defer src="js/v1/inkDawn.js?v=20261214semicolon"></script>
   <script defer src="js/v1/citySwordEntry.js?v=20261215-homeclean"></script>

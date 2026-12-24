@@ -5,8 +5,9 @@
 .mh-wrap {
   max-width: 980px;
   margin: 0 auto;
-  padding: 6px 4px 28px;
-  color: var(--ink, #231e19);
+  padding: 8px clamp(10px, 3vw, 22px) 32px;
+  overflow-wrap: anywhere;
+  color: var(--ws-ink);
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -15,12 +16,13 @@
 .mh-card {
   background: rgba(252, 248, 240, 0.86);
   border: 1px solid rgba(132, 108, 78, 0.24);
-  border-radius: 14px;
-  padding: 16px 18px;
+  border-radius: 6px;
+  border-top: 2px solid var(--ws-gold);
+  padding: clamp(14px, 3vw, 20px);
   box-shadow: 0 6px 20px rgba(34, 24, 14, 0.06);
 }
 
-html[data-color-mode="dark"] .mh-card {
+body[data-color-mode="night"] .mh-card {
   background: rgba(28, 25, 22, 0.88);
   border-color: rgba(204, 178, 136, 0.22);
   color: #efe7d8;
@@ -37,8 +39,7 @@ html[data-color-mode="dark"] .mh-card {
 
 .mh-section-title {
   margin: 0;
-  font-size: 16px;
-  font-weight: 700;
+  font: 700 19px/1.5 var(--ws-font-serif);
   letter-spacing: 0.08em;
 }
 
@@ -80,7 +81,7 @@ html[data-color-mode="dark"] .mh-card {
 }
 
 .mh-label {
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 600;
   opacity: 0.82;
 }
@@ -92,14 +93,15 @@ html[data-color-mode="dark"] .mh-card {
   border: 1px solid rgba(132, 108, 78, 0.34);
   border-radius: 9px;
   padding: 9px 12px;
-  font-size: 14px;
+  font-size: 16px;
+  min-height: 44px;
   background: rgba(255, 253, 248, 0.92);
   color: #1f1a15;
   font-family: inherit;
 }
 
-html[data-color-mode="dark"] .mh-input,
-html[data-color-mode="dark"] .mh-textarea {
+body[data-color-mode="night"] .mh-input,
+body[data-color-mode="night"] .mh-textarea {
   background: rgba(18, 16, 14, 0.9);
   color: #f3ece0;
   border-color: rgba(204, 178, 136, 0.3);
@@ -119,11 +121,11 @@ html[data-color-mode="dark"] .mh-textarea {
 
 .mh-chip {
   border: 1px solid rgba(132, 108, 78, 0.28);
-  background: rgba(255, 250, 240, 0.72);
+  background: var(--ws-paper-soft);
   color: inherit;
   border-radius: 999px;
-  padding: 4px 10px;
-  font-size: 12px;
+  padding: 7px 11px;
+  font-size: 13px;
   cursor: pointer;
 }
 
@@ -151,7 +153,8 @@ html[data-color-mode="dark"] .mh-textarea {
 
 .mh-btn {
   border: 1px solid rgba(132, 108, 78, 0.35);
-  background: rgba(255, 251, 244, 0.9);
+  background: var(--ws-paper-card);
+  min-height: 44px;
   color: inherit;
   border-radius: 9px;
   padding: 9px 16px;
@@ -172,12 +175,6 @@ html[data-color-mode="dark"] .mh-textarea {
   color: #fff9f0;
 }
 
-.mh-btn--accent {
-  background: #2e4c44;
-  border-color: #2e4c44;
-  color: #f4fbf8;
-}
-
 .mh-error {
   padding: 10px 12px;
   border-radius: 9px;
@@ -187,7 +184,7 @@ html[data-color-mode="dark"] .mh-textarea {
   font-size: 13px;
 }
 
-html[data-color-mode="dark"] .mh-error {
+body[data-color-mode="night"] .mh-error {
   color: #ffb8b2;
 }
 
@@ -225,7 +222,7 @@ html[data-color-mode="dark"] .mh-error {
   gap: 8px;
 }
 
-html[data-color-mode="dark"] .mh-gua-box {
+body[data-color-mode="night"] .mh-gua-box {
   background: rgba(20, 18, 15, 0.72);
 }
 
@@ -355,7 +352,7 @@ html[data-color-mode="dark"] .mh-gua-box {
 
 .mh-stages {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
   gap: 10px;
   margin-top: 12px;
 }
@@ -407,7 +404,7 @@ html[data-color-mode="dark"] .mh-gua-box {
 
 .mh-lexicon-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
   gap: 10px;
   margin-top: 10px;
 }
@@ -423,12 +420,11 @@ html[data-color-mode="dark"] .mh-gua-box {
 .mh-ai-body {
   white-space: pre-wrap;
   line-height: 1.85;
-  font-size: 14px;
+  font-size: 16px;
   padding: 12px 14px;
   border-radius: 10px;
   background: rgba(132, 108, 78, 0.06);
-  max-height: 360px;
-  overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
 .mh-details {
@@ -440,4 +436,17 @@ html[data-color-mode="dark"] .mh-gua-box {
 .mh-details summary {
   cursor: pointer;
   font-weight: 600;
+}
+
+body[data-color-mode="night"] .mh-verdict--good { color: #99dcb5; }
+body[data-color-mode="night"] :is(.mh-gua-note,.mh-verdict--bad,.mh-line-row.is-moving,.mh-move-dot,.mh-chip:hover) { color: #ff9d8e; }
+
+@media (max-width: 540px) {
+  .mh-method-tabs { display: grid; width: 100%; grid-template-columns: repeat(3, 1fr); }
+  .mh-method-tab { padding: 8px 2px; min-height: 40px; }
+  .mh-actions { width: 100%; gap: 8px; }
+  .mh-actions .mh-btn { flex: 1 0 auto; padding-inline: 10px; }
+  .mh-section-head .mh-btn--primary { order: -1; flex-basis: 100%; }
+  .mh-actions #btnMhCast { flex-grow: 3; }
+  .mh-stage-item, .mh-lexicon-card, .mh-summary-banner { font-size: 14px; line-height: 1.75; }
 }

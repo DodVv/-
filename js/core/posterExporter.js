@@ -25,7 +25,7 @@
       '.zqk-poster-close{appearance:none;border:none;background:transparent;color:inherit;font-size:20px;line-height:1;padding:4px 8px;cursor:pointer;opacity:0.75;}',
       '.zqk-poster-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px;display:flex;flex-direction:column;align-items:center;gap:10px;background:rgba(0,0,0,0.06);}',
       '.zqk-poster-dialog.is-arcane .zqk-poster-body{background:rgba(0,0,0,0.28);}',
-      '.zqk-poster-img{width:100%;max-width:410px;height:auto;border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,0.26);display:block;}',
+      '.zqk-poster-img{flex:none;width:100%;max-width:410px;height:auto;border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,0.26);display:block;}',
       '.zqk-poster-tip{font-size:11.5px;opacity:0.7;text-align:center;}',
       '.zqk-poster-foot{display:flex;gap:10px;padding:12px 16px;border-top:1px solid rgba(154,116,58,0.18);}',
       '.zqk-poster-dialog.is-arcane .zqk-poster-foot{border-top-color:rgba(214,178,110,0.22);}',
@@ -140,13 +140,20 @@
       '  </div>' +
       '</div>';
 
+    var opener = document.activeElement;
+    var closing = false;
     document.body.appendChild(overlay);
     requestAnimationFrame(function () {
+      if (closing || !overlay.isConnected) return;
       overlay.classList.add('is-open');
+      btnClose.focus({ preventScroll: true });
     });
 
     function close() {
+      if (closing) return;
+      closing = true;
       overlay.classList.remove('is-open');
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
       setTimeout(function () {
         if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
       }, 220);
@@ -436,9 +443,12 @@
     var measureCanvas = document.createElement('canvas');
     var mctx = measureCanvas.getContext('2d');
     mctx.font = '24px "PingFang SC", "Microsoft YaHei", sans-serif';
-    var bodyLines = wrapLines(mctx, plainText, innerW - 36, 46);
+    // 保留长文末尾的行动提示，仍为移动浏览器限制画布高度。
+    var bodyLines = wrapLines(mctx, plainText, innerW - 36, 300);
+    mctx.font = '20px "PingFang SC", "Microsoft YaHei", sans-serif';
+    var subtitleLines = wrapLines(mctx, subtitle, innerW, 10);
 
-    var headerH = subtitle ? 215 : 180;
+    var headerH = subtitle ? 215 + (subtitleLines.length - 1) * 30 : 180;
     var bodyH = Math.max(200, bodyLines.length * 38 + 56);
     var footerH = 120;
     var H = headerH + bodyH + footerH;
@@ -501,7 +511,7 @@
     if (subtitle) {
       ctx.fillStyle = '#6d5c48';
       ctx.font = '20px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillText(subtitle.slice(0, 34), pad, 174);
+      subtitleLines.forEach(function (line, i) { ctx.fillText(line, pad, 174 + i * 30); });
     }
 
     // 分隔线
@@ -545,10 +555,16 @@
     ctx.fillText('本内容仅供传统文化科普与个人思考参考，不构成任何决策依据', W / 2, footY + 28);
 
     var dataUrl = canvas.toDataURL('image/png');
-    showPosterModal(dataUrl, 'zqk-poster-' + Date.now() + '.png', 'ink', '签文长图已生成');
+    showPosterModal(dataUrl, 'zqk-poster-' + Date.now() + '.png', 'ink', '长图已生成');
   }
 
   ZQK.PosterExporter = {
+    closePreview: function () {
+      var close = document.getElementById('zqkPosterClose');
+      if (!close) return false;
+      close.click();
+      return true;
+    },
     openTarotPoster: openTarotPoster,
     openInkPoster: openInkPoster
   };

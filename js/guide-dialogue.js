@@ -6,6 +6,7 @@
   let archiveId = null;
   let saving = false;
   let failure = '';
+  let draft = null;
   async function advance(mount, adoptAction, useClassic) {
     if (pending) return;
     pending = true;
@@ -20,7 +21,7 @@
       failure = readableFailure(error);
     } finally {
       pending=false;
-      if (mount.querySelector('.guide-dialogue')) {
+      if (mount.querySelector('.dialogue-live')) {
         render(mount, '', adoptAction, useClassic);
         mount.querySelector('.dialogue-log > :last-child, .dialogue-retry')?.scrollIntoView({block:'nearest'});
       }
@@ -28,7 +29,8 @@
   }
   // 后端/网络报错只说人话，不把状态码与原始 JSON 摆进对话卷。
   function readableFailure(error) {
-    if (error && error.name === 'TimeoutError') return '这轮等待超时，可以重试。';
+    if (error?.status === 503) return '对话暂时不可用。可以带着问题改用经典问策。';
+    if (error && (error.isTimeout || error.name === 'TimeoutError')) return '这轮等待超时，可以重试。';
     const message = (error && error.message) || '';
     if (/接口返回\s*\d{3}|Failed to fetch|NetworkError|Load failed/i.test(message)) {
       return '后端这会儿没接上，这一轮没能生成追问，可以重试。';
@@ -58,11 +60,15 @@
     const composer = document.getElementById('guideComposer');
     composer.replaceChildren();
     composer.hidden = true;
-    const panel = el('section', '', 'guide-dialogue mao-paper-stage');
+    const panel = el('section', '', 'guide-dialogue dialogue-live mao-paper-stage');
     mount.replaceChildren(panel);
     const head = el('header', '', 'dialogue-head');
-    head.append(el('span', '引导问策 · DeepSeek 本地试版', 'dialogue-kicker'));
-    if (!state.topic) head.append(el('span', '发送后，对话会交给 DeepSeek 生成下一问。', 'dialogue-hint'));
+    head.append(el('span', '对话问策', 'dialogue-kicker'));
+    if (!state.topic) {
+      panel.classList.add('dialogue-start');
+      head.append(el('h3', '最近有什么事，\n让你拿不定主意？'));
+      head.append(el('p', '说说发生了什么，或你正在犹豫的两个选择。', 'dialogue-hint'));
+    }
     panel.append(head);
     const log = el('div', '', 'dialogue-log');
     log.setAttribute('role', 'log');
@@ -71,7 +77,7 @@
     const error = el('p', '', 'dialogue-error');
     error.setAttribute('role','status');
     if (!state.action) {
-      const question = turn?.question || '最近有什么事，让你拿不定主意？';
+      const question = turn?.question;
       if (pending) {
         log.append(el('p','我在想接下来该问什么…','dialogue-assistant dialogue-waiting'));
         composer.append(el('p','正在回复…','dialogue-composer-status'));
@@ -82,15 +88,16 @@
         log.append(el('p', failure, 'dialogue-assistant'));
         const retry=button('重试这一轮',()=>advance(mount,adoptAction,useClassic));
         retry.classList.add('dialogue-retry');
-        panel.append(retry,button('改用原版问策',()=>useClassic(state.topic)));
+        panel.append(retry,button('改用经典问策',()=>useClassic(state.topic)));
         return;
       }
-      log.append(el('p',question,'dialogue-assistant'));
+      if (question) log.append(el('p',question,'dialogue-assistant'));
       const choices=el('div','','dialogue-choices');
       if (turn?.action) {
         log.append(el('p',turn.action,'dialogue-assistant'));
         choices.append(button('就做这一步',()=>{
           state.messages.push(['assistant',turn.question+' '+turn.action],['user','就做这一步']);
+          draft=null;
           state.action=turn.action;
           render(mount,'',adoptAction,useClassic);
         }));
@@ -99,6 +106,7 @@
         const text=value.trim();
         if (!text || pending) return;
         if (turn) state.messages.push(['assistant',turn.question+(turn.action?' '+turn.action:'')]);
+        draft = null;
         state.messages.push(['user',text]);
         if (!state.topic) state.topic=text;
         void advance(mount,adoptAction,useClassic);
@@ -106,14 +114,37 @@
       for (const option of turn?.options || []) choices.append(button(option,()=>answer(option)));
       panel.append(choices);
       const form=el('form','','dialogue-form'), input=el('textarea');
-      input.rows=2;input.maxLength=300;
+      input.rows=state.topic?2:4;input.maxLength=300;input.required=true;
       input.setAttribute('aria-label',state.topic?'自己的回答':'说说你的处境');
-      input.placeholder=turn?.action?'也可以说说这一步哪里不合适':'也可以用自己的话说';
-      input.value=!state.topic?initialTopic||'':'';
+      input.placeholder=turn?.action?'这一步哪里不合适？':state.topic?'也可以用自己的话说':'从最在意的那件事说起…';
+      input.value=draft ?? (!state.topic?initialTopic||'':'');
+      input.addEventListener('input',()=>{draft=input.value;input.setCustomValidity('');});
       form.append(input, el('button', '发送', 'dialogue-send'));
-      form.addEventListener('submit',event=>{event.preventDefault();answer(input.value);});
-      composer.append(form);
-      composer.hidden = false;
+      form.addEventListener('submit',event=>{
+        event.preventDefault();
+        if (!input.value.trim()) {
+          input.setCustomValidity('请先写下想问的事。');
+          input.reportValidity();
+          return;
+        }
+        answer(input.value);
+      });
+      if (state.topic) {
+        composer.append(form);
+        composer.hidden = false;
+      } else {
+        const note = el('div','','dialogue-start-note');
+        const ready = window.ZQK.ApiClient.dialogueReady();
+        note.append(el('span', ready === false ? '对话未接通，可用经典问策。' : '发送后由 DeepSeek 接着问。'));
+        if (ready === false) {
+          form.lastElementChild.textContent = '尝试对话';
+          note.classList.add('is-unavailable');
+        }
+        const classic = button('改用经典问策',()=>useClassic(input.value));
+        classic.dataset.useClassic = '';
+        note.append(classic);
+        panel.append(form,note);
+      }
     } else {
       log.append(el('p','好，先做这一步。','dialogue-assistant'));
       const result = el('section','','dialogue-action');
@@ -123,8 +154,8 @@
         if (saving) return;
         saving=true;
         for (const control of controls.children) control.disabled=true;
-        archiveId ||= crypto.randomUUID();
         try {
+          archiveId ||= crypto.randomUUID();
           await adoptAction({id:archiveId,topic:state.topic,action:state.action,messages:state.messages},review);
           Object.assign(state,{topic:'',focus:'',detail:'',actionDraft:'',action:'',adopted:false,review:'',messages:[]});
           try {localStorage.removeItem(storageKey);} catch (_) {}
@@ -147,7 +178,7 @@
   function reset() {
     if (pending || saving) return false;
     try { localStorage.removeItem(storageKey); } catch (_) {}
-    turn=null;archiveId=null;failure='';
+    turn=null;archiveId=null;failure='';draft=null;
     Object.assign(state,{topic:'',focus:'',detail:'',actionDraft:'',action:'',adopted:false,review:'',messages:[]});
     return true;
   }

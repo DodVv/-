@@ -315,3 +315,35 @@ describe('行动引导回归', () => {
     }
   });
 });
+
+describe('解读带入问策', () => {
+  for (const [branch, endpoint] of [
+    ['divine', '/api/divine/meihua'],
+    ['chart', '/api/chart/interpret'],
+  ]) {
+    it(endpoint + ' 的参考材料与原问题分开保存，详情只对本人可读', async () => {
+      const config = loadConfig({ LLM_MODE: 'mock' });
+      const app = buildApp({ config, repo: new MemoryRepo(), llm: createLlm(config.llm) });
+      const headers = { [config.userIdHeader]: 'reader' };
+      const ref = { branch, statement: '这是一条解读，仅作假说参考。', source: { endpoint } };
+      const question = '校园展览怎么安排志愿者轮班？';
+      try {
+        const created = await app.inject({
+          method: 'POST', url: '/api/guide', headers,
+          payload: { context: { userId: 'reader' }, userQuestion: question, divinationHypothesis: ref },
+        });
+        assert.equal(created.statusCode, 200, created.body);
+        assert.deepEqual(created.json().divinationReference, ref);
+        const url = '/api/guide/' + created.json().guideId;
+        const detail = await app.inject({ method: 'GET', url, headers });
+        assert.equal(detail.json().originalQuestion, question);
+        assert.deepEqual(detail.json().divinationReference, ref);
+        assert.ok(!detail.json().analysis.evidenceLedger.verifiedFacts.some((f: { text: string }) => f.text.includes(ref.statement)));
+        const other = await app.inject({ method: 'GET', url, headers: { [config.userIdHeader]: 'other' } });
+        assert.equal(other.statusCode, 404);
+      } finally {
+        await app.close();
+      }
+    });
+  }
+});

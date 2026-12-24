@@ -27,6 +27,7 @@
     error: ''
   };
 
+  var requestSeq = 0;
   var activeContainer = null;
   var activeOpts = {};
 
@@ -179,28 +180,28 @@
     }
 
     var aiCardHtml =
-      '<div class="mh-card">' +
+      '<div class="mh-card" data-mh-result>' +
         '<div class="mh-section-head">' +
-          '<h3 class="mh-section-title">DeepSeek 梅花解卦</h3>' +
+          '<h3 class="mh-section-title">梅花解读</h3>' +
           '<div class="mh-actions" style="margin-top:0;">' +
-            '<button type="button" class="mh-btn mh-btn--accent" id="btnMhInterpret"' + (state.loadingInterpret ? ' disabled' : '') + '>' +
-              (state.loadingInterpret ? '正在解卦…' : (state.aiText ? '重新解卦' : '开始深度解卦')) +
+            '<button type="button" class="mh-btn' + (state.aiText ? '' : ' mh-btn--primary') + '" id="btnMhInterpret"' + (state.loadingInterpret ? ' disabled' : '') + '>' +
+              (state.loadingInterpret ? '正在解卦…' : (state.aiText ? '重新解卦' : '解读此卦')) +
             '</button>' +
             (state.aiText ? '<button type="button" class="mh-btn" id="btnMhFullscreen">全屏精读</button>' : '') +
             '<button type="button" class="mh-btn" id="btnMhPoster">生成长图</button>' +
             (typeof activeOpts.onBridgeToGuide === 'function'
-              ? '<button type="button" class="mh-btn" id="btnMhBridgeGuide">送入右掌定策</button>'
+              ? '<button type="button" class="mh-btn' + (state.aiText ? ' mh-btn--primary' : '') + '" id="btnMhBridgeGuide">带入问策</button>'
               : '') +
           '</div>' +
         '</div>' +
         (state.aiMeta ? '<div style="font-size:12px;opacity:.7;margin-bottom:8px;">' + esc(state.aiMeta) + '</div>' : '') +
         (state.aiText
           ? '<div class="mh-ai-body" id="mhAiBody" title="双击可全屏精读">' + esc(state.aiText) + '</div>'
-          : '<div style="font-size:13px;opacity:.75;">排盘已完成，点击上方「开始深度解卦」调用 DeepSeek 结合体用生克、互变卦与万物类象输出通俗解读。</div>') +
+          : '<div style="font-size:13px;opacity:.75;">想看体用和卦象怎么变，点「解读此卦」。也可以直接带着问题去问策。</div>') +
       '</div>';
 
     return (
-      '<div class="mh-card">' +
+      '<div class="mh-card" data-mh-result>' +
         '<div class="mh-section-head">' +
           '<h3 class="mh-section-title">排盘结果 · ' + esc(c.benGua.name + ' → ' + c.bianGua.name) + '</h3>' +
           '<span style="font-size:12.5px;opacity:.8;">动第 ' + c.movingLine + ' 爻 · 体卦【' + esc(c.tiTrigram.name + c.tiTrigram.element) + ' · ' + esc(c.analysis.tiQiState) + '】</span>' +
@@ -316,8 +317,8 @@
             '</div>' +
             (state.error ? '<div class="mh-error">' + esc(state.error) + '</div>' : '') +
             '<div class="mh-actions">' +
-              '<button type="button" class="mh-btn mh-btn--primary" id="btnMhCast"' + (state.loadingCast ? ' disabled' : '') + '>' +
-                (state.loadingCast ? '起卦排盘中…' : '立即起卦排盘') +
+              '<button type="button" class="mh-btn mh-btn--primary" id="btnMhCast"' + (state.loadingCast || state.loadingInterpret ? ' disabled' : '') + '>' +
+                (state.loadingCast ? '起卦排盘中…' : '起卦排盘') +
               '</button>' +
               '<button type="button" class="mh-btn" id="btnMhReset">清空重起</button>' +
             '</div>' +
@@ -329,7 +330,22 @@
     bindEvents();
   }
 
+  // 输入一旦改变，旧盘和在途解读都不能再用于导出或带入问策。
+  function invalidateResult() {
+    requestSeq++;
+    state.chart = state.lastPayload = null;
+    state.aiText = state.aiMeta = state.error = '';
+    state.loadingCast = state.loadingInterpret = false;
+    var wrap = activeContainer.querySelector('.mh-wrap');
+    wrap.querySelectorAll('[data-mh-result]').forEach(function (card) { card.remove(); });
+    wrap.querySelector('.mh-error')?.remove();
+    var cast = wrap.querySelector('#btnMhCast');
+    cast.disabled = false;
+    cast.textContent = '起卦排盘';
+  }
+
   function handleCast() {
+    if (state.loadingCast || state.loadingInterpret) return;
     if (!ZQK.ApiClient || typeof ZQK.ApiClient.castMeihua !== 'function') {
       state.error = '接口客户端未就绪';
       render();
@@ -344,46 +360,48 @@
       return;
     }
 
-    state.error = '';
+    invalidateResult();
+    var request = requestSeq;
     state.loadingCast = true;
-    state.aiText = '';
-    state.aiMeta = '';
-    state.lastPayload = payload;
     render();
 
     ZQK.ApiClient.castMeihua(payload).then(function (res) {
+      if (request !== requestSeq) return;
       state.loadingCast = false;
+      state.lastPayload = payload;
       state.chart = (res && res.chart) || null;
       if (ZQK.Sound && ZQK.Sound.chartSettle) ZQK.Sound.chartSettle();
       render();
     }).catch(function (err) {
-      if (err && err.isAbort) return;
+      if (request !== requestSeq) return;
       state.loadingCast = false;
-      state.error = (err && err.message) || '梅花排盘失败，请检查 server-divine 服务';
+      state.error = err instanceof TypeError ? '没连上服务，输入已保留。请联网后重新起卦。' : (err && err.message) || '排盘失败，请重试。';
       render();
     });
   }
 
   function handleInterpret(refresh) {
-    if (!state.lastPayload || !ZQK.ApiClient || typeof ZQK.ApiClient.interpretMeihua !== 'function') return;
+    if (state.loadingInterpret || state.loadingCast || !state.lastPayload || !ZQK.ApiClient || typeof ZQK.ApiClient.interpretMeihua !== 'function') return;
     state.error = '';
+    var request = ++requestSeq;
     state.loadingInterpret = true;
     render();
 
     var reqBody = Object.assign({}, state.lastPayload, { refresh: !!refresh });
     ZQK.ApiClient.interpretMeihua(reqBody).then(function (res) {
+      if (request !== requestSeq) return;
       state.loadingInterpret = false;
       if (res && res.chart) state.chart = res.chart;
       state.aiText = (res && res.text) || '';
-      var modeLabel = res && res.mode === 'llm' ? ('DeepSeek · ' + (res.model || 'deepseek-chat')) : '规则离线兜底';
-      var cacheLabel = res && res.cached ? '（命中缓存）' : '';
+      var modeLabel = res && res.mode === 'llm' ? ('DeepSeek · ' + (res.model || 'deepseek-chat')) : '规则解读';
+      var cacheLabel = res && res.cached ? '（上次的解读）' : '';
       state.aiMeta = modeLabel + cacheLabel;
       if (ZQK.Sound && ZQK.Sound.cinnabarSeal) ZQK.Sound.cinnabarSeal();
       render();
     }).catch(function (err) {
-      if (err && err.isAbort) return;
+      if (request !== requestSeq) return;
       state.loadingInterpret = false;
-      state.error = (err && err.message) || '梅花解卦失败，请稍后重试';
+      state.error = err instanceof TypeError ? '没连上服务，排盘还在。请联网后再试。' : (err && err.message) || '解读失败，请稍后重试。';
       render();
     });
   }
@@ -396,6 +414,7 @@
       methodBtns[i].addEventListener('click', function () {
         var next = this.getAttribute('data-mh-method');
         if (next && next !== state.method) {
+          invalidateResult();
           state.method = next;
           state.error = '';
           render();
@@ -403,6 +422,7 @@
       });
     }
 
+    activeContainer.querySelector('.mh-form-grid').addEventListener('input', invalidateResult);
     var qInput = activeContainer.querySelector('#mhQuestion');
     if (qInput) {
       qInput.addEventListener('input', function () { state.question = this.value; });
@@ -427,6 +447,7 @@
     var quickBtns = activeContainer.querySelectorAll('[data-mh-quick]');
     for (var qi = 0; qi < quickBtns.length; qi++) {
       quickBtns[qi].addEventListener('click', function () {
+        invalidateResult();
         state.question = this.getAttribute('data-mh-quick') || '';
         if (qInput) qInput.value = state.question;
       });
@@ -438,11 +459,10 @@
     var btnReset = activeContainer.querySelector('#btnMhReset');
     if (btnReset) {
       btnReset.addEventListener('click', function () {
-        state.chart = null;
-        state.lastPayload = null;
-        state.aiText = '';
-        state.aiMeta = '';
-        state.error = '';
+        invalidateResult();
+        state.question = state.waiYing = state.textInput = state.rawNumberText = '';
+        state.num1 = state.num2 = state.num3 = '';
+        state.includeHour = false;
         render();
       });
     }
@@ -459,8 +479,9 @@
       if (typeof activeOpts.onOpenFullscreen === 'function') {
         activeOpts.onOpenFullscreen({
           title: '梅花易数 · ' + state.chart.benGua.name + ' → ' + state.chart.bianGua.name,
-          subtitle: state.chart.question + ' · ' + state.chart.analysis.overallTrend,
-          text: state.aiText
+          badge: '梅花解读',
+          plainText: state.aiText,
+          html: esc(state.aiText).replace(/\n/g, '<br>')
         });
       }
     };
@@ -484,9 +505,9 @@
         );
         ZQK.PosterExporter.openInkPoster({
           title: '梅花易数 · ' + c.benGua.name + ' → ' + c.bianGua.name,
-          subtitle: '所问：' + c.question + ' · ' + c.analysis.overallTrend,
-          bodyText: bodyText,
-          footer: '掌中乾坤 · 梅花易数文化演示'
+          subtitle: '所问：' + c.question,
+          text: bodyText,
+          badge: state.aiText ? '梅花解读' : '梅花排盘'
         });
       });
     }
@@ -496,10 +517,13 @@
       btnBridge.addEventListener('click', function () {
         if (!state.chart) return;
         var c = state.chart;
-        var summary = '【梅花易数】所问：' + c.question + '；得' + c.benGua.name + '之' + c.bianGua.name +
-          '（体' + c.tiTrigram.name + c.tiTrigram.element + '、用' + c.yongTrigram.name + c.yongTrigram.element +
-          '，' + c.analysis.overallTrend + '）。请结合现实情况帮我拆解第一步行动建议。';
-        activeOpts.onBridgeToGuide(summary);
+        activeOpts.onBridgeToGuide(c.question, {
+          branch: 'divine',
+          statement: '梅花易数：' + c.benGua.name + '之' + c.bianGua.name +
+            '（体' + c.tiTrigram.name + c.tiTrigram.element + '、用' + c.yongTrigram.name + c.yongTrigram.element +
+            '，' + c.analysis.overallTrend + '）。仅作传统文化假说参考。',
+          source: { endpoint: '/api/divine/meihua' }
+        });
       });
     }
   }

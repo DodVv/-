@@ -804,6 +804,7 @@
       state.basis=data.basis;
       if(prompt)state.promptText=data.user;
       else{
+        state.readQuestion=req.question||'';
         state.text=data.text;
         state.meta=[data.label,data.model,data.cached?'缓存命中':'本次生成',data.createdAt].filter(Boolean).join(' · ');
       }
@@ -969,7 +970,7 @@
           formatRichProse(interpretState.text) +
           '</div>';
       } else {
-        html += '<div class="zw2-summary-card">点击上方 13 专题任一项（或输入所问之事点「起批」），即调用后端 `/api/chart/interpret` 生成完整朱笔批注；支持查看「命盘依据」及双击「全屏慢读」。</div>';
+        html += '<div class="zw2-summary-card">选一个专题就能看解读。也可以先写下想问的事，再点「起批」。</div>';
       }
     }
 
@@ -997,7 +998,7 @@
     var btnAsk = document.getElementById('zw2BtnAskInterpret');
     var btnPrompt = document.getElementById('zw2BtnPrompt');
     if($('zw2Refresh'))$('zw2Refresh').onclick=()=>readTopic(interpretState.topic,'refresh');
-    if($('zw2Bridge'))$('zw2Bridge').onclick=()=>parent.postMessage({type:'zqk-guide',text:interpretState.question+'\n'+interpretState.text},location.origin);
+    if($('zw2Bridge'))$('zw2Bridge').onclick=()=>parent.postMessage({type:'zqk-guide',question:interpretState.readQuestion,text:interpretState.text},location.origin);
     if($('zw2TargetYear'))$('zw2TargetYear').oninput=e=>{interpretState.year=e.target.value;};
     if (qInput) {
       qInput.addEventListener('input', function () {

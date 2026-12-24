@@ -39,7 +39,21 @@
   & .compass-portal--left[aria-pressed=true] i { color:var(--v1-mao); }
 }
 
+.compass-tap-hint { display: none; }
 body[data-viewport="mobile"]:not(.is-mobile-landscape) #viewPortal:not(.has-floating-sheet) {
+  & .compass-tap-hint {
+    display: block;
+    position: absolute;
+    inset-inline: 0;
+    bottom: max(10vh, calc(env(safe-area-inset-bottom) + 76px));
+    z-index: 24;
+    pointer-events: none;
+    margin: 0;
+    text-align: center;
+    color: var(--ws-ink-mid);
+    font: 14px/1.6 var(--font-kai);
+    letter-spacing: .12em;
+  }
   & #btnPortalCelestial { width:42px; height:42px; margin:-21px 0 0 -21px; }
   & #btnPortalCelestial .v1-orb-tag { top:calc(100% + 3px); font-size:11px; letter-spacing:.06em; }
   & #btnPortalCelestial .v1-orb-glyph { width:30px; height:30px; }
@@ -101,7 +115,7 @@ body[data-viewport="mobile"]:not(.is-mobile-landscape) #viewPortal:not(.has-floa
   & :is(.ws-ghost-btn,.ws-primary-btn) { min-height:38px; font-size:13px; }
   & :is(.mao-paper-stage,.ly-paper-stage,.fa-sheet) { padding-inline:var(--folio-inset); }
   & :is(button,input,select,textarea):focus-visible { outline:2px solid var(--folio-sign); outline-offset:-2px; }
-  & :is(.mao-submit-seal,#btnLiuyaoOnce):not(:disabled) {
+  & :is(.mao-submit-seal,#btnLiuyaoOnce):not(:disabled):not(.mao-context *) {
     background:var(--ws-cinnabar); border-color:transparent; border-radius:3px;
     color:var(--ws-paper); min-height:42px; letter-spacing:.14em; box-shadow:none;
   }
@@ -317,4 +331,62 @@ body[data-viewport="mobile"]:not(.is-mobile-landscape) {
     & .mao-input-strip { padding: 10px 12px; }
     & #maoQueryInput { min-height: 76px; }
   }
+}
+
+/* 先读行动，解释与重新提问靠后。窄屏不再层层套框。 */
+#viewStrategy.is-active {
+  & .mao-context #btnAnalyzeMao:not(:disabled) {
+    background: transparent;
+    border-radius: 3px;
+    min-height: 44px;
+    border-color: var(--ws-cinnabar-line);
+    color: var(--ws-cinnabar);
+    font-size: 14px;
+    letter-spacing: .06em;
+  }
+  & .mao-focus-block .mao-check-item small {
+    display: block;
+    margin-top: 6px;
+    font: 400 14px/1.7 var(--ws-font-serif);
+    color: var(--ws-ink-mid);
+  }
+  & .mao-checklist > li.is-secondary .mao-check-item { font-size: 14px; color: var(--ws-ink-mid); }
+  & .mao-focus-block .next-step { padding: 14px 0 0; border: 0; border-top: 1px solid var(--ws-cinnabar-line); }
+  & #strategyWorkspaceMount .next-step button[type=submit],
+  & #strategyWorkspaceMount .next-step-heading + [data-edit-step] {
+    background: var(--ws-cinnabar);
+    color: var(--ws-paper);
+    min-height: 44px;
+    padding: 10px 18px;
+    font-size: 15px;
+  }
+  & .next-step p, & .next-step textarea { font-size: 16px; }
+  & .guide-online-review { margin-top: 10px; font-size: 13px; color: var(--ws-ink-mid); }
+  & summary { cursor: pointer; padding-block: 8px; }
+  & .ws-bridge-ribbon { align-items: start; padding: 8px 12px; }
+  & .ws-bridge-ribbon details { flex: 1 1 180px; min-width: 0; line-height: 1.7; }
+  & .ws-bridge-ribbon details div { max-height: 12em; overflow-y: auto; }
+  & #btnClearBridge { font-size: 13px; padding: 6px 10px; min-height: 38px; }
+  & .mao-focus-block .mao-sec-head { flex-wrap: wrap; }
+}
+@container strategy (width < 720px) {
+  #viewStrategy.is-active {
+    & .mao-folio-section { display: contents; }
+    & .mao-focus-block {
+      order: -1;
+      padding: 16px;
+      margin: 0;
+      border: 1px solid var(--ws-gold-line);
+      border-top: 2px solid var(--ws-cinnabar);
+      background: var(--ws-paper-card);
+    }
+    & .mao-context .mao-input-strip { border-top: 1px solid var(--ws-gold-line); }
+    & .mao-context #maoQueryInput { min-height: 78px; }
+    & .mao-focus-block .next-step-heading + [data-edit-step] { width: 100%; }
+    & .mao-focus-block .mao-check-item { gap: 8px; }
+  }
+}
+
+@media (max-height: 600px) {
+  body[data-viewport=mobile] #viewPortal #continueStep:not([hidden]) ~ .compass-tap-hint { display: none; }
 }

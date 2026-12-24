@@ -70,6 +70,7 @@
 
   var config = loadConfig();
   var activeControllers = {};
+  var dialogueReady;
 
   function getConfig() {
     return {
@@ -83,6 +84,7 @@
 
   function setConfig(patch) {
     if (!patch || typeof patch !== 'object') return getConfig();
+    dialogueReady = undefined;
     if (patch.mode === 'live' || patch.mode === 'mock') config.mode = patch.mode;
     if (typeof patch.baseUrl === 'string') config.baseUrl = patch.baseUrl.trim().replace(/\/+$/, '');
     if (typeof patch.token === 'string') config.token = patch.token.trim();
@@ -344,7 +346,7 @@
         subParts.push(deferred[di].item + (deferred[di].reason ? '（' + deferred[di].reason + '）' : ''));
       }
     }
-    var subNoise = subParts.length ? '暂缓与次要干扰：' + subParts.join('；') : '本次没有额外暂缓项';
+    var subNoise = subParts.length ? '先放一放：' + subParts.join('；') : '本次没有额外暂缓项';
 
     var phases = [];
     if (mainAct.what) {
@@ -385,6 +387,7 @@
         mainContradiction: mainContradiction,
         subNoise: subNoise,
         phases: phases,
+        firstStep: mainAct.what ? { what: mainAct.what, when: mainAct.when, done: mainAct.successCriteria } : null,
         research: research,
         ledgerView: ledgerView,
         online: true
@@ -418,6 +421,7 @@
         if (!obj || typeof obj !== 'object' || (obj.ok !== true && obj.status !== 'ok')) {
           throw new Error('健康接口未返回有效 JSON（疑似命中静态页面）');
         }
+        if (!signal?.aborted) dialogueReady = typeof obj.llmReady === 'boolean' ? obj.llmReady : undefined;
         var bits = [path];
         if (obj.repo) bits.push(obj.repo);
         if (obj.llm) bits.push(obj.llm);
@@ -969,9 +973,7 @@
   // server-chart/src/guide 行动引导历史、详情、删除、复盘、今日待办
   function listGuides(limit) {
     if (config.mode !== 'live') return Promise.resolve({ items: [] });
-    return getJson('guide_list', '/api/guides?limit=' + (limit || 15)).catch(function () {
-      return { items: [] };
-    });
+    return getJson('guide_list', '/api/guides?limit=' + (limit || 15));
   }
 
   function getGuide(id) {
@@ -988,9 +990,7 @@
 
   function getTodayGuides() {
     if (config.mode !== 'live') return Promise.resolve({ date: new Date().toISOString().slice(0, 10), items: [] });
-    return getJson('guide_today', '/api/guide/today').catch(function () {
-      return { date: new Date().toISOString().slice(0, 10), items: [] };
-    });
+    return getJson('guide_today', '/api/guide/today');
   }
 
   function formatShanghaiIso(date) {
@@ -1162,6 +1162,7 @@
 
   ZQK.ApiClient = {
     getConfig: getConfig,
+    dialogueReady: function () { return dialogueReady; },
     setConfig: setConfig,
     abortChannel: abortChannel,
     checkHealth: checkHealth,

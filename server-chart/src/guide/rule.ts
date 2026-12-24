@@ -92,8 +92,8 @@ function buildUnknowns(req: GuideRequest, factCount: number): UnknownItem[] {
 
   if (!req.context.mood || req.context.mood === 'unknown') {
     out.push({
-      text: '你当前的情绪状态未知',
-      whyItMatters: '焦虑与平静时适合的行动完全不同（前者宜先稳住，后者宜推进）',
+      text: '你现在能静下心来判断吗？',
+      whyItMatters: '如果心里很急，可以缓一缓再做决定',
     });
   }
 
@@ -164,17 +164,17 @@ export function buildRuleOnlyGuide(
     effort: 'low' as const,
   } : hasContext
     ? {
-        what: '选出一个会改变决定的条件，对照原话或记录，写下能否确认',
+        what: '想想哪件事会改变你的决定。翻一下原话或记录，看看能不能确认。',
         why: '因为先分清哪些有依据，才能知道下一步还要问什么',
         when: `${when}，趁记忆清楚的时候`,
-        successCriteria: '写明核对结果和依据，查不到就标明尚未确认',
+        successCriteria: '记下查到了什么、在哪里看到的。查不到就写“还不清楚”。',
         effort: 'low' as const,
       }
     : {
-        what: '用一句话补充「最近发生的、具体的、带时间或次数的一件事」',
-        why: '因为把时间或次数记清楚，才能对照具体情况判断下一步',
-        when: `${when}，用一句话记录`,
-        successCriteria: '你写下的这句话里包含一个时间点或一个次数',
+        what: '写下最近发生的一件事。还记得的话，写上时间或次数。',
+        why: '这样就能对照具体的事，判断接下来该做什么。',
+        when,
+        successCriteria: '用一句话说清发生了什么，记不清的细节留空。',
         effort: 'low' as const,
       };
 
@@ -223,7 +223,7 @@ export function buildRuleOnlyGuide(
       },
     ],
     safety: {
-      disclaimer: '本次为简化模式（未调用模型），仅提供结构化的思路梳理，不构成任何决策建议。',
+      disclaimer: '这次用规则整理了思路，未调用模型。内容仅供参考，不构成决策建议。',
       blockedTopics: [],
       absoluteWordingFree: true,
     },

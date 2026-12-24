@@ -260,6 +260,7 @@
   var nextSteps = ZQK.NextStep;
   var continueStep = document.getElementById('continueStep');
   var guideRequest = 0;
+  var listRequest = 0;
 
   function refreshContinue() {
     var row;
@@ -280,6 +281,8 @@
     strategyUi.mainAction = '';
     strategyUi.localDetail = false;
     strategyUi.detailOriginTab = null;
+    strategyUi.reviewBusy = false;
+    strategyUi.failedDetail = null;
     strategyUi.loading = strategyUi.streaming = false;
   }
 
@@ -291,6 +294,9 @@
   selectStepIdentity();
   State.on('api:config', function () {
     selectStepIdentity();
+    listRequest++;
+    strategyUi.listFailure = '';
+    strategyUi.loadingToday = strategyUi.loadingHistory = false;
     strategyUi.historyItems = strategyUi.todayItems = [];
     renderStrategyWorkspace();
   });
@@ -317,7 +323,7 @@
       panel.innerHTML = '<div class="next-step-heading"><strong>我的下一步</strong><small>仅保存在此设备</small></div>' +
         (row && !editing ? '<p data-step-text>' + escHtml(row.step) + '</p>' : '') +
         (finished ? '<strong>后来怎么样</strong><p data-step-result>' + escHtml(row.result) + '</p>' :
-          (!row && !editing ? '<button type="button" class="ws-ghost-btn" data-edit-step>把这条存为下一步</button>' :
+          (!row && !editing ? '<button type="button" class="ws-ghost-btn" data-edit-step>用这条建议</button>' :
             (editStep ? '' : '<button type="button" class="ws-ghost-btn" data-edit-step>修改下一步</button>') +
             '<form><label>' + (editStep ? '可以改成自己的话' : '后来怎么样') +
             '<textarea class="ws-input" autocomplete="off" required maxlength="1000" rows="2">' +
@@ -616,7 +622,12 @@
     }
     document.body.classList.toggle('is-tarot-view', nextView === 'tarot');
 
-    if (nextView === 'strategy' && strategyUi.source === 'pending') resetGuide();
+    if (nextView === 'strategy' && strategyUi.source === 'pending') {
+      resetGuide();
+      strategyUi.guideReference = null;
+      strategyUi.aiText = strategyUi.reviewNote = strategyUi.reviewFeedback = strategyUi.error = '';
+      if (strategyUi.customQuery != null) strategyUi.report = null;
+    }
     if (nextView === 'portal') {
       refreshContinue();
       if (previousView !== nextView) {
@@ -722,6 +733,7 @@
       ApiClient.abortChannel('strategy');
     }
     guideRequest++;
+    strategyUi.reviewBusy = false;
     strategyUi.loading = false;
     strategyUi.streaming = false;
     var fromHand = State.data.activeHand || (State.data.view === 'qimen' ? 'left' : 'right');
@@ -2336,17 +2348,13 @@
         var seed = liuyaoUi.guideSeed;
         var liveStmt = (seed && seed.statement) || res.summary;
         var liveHex = (seed && seed.structuredHint && seed.structuredHint.hexagram) || res.title;
-        strategyUi.bridge = {
+        openReadingGuide(q, {
           label: '六爻卦象 · ' + liveHex,
           branch: 'divine',
           statement: String(liveStmt || res.summary).slice(0, 1180),
           source: seed && seed.source,
           structuredHint: (seed && seed.structuredHint) || { hexagram: liveHex }
-        };
-        strategyUi.tab = 'ask';
-        strategyUi.customQuery = q;
-        strategyUi.source = 'pending';
-        switchView('strategy', 'right');
+        });
       });
     }
   }
@@ -2526,13 +2534,7 @@
           onOpenFullscreen: function (payload) {
             openFullscreenReader(payload);
           },
-          onBridgeToGuide: function (summaryText) {
-            strategyUi.bridge = null;
-            strategyUi.tab = 'ask';
-            strategyUi.customQuery = summaryText;
-            strategyUi.source = 'pending';
-            switchView('strategy', 'right');
-          }
+          onBridgeToGuide: openReadingGuide
         });
       }
       return;
@@ -2598,9 +2600,28 @@
   // =========================================================================
   // 右掌工作台：实事问策 / 今日待办 / 历史档案（全量对接 server-chart/src/guide）
   // =========================================================================
-  function runStrategyQuery(followup, actionConfirmation) {
-    if (!ApiClient) return;
+  // 跨卷只带入原问题和单独的参考材料。用支持结构化来源的问策入口，
+  // 避免将长篇解读塞进对话首句或接到上一轮问答中。
+  function openReadingGuide(question, bridge) {
     resetGuide();
+    strategyUi.tab = 'ask';
+    strategyUi.classicGuide = true;
+    strategyUi.customQuery = question;
+    strategyUi.selectedPresetId = '';
+    strategyUi.bridge = bridge;
+    strategyUi.guideReference = strategyUi.report = strategyUi.reviewFollowup = null;
+    strategyUi.source = 'draft';
+    strategyUi.aiText = strategyUi.reviewNote = strategyUi.reviewFeedback = strategyUi.error = '';
+    strategyUi.methodologyOpen = false;
+    strategyMount.parentElement.scrollTop = 0;
+    switchView('strategy', 'right');
+  }
+
+  function runStrategyQuery(followup, actionConfirmation) {
+    if (!ApiClient || strategyUi.loading || strategyUi.streaming) return;
+    resetGuide();
+    strategyUi.report = null;
+    strategyUi.reviewNote = '';
     var request = guideRequest;
     strategyUi.loading = true;
     strategyUi.streaming = true;
@@ -2669,59 +2690,56 @@
       strategyUi.loading = false;
       strategyUi.streaming = false;
       if (Sound && res && res.source === 'live') Sound.cinnabarSeal();
-      renderStrategyWorkspace();
+      if (strategyUi.tab === 'ask') {
+        renderStrategyWorkspace();
+        strategyMount.parentElement.scrollTop = 0;
+      }
     }).catch(function (err) {
       if (request !== guideRequest || (err && err.isAbort)) return;
       strategyUi.loading = false;
       strategyUi.streaming = false;
-      strategyUi.error = (err && err.message) || '后端推演接口调用失败';
+      strategyUi.error = err instanceof TypeError ? '网络没连上，问题已保留。' : '这次没能生成建议，请稍后重试。';
       renderStrategyWorkspace();
     });
   }
 
-  function loadTodayGuides() {
-    if (!ApiClient || ApiClient.getConfig().mode !== 'live') {
-      strategyUi.todayItems = [];
-      renderStrategyWorkspace();
-      return;
-    }
-    strategyUi.loadingToday = true;
-    renderStrategyWorkspace();
-    ApiClient.getTodayGuides().then(function (res) {
-      strategyUi.loadingToday = false;
-      strategyUi.todayDate = (res && res.date) || '';
-      strategyUi.todayItems = (res && Array.isArray(res.items)) ? res.items : [];
-      renderStrategyWorkspace();
-    }).catch(function (err) {
-      strategyUi.loadingToday = false;
-      strategyUi.error = (err && err.message) || '加载今日待办失败';
-      renderStrategyWorkspace();
-    });
-  }
+  function loadTodayGuides() { loadGuideList('today'); }
+  function loadGuideHistory() { loadGuideList('history'); }
 
-  function loadGuideHistory() {
+  function loadGuideList(tab) {
+    var today = tab === 'today';
+    var request = ++listRequest;
+    var items = today ? 'todayItems' : 'historyItems';
+    var loading = today ? 'loadingToday' : 'loadingHistory';
+    strategyUi.listFailure = '';
+    strategyUi[loading] = false;
     if (!ApiClient || ApiClient.getConfig().mode !== 'live') {
-      strategyUi.historyItems = [];
+      strategyUi[items] = [];
       renderStrategyWorkspace();
       return;
     }
-    strategyUi.loadingHistory = true;
+    strategyUi[loading] = true;
     renderStrategyWorkspace();
-    ApiClient.listGuides(20).then(function (res) {
-      strategyUi.loadingHistory = false;
-      strategyUi.historyItems = (res && Array.isArray(res.items)) ? res.items : [];
-      renderStrategyWorkspace();
-    }).catch(function (err) {
-      strategyUi.loadingHistory = false;
-      strategyUi.error = (err && err.message) || '加载问策历史失败';
-      renderStrategyWorkspace();
+    var result = today ? ApiClient.getTodayGuides() : ApiClient.listGuides(20);
+    result.then(function (res) {
+      if (request !== listRequest) return;
+      if (!Array.isArray(res?.items)) throw new Error('列表格式错误');
+      if (today) strategyUi.todayDate = res.date || '';
+      strategyUi[items] = res.items;
+    }).catch(function () {
+      if (request !== listRequest) return;
+      strategyUi.listFailure = tab;
+    }).finally(function () {
+      if (request !== listRequest) return;
+      strategyUi[loading] = false;
+      if (strategyUi.tab === tab) renderStrategyWorkspace();
     });
   }
 
   function openGuideDetailById(id, resume) {
     if (!ApiClient || !id) return;
     // 记住从哪一卷进来的，安卓返回键据此退回原列表，而不是直接离开问策。
-    var originTab = strategyUi.tab === 'ask' ? null : strategyUi.tab;
+    var originTab = strategyUi.tab === 'ask' ? strategyUi.detailOriginTab : strategyUi.tab;
     resetGuide();
     strategyUi.detailOriginTab = originTab;
     var request = guideRequest;
@@ -2731,7 +2749,7 @@
         if (request === guideRequest) strategyMount.querySelector('.next-step')?.scrollIntoView({block:'center'});
       });
     }
-    function unavailable(err) {
+    function unavailable() {
       if (request !== guideRequest) return;
       strategyUi.loading = false;
       var saved;
@@ -2741,13 +2759,14 @@
         strategyUi.guideId = id;
         strategyUi.mainAction = saved.original;
       } else {
-        strategyUi.error = (err && err.message) || '读取问策详情失败';
+        strategyUi.failedDetail = { id: id, resume: resume };
       }
       reveal();
     }
     strategyUi.loading = true;
     strategyUi.error = '';
     strategyUi.tab = 'ask';
+    strategyUi.reviewFeedback = strategyUi.reviewNote = '';
     strategyUi.bridge = null;
     strategyUi.guideReference = null;
     strategyUi.customQuery = '';
@@ -2773,7 +2792,7 @@
       var reference = strategyUi.guideReference;
       strategyUi.bridge = reference?.statement ? {
         ...reference,
-        label: reference.structuredHint?.hexagram || '原解读',
+        label: readingLabel(reference),
         chartId: reference.branch === 'chart' ? reference.source?.chartId : undefined
       } : null;
       strategyUi.reviewFollowup = null;
@@ -2786,7 +2805,8 @@
   }
 
   function submitGuideReview(guideId, result, note) {
-    if (!ApiClient || !guideId) return;
+    if (!ApiClient || !guideId || strategyUi.reviewBusy) return;
+    var request = guideRequest;
     strategyUi.reviewBusy = true;
     strategyUi.error = '';
     renderStrategyWorkspace();
@@ -2795,6 +2815,7 @@
       result: result,
       note: (note || '').trim() || undefined
     }).then(function (res) {
+      if (request !== guideRequest) return;
       strategyUi.reviewBusy = false;
       var labelMap = { done: '已完成', partial: '部分完成', 'not-done': '未完成' };
       strategyUi.reviewFeedback = '复盘已记录（' + (labelMap[result] || result) + '）' +
@@ -2806,6 +2827,7 @@
       else if (strategyUi.tab === 'history') loadGuideHistory();
       else renderStrategyWorkspace();
     }).catch(function (err) {
+      if (request !== guideRequest) return;
       strategyUi.reviewBusy = false;
       strategyUi.error = (err && err.message) || '复盘打卡失败';
       renderStrategyWorkspace();
@@ -2817,7 +2839,11 @@
     ApiClient.deleteGuide(id).then(function () {
       strategyUi.historyItems = strategyUi.historyItems.filter(function (x) { return x.id !== id; });
       strategyUi.todayItems = strategyUi.todayItems.filter(function (x) { return x.id !== id; });
-      if (strategyUi.guideId === id) resetGuide();
+      if (strategyUi.guideId === id) {
+        resetGuide();
+        strategyUi.report = strategyUi.bridge = strategyUi.guideReference = null;
+        strategyUi.customQuery = strategyUi.aiText = '';
+      }
       try { nextSteps.remove(id); } catch (_) { strategyUi.error = '本机下一步未能删除'; }
       refreshContinue();
       renderStrategyWorkspace();
@@ -2952,8 +2978,8 @@
   function renderAskInput(presetPrompt, inFolio) {
     // 只有用户真正输入过的内容才写进输入框；预设示例句只作为占位提示，聚焦即隐、不会残留成正文。
     var typedQuery = strategyUi.customQuery ?? '';
-    var hintText = typedQuery ? '写下当下最卡顿的具体处境…' : (presetPrompt || '写下当下最卡顿的具体处境…');
-    var tipText = inFolio ? '改好处境可重新起策' : '只写事实与处境，不必先想答案';
+    var hintText = presetPrompt || '把想问的事写在这里…';
+    var tipText = inFolio ? '改好问题可以再问一次' : '先写发生了什么，再说你在犹豫什么';
     return '' +
       '  <div class="mao-input-strip">' +
       '    <div class="mao-input-row">' +
@@ -2961,12 +2987,12 @@
       '\n' + escHtml(typedQuery) +
       '</textarea>' +
       '    </div>' +
+      '    <div id="maoConfirmation" hidden></div>' +
       '    <div class="mao-input-actions">' +
       '      <span class="mao-input-tip">' + tipText + '</span>' +
       '      <button class="mao-submit-seal" id="btnAnalyzeMao" ' + (strategyUi.loading || strategyUi.streaming ? 'disabled' : '') + '>' +
-      (strategyUi.loading || strategyUi.streaming ? '研墨' : '起策') + '</button>' +
+      (strategyUi.loading || strategyUi.streaming ? '正在整理…' : inFolio ? '重新起策' : '起策') + '</button>' +
       '    </div>' +
-      '    <div id="maoConfirmation" hidden></div>' +
       '  </div>' +
       (strategyUi.error
         ? '<div class="ws-error-bar" style="margin:10px 0 0;"><div><strong>接口提示：</strong>' + escHtml(strategyUi.error) + '</div><div><button class="ws-ghost-btn" id="btnRetryMao">重试</button> <button class="ws-ghost-btn" id="btnFallbackMao">切本地</button></div></div>'
@@ -2978,6 +3004,7 @@
     var analyzeBtn = document.getElementById('btnAnalyzeMao');
     if (analyzeBtn) {
       var queryInput = document.getElementById('maoQueryInput');
+      queryInput.readOnly = strategyUi.loading || strategyUi.streaming;
       queryInput.addEventListener('input', function () {
         queryInput.setCustomValidity('');
         strategyUi.customQuery = queryInput.value;
@@ -2985,8 +3012,8 @@
       var confirmation = bindActionConfirmation(queryInput, document.getElementById('maoConfirmation'));
       analyzeBtn.addEventListener('click', function () {
         var val = queryInput.value.trim();
-        if (!val) {
-          queryInput.setCustomValidity('请先写下想问的事。');
+        if (!val || (ApiClient.getConfig().mode === 'live' && (val.length < 2 || val.length > 200))) {
+          queryInput.setCustomValidity(!val ? '请先写下想问的事。' : '请用 2 到 200 个字说清这件事，内容不会自动截断。');
           queryInput.focus();
           queryInput.reportValidity();
           return;
@@ -3000,13 +3027,13 @@
     }
 
     var retryMao = document.getElementById('btnRetryMao');
-    if (retryMao) retryMao.addEventListener('click', function () { runStrategyQuery(); });
+    if (retryMao) retryMao.addEventListener('click', function () { analyzeBtn.click(); });
     var fbMao = document.getElementById('btnFallbackMao');
     if (fbMao) {
       fbMao.addEventListener('click', function () {
         if (ApiClient) ApiClient.setConfig({ mode: 'mock' });
         syncApiConfigUi();
-        runStrategyQuery();
+        document.getElementById('btnAnalyzeMao')?.click();
       });
     }
   }
@@ -3030,12 +3057,49 @@
     }
   }
 
+  function readingLabel(reference) {
+    if (reference.branch === 'chart') return '紫微命盘';
+    if (reference.source?.endpoint === '/api/divine/meihua') return '梅花易数';
+    return '六爻卦象' + (reference.structuredHint?.hexagram ? ' · ' + reference.structuredHint.hexagram : '');
+  }
+
+  function readingRibbon() {
+    var ref = strategyUi.guideReference || strategyUi.bridge;
+    if (!ref) return '';
+    var mode = ref.source?.mode;
+    var note = mode === 'llm' ? ' · 模型解读' : mode === 'rule-only' ? ' · 规则解读' : '';
+    return '<div class="ws-bridge-ribbon"><details><summary>' +
+      escHtml(readingLabel(ref)) + note + ' · 仅作参考</summary>' +
+      '<div>' + escHtml(ref.statement) + '</div></details>' +
+      '<button type="button" class="ws-ghost-btn" id="btnClearBridge">移除参考</button></div>';
+  }
+
+  function bindClearBridge() {
+    document.getElementById('btnClearBridge')?.addEventListener('click', function () {
+      strategyUi.bridge = strategyUi.guideReference = null;
+      renderStrategyWorkspace();
+    });
+  }
+
   function renderStrategyWorkspace() {
     var composer = document.getElementById('guideComposer');
     composer.replaceChildren();
     composer.hidden = true;
     syncRightHeaderNav();
 
+    var listAlert = '';
+    if (strategyUi.listFailure === strategyUi.tab) {
+      var today = strategyUi.tab === 'today';
+      var hasPrevious = (today ? strategyUi.todayItems : strategyUi.historyItems).length > 0;
+      listAlert = '<div class="ws-error-bar" role="alert"><span>' +
+        (today ? '今日待办' : '问策档案') + '没能加载。' + (hasPrevious ? '下方是上次加载的内容。' : '请检查网络后再试。') +
+        '</span><button class="ws-ghost-btn" data-reload-list>重新加载</button></div>';
+      if (!hasPrevious) {
+        strategyMount.innerHTML = listAlert;
+        bindGuideListActions();
+        return;
+      }
+    }
     if (strategyUi.tab === 'today') {
       var todayHtml =
         '<div class="mao-paper-stage mao-record-folio">' +
@@ -3068,7 +3132,7 @@
             : '<div class="folio-empty mao-empty-folio"><span class="ws-seal-stamp" aria-hidden="true">行</span><h3>今日暂无待复盘行动</h3><p>有新计划时可先起一策，也可回看过去的实践。</p><div class="folio-empty-actions"><button type="button" class="ws-primary-btn ws-primary-btn--mao" data-guide-folio-link="ask">去破局定策</button><button type="button" class="ws-ghost-btn" data-guide-folio-link="history">查看问策档案</button></div></div>') +
         '</div>';
 
-      strategyMount.innerHTML = todayHtml;
+      strategyMount.innerHTML = listAlert + todayHtml;
       bindGuideListActions();
       return;
     }
@@ -3113,13 +3177,19 @@
             : '<div class="folio-empty mao-empty-folio"><span class="ws-seal-stamp" aria-hidden="true">卷</span><h3>还没有问策记录</h3><p>完成一次推演后，可在这里回看行动和复盘。</p><div class="folio-empty-actions"><button type="button" class="ws-primary-btn ws-primary-btn--mao" data-guide-folio-link="ask">开始第一次问策</button></div></div>') +
         '</div>';
 
-      strategyMount.innerHTML = histHtml;
+      strategyMount.innerHTML = listAlert + histHtml;
       bindGuideListActions();
       return;
     }
 
     if (strategyUi.loading && !strategyUi.streaming) {
       strategyMount.innerHTML = '<div class="mao-paper-stage" role="status">正在读取原问策…</div>';
+      return;
+    }
+    if (strategyUi.failedDetail) {
+      var failed = strategyUi.failedDetail;
+      strategyMount.innerHTML = '<div class="ws-error-bar" role="alert">这条问策暂时打不开。<button class="ws-ghost-btn" id="retryGuideDetail">重新读取</button></div>';
+      document.getElementById('retryGuideDetail').onclick = function () { openGuideDetailById(failed.id, failed.resume); };
       return;
     }
     if (strategyUi.localDetail) {
@@ -3152,7 +3222,7 @@
       return;
     }
 
-    if (!strategyUi.report && !strategyUi.classicGuide && ZQK.GuideDialogue && ApiClient.getConfig().mode === 'live') {
+    if (!strategyUi.report && !strategyUi.streaming && !strategyUi.error && !strategyUi.classicGuide && ZQK.GuideDialogue && ApiClient.getConfig().mode === 'live') {
       ZQK.GuideDialogue.render(strategyMount, strategyUi.customQuery, adoptDialogue, function (question) {
         strategyUi.classicGuide = true;
         strategyUi.customQuery = question;
@@ -3167,36 +3237,25 @@
       strategyMount.innerHTML =
         '<div class="mao-paper-stage is-ask-only">' +
         '  <div class="mao-ask-hero">' +
-        '    <div class="mao-ask-lead"><span>如实写下此刻最卡顿的处境</span></div>' +
+        '    <div class="mao-ask-lead"><span>你想先解决哪件事？</span></div>' +
+        readingRibbon() +
         renderAskInput('', false) +
-        '    <p class="mao-ask-motto">一事一问 · 问得越具体，下一步越清楚</p>' +
+        '    <p class="mao-ask-motto">' + (ApiClient.getConfig().mode === 'live' ? '一次问一件事 · 最多 200 字' : '本地演示 · 不会保存到在线档案') + '</p>' +
         '  </div>' +
         '</div>';
       bindAskInput();
+      bindClearBridge();
       return;
     }
 
     var rep = strategyUi.report;
 
-    var reference = strategyUi.guideReference;
-    var bridge = strategyUi.bridge;
-    var ribbon = '';
-    if (reference || bridge) {
-      var description = reference
-        ? '<strong>六爻假说参考</strong> · ' + (reference.source.mode === 'llm' ? '模型解读' : '规则解读') +
-          '<div>' + escHtml(reference.statement) + '</div>'
-        : '<strong>左掌来象：</strong>' + escHtml(bridge.label) +
-          '<div style="font-size:11px;opacity:0.78;margin-top:2px;">已作为象意参考融入本次辩证推演</div>';
-      ribbon = '<div class="ws-bridge-ribbon"><div>' + description + '</div>' +
-        (bridge ? '<button class="ws-ghost-btn" id="btnClearBridge" style="padding:4px 8px;font-size:11px;flex-shrink:0;">清除</button>' : '') +
-        '</div>';
-    }
-
+    var ribbon = readingRibbon();
     var leftCol =
-      '<div>' + ribbon + renderAskInput(rep.prompt, true) +
+      '<div class="mao-context">' + ribbon + renderAskInput(rep.prompt, true) +
       (strategyUi.aiText || strategyUi.loading
         ? '<div style="margin-top:14px;">' +
-          '  <div class="mao-sec-head"><span class="mao-aux-kicker">推演说明</span><span class="ws-badge ws-badge--mao">' + (strategyUi.source !== 'live' ? '本地辩证' : ({ check: '行动确认提示', llm: 'DeepSeek 实时', 'rule-only': '在线规则模式', 'llm-degraded': '在线降级模式' }[strategyUi.guideMode] || '在线结果')) + '</span></div>' +
+          '  <div class="mao-sec-head"><span class="mao-aux-kicker">为什么这样建议</span></div>' +
           '  <div class="zw-scroll-readout" id="strategyStreamText">' +
           (strategyUi.loading
             ? '<span class="ws-ink-loading"><span class="ws-ink-dot"></span>正在整理依据、起草下一步…</span>'
@@ -3210,24 +3269,30 @@
       '<div class="mao-folio-section">' +
       '  <div class="mao-steps-block mao-focus-block">' +
       '    <div class="mao-sec-head">' +
-      '      <span class="mao-focus-kicker">下一步做什么</span>' +
-      '      <span class="ws-badge ws-badge--mao">先做这一件</span>' +
+      '      <span class="mao-focus-kicker">先做这一件</span>' +
+      '      <span class="ws-badge ws-badge--mao">' + (strategyUi.source !== 'live' ? '本地演示' : ({ check: '行动确认提示', llm: 'DeepSeek', 'rule-only': '在线规则模式', 'llm-degraded': '已切换到规则' }[strategyUi.guideMode] || '在线结果')) + '</span>' +
       '    </div>' +
       '    <ul class="mao-checklist">' +
       rep.phases.map(function (ph, idx) {
         var key = rep.id + '_' + idx;
         var checked = !!strategyUi.checkedPhases[key];
+        var step = idx === 0 && rep.firstStep;
+        var contents = step
+          ? '<strong>' + escHtml(step.what) + '</strong>' +
+            (step.when ? '<small>' + escHtml(step.when) + '</small>' : '') +
+            (step.done ? '<small>做到这里就好 · ' + escHtml(step.done) + '</small>' : '')
+          : escHtml(ph);
         return (
           '<li class="' + (idx === 0 ? 'is-primary' : 'is-secondary') + '"><label class="mao-check-item">' +
           '<input type="checkbox" data-phase-key="' + key + '" ' + (checked ? 'checked' : '') + ' />' +
-          '<span style="' + (checked ? 'text-decoration:line-through;opacity:0.54;' : '') + '">' + escHtml(ph) + '</span>' +
+          '<span style="' + (checked ? 'text-decoration:line-through;opacity:0.54;' : '') + '">' + contents + '</span>' +
           '</label></li>'
         );
       }).join('') +
       '    </ul>' +
       (strategyUi.guideId
         ? '<section class="next-step" hidden></section>' +
-          '<div class="next-step-online">在线复盘 · 下方反馈会提交至后端</div>' +
+          '<details class="guide-online-review"' + (strategyUi.reviewFeedback || strategyUi.reviewBusy ? ' open' : '') + '><summary>在线复盘 · 反馈会提交到服务器</summary>' +
           '<div class="mao-inline-review">' +
           '  <input class="ws-input" id="guideReviewNote" placeholder="写一句执行后的真实反馈…" value="' + escHtml(strategyUi.reviewNote) + '" />' +
           '  <button class="ws-ghost-btn" data-cur-review="done" ' + (strategyUi.reviewBusy ? 'disabled' : '') + '>✓ 已完成</button>' +
@@ -3235,7 +3300,7 @@
           '  <button class="ws-ghost-btn" data-cur-review="not-done" ' + (strategyUi.reviewBusy ? 'disabled' : '') + '>✕ 未成</button>' +
           '</div>' +
           (strategyUi.reviewFeedback ? '<div style="margin-top:8px;font-size:12px;color:var(--ws-cinnabar);">' + escHtml(strategyUi.reviewFeedback) + '</div>' : '') +
-          (strategyUi.reviewFollowup ? '<button class="ws-ghost-btn" id="btnGuideFollowup">带入复盘继续分析</button>' : '')
+          (strategyUi.reviewFollowup ? '<button class="ws-ghost-btn" id="btnGuideFollowup">带入复盘继续分析</button>' : '') + '</details>'
         : '') +
       '  </div>' +
       '  <div class="mao-aux-block">' +
@@ -3273,6 +3338,7 @@
       '</div>';
 
     mountNextStep();
+    bindGuideListActions();
     var btnToggleMethodology = document.getElementById('btnToggleMethodology');
     if (btnToggleMethodology) {
       btnToggleMethodology.addEventListener('click', function () {
@@ -3282,15 +3348,7 @@
       });
     }
 
-    var btnClearBridge = document.getElementById('btnClearBridge');
-    if (btnClearBridge) {
-      btnClearBridge.addEventListener('click', function () {
-        strategyUi.bridge = null;
-        strategyUi.guideReference = null;
-        renderStrategyWorkspace();
-      });
-    }
-
+    bindClearBridge();
     bindAskInput();
 
     var rvBtns = strategyMount.querySelectorAll('[data-cur-review]');
@@ -3314,6 +3372,9 @@
   }
 
   function bindGuideListActions() {
+    strategyMount.querySelector('[data-reload-list]')?.addEventListener('click', function () {
+      loadGuideList(strategyUi.tab);
+    });
     strategyMount.querySelectorAll('[data-guide-folio-link]').forEach(function (button) {
       button.addEventListener('click', function () {
         var target = rightWsNav && rightWsNav.querySelector('[data-right-tab="' + button.getAttribute('data-guide-folio-link') + '"]');
@@ -3510,7 +3571,7 @@
     });
     btn.addEventListener('pointerleave', function() { domainHover = false; State.data.mobileCompassHover = null; touchDomain(); });
     // 触屏双击：触摸设备的 click.detail 恒为 1 且 iOS click 有约 300ms 延迟，
-    // 改在 pointerup 上以 450ms 窗口判定；鼠标仍走原生 detail>=2，单击只做预览。
+    // 改在 pointerup 上以 600ms 窗口判定；鼠标仍走原生 detail>=2，单击只做预览。
     btn.addEventListener('pointerup', function(e) {
       if (e.pointerType !== 'touch' || (e.button && e.button !== 0)) return;
       if (State.data.view !== 'portal') return;
@@ -3526,7 +3587,7 @@
     });
     btn.addEventListener('click', function(e) {
       setDomain(side);
-      if (e.detail >= 2) enterDomain(side);
+      if (e.detail >= 2 || (e.detail === 0 && btn.matches(':focus-visible'))) enterDomain(side);
     });
   });
   entryButton.addEventListener('click', function(){ enterDomain(State.data.previewDomain === 'wence' ? 'right' : 'left'); });
@@ -3615,6 +3676,7 @@
   });
   leaveButton.addEventListener('click',leaveImmersive);
   function handleEscape() {
+    if (ZQK.PosterExporter?.closePreview?.()) return;
     if (activeReaderOverlay) closeFullscreenReader();
     else if (document.body.classList.contains('is-immersive')) leaveImmersive();
     else if (State.data.view !== 'portal') releaseToHome();
@@ -3625,8 +3687,10 @@
     var data = e.data || {};
     if (data.type === 'zqk-escape') handleEscape();
     if (data.type === 'zqk-guide' && typeof data.text === 'string' && data.text.trim()) {
-      strategyUi.bridge = null; strategyUi.tab='ask'; strategyUi.customQuery = data.text.slice(0, 1200);
-      strategyUi.source = 'pending'; switchView('strategy','right');
+      openReadingGuide(typeof data.question === 'string' ? data.question : '', {
+        label: '紫微命盘', branch: 'chart', statement: data.text.slice(0, 1200),
+        source: { endpoint: '/api/chart/interpret' }
+      });
     }
   });
   var chartDeepLink = false;
@@ -3998,13 +4062,15 @@
     if (!ZQK.GuideDialogue.reset()) return;
     resetGuide();
     strategyUi.classicGuide = false;
+    strategyUi.source = 'draft';
+    strategyUi.error = strategyUi.aiText = strategyUi.reviewFeedback = '';
     strategyUi.tab = 'ask';
     strategyUi.report = null;
     strategyUi.customQuery = '';
     strategyUi.bridge = strategyUi.guideReference = null;
     renderStrategyWorkspace();
     ZQK.GuideDrawer.close();
-    document.querySelector('#guideComposer textarea')?.focus();
+    document.querySelector('#viewStrategy .dialogue-form textarea, #maoQueryInput')?.focus();
   });
   if (rightWsNav) {
     var rNavBtns = rightWsNav.querySelectorAll('[data-right-tab]');
@@ -4176,11 +4242,11 @@
     var crestGap = h * 0.49 - Math.min(w * 0.445, h * 0.295) * 1.22;
     var room = portrait && crestGap >= 198;
     var cx = portrait && !room ? w - 45 : w * 0.5;
-    var cy = portrait ? (room ? (crestGap + 98) * 0.5 : Math.min(139, h * 0.145 + 26)) : h * 0.49;
+    var cy = portrait ? (room ? (crestGap + 98) * 0.5 : 139) : h * 0.49;
     // Stay in the clearing above the portrait dial or between the desktop palms.
     // The drag and the return use the same rectangle, so the return stays clear.
     var halfWidth = portrait ? (room ? Math.min(94, w * 0.24) : 7) : Math.min(63, w * 0.052);
-    var halfHeight = portrait ? (room ? 10 : 13) : Math.min(86, h * 0.12);
+    var halfHeight = portrait ? (room ? 10 : 6) : Math.min(86, h * 0.12);
     var rx = halfWidth * 0.68;
     var ry = halfHeight * 0.72;
 
@@ -4279,7 +4345,7 @@
       return true;
     }
     // 定策详情 / 历史对话：先回原来的列表卷；没有来处就回到起策页。
-    if (strategyUi.guideId || strategyUi.localDetail) {
+    if (strategyUi.guideId || strategyUi.localDetail || strategyUi.failedDetail) {
       var origin = strategyUi.detailOriginTab;
       if (origin === 'today' || origin === 'history') {
         resetGuide();
@@ -4374,6 +4440,7 @@
 
   function pressBack() {
     try {
+      if (ZQK.PosterExporter?.closePreview?.()) return true;
       if (activeReaderOverlay) { closeFullscreenReader(); return true; }
       if (apiDrawer && apiDrawer.classList.contains('is-open')) { toggleApiDrawer(false); return true; }
       if (document.body.classList.contains('is-immersive')) { leaveImmersive(); return true; }

@@ -256,7 +256,15 @@ export async function guide(
 
   const generated = await generateWithFallback(req, deps);
   const res = checkAction(req, generated.res);
-  if (req.divinationHypothesis?.source?.divineHash) res.divinationReference = req.divinationHypothesis;
+  const reference = req.divinationHypothesis;
+  // 仅携带本次输入中的参考材料，不采信生成内容自行附加的来源。
+  if (reference?.source?.divineHash
+    || (reference?.branch === 'chart' && reference.source?.endpoint === '/api/chart/interpret')
+    || (reference?.branch === 'divine' && reference.source?.endpoint === '/api/divine/meihua')) {
+    res.divinationReference = reference;
+  } else {
+    delete res.divinationReference;
+  }
 
   // 方法论说明：服务端生成而非模型生成，保证可复现且不受模型漂移影响。
   // 只返回 surface === 'explain' 的条目，且每条都带 relevance（05 文档 R2）。

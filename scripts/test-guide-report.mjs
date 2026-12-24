@@ -14,7 +14,7 @@ function load() {
   };
   const window = { location: { protocol: 'https:', hostname: 'example.com', port: '' }, localStorage };
   runInNewContext(mao, { window });
-  runInNewContext(script, { window, URL, TextEncoder, fetch: () => Promise.reject(new Error('no network')) });
+  runInNewContext(script, { window, URL, TextEncoder, setTimeout, clearTimeout, AbortController, fetch: () => Promise.reject(new Error('no network')) });
   return window.ZQK;
 }
 
@@ -54,6 +54,9 @@ test('在线结果不夹带本地预设的引文、出处与战役式步骤', ()
   }
   assert.match(report.mainContradiction, /明天由谁演示还不清楚/);
   assert.match(report.phases[0], /私下问最清楚分工的人/);
+  assert.equal(report.firstStep.what, '私下问最清楚分工的人');
+  assert.equal(report.firstStep.when, '建议今晚联系');
+  assert.equal(report.firstStep.done, '对方说出了演示人');
 });
 
 test('事实、推断、止损各只出现一处，核实项只列未知', () => {
@@ -75,9 +78,17 @@ test('缺字段时不回落到预设语料，仍给出完整结构', () => {
     safety: {}
   });
   assert.equal(report.mainContradiction, '还看不出该先解决什么');
+  assert.equal(report.firstStep, null);
   assert.equal(report.phases.length, 1);
   assert.match(report.phases[0], /本次没有可执行的下一步/);
   assert.equal(report.research[0], '本次没有需要额外核实的事项');
   assert.deepEqual(Array.from(report.ledgerView.facts), []);
   assert.equal(report.subNoise, '本次没有额外暂缓项');
+});
+
+test('断线不会被当成档案空白或今日无待办', async () => {
+  const { ApiClient } = load();
+  ApiClient.setConfig({ mode: 'live' });
+  await assert.rejects(ApiClient.listGuides(), /no network/);
+  await assert.rejects(ApiClient.getTodayGuides(), /no network/);
 });
